@@ -1,0 +1,9 @@
+<div class="chart-container">
+  @if (isLoading() && dates().length === 0) {
+    <div class="placeholder">讀取中...</div>
+  } @else if (!isLoading() && dates().length === 0) {
+    <div class="placeholder">尚無足夠的快照資料</div>
+  } @else {
+    <div echarts [options]="chartOption()" class="chart-instance"></div>
+  }
+</div>

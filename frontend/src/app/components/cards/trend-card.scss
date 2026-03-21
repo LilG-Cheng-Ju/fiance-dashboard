@@ -1,0 +1,224 @@
+@use '../../../assets/styles/theme';
+
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.card {
+  background: var(--bg-card);
+  border-radius: 24px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);
+  border: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  box-sizing: border-box;
+  transition: all 0.3s ease;
+  
+  // Mobile: Auto height to prevent stretching
+  height: auto; 
+
+  &.collapsed {
+    height: auto;
+    padding-bottom: 12px;
+  }
+
+  @media (min-width: 768px) {
+    height: 100%;
+  }
+}
+
+.card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+
+  @media (min-width: 768px) {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+}
+
+.header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+
+  @media (min-width: 768px) {
+    width: auto;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: var(--fs-h2);
+    font-weight: 700;
+    color: var(--text-main);
+  }
+}
+
+.mobile-collapse-btn {
+  background: transparent;
+  border: 1px solid var(--border-light);
+  color: var(--text-sub);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  
+  @media (min-width: 768px) {
+    display: none;
+  }
+}
+
+.card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  position: relative;
+
+  @media (min-width: 768px) {
+    flex-direction: row;
+    gap: 16px;
+    min-height: 0;
+  }
+
+  &.fade-in {
+    animation: fadeIn 0.3s ease-out;
+  }
+}
+
+.time-toggles {
+  display: flex;
+  gap: 6px;
+  background-color: var(--color-slate-100);
+  padding: 4px;
+  border-radius: 12px;
+  overflow-x: auto;
+  width: 100%;
+  
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+
+  @media (min-width: 768px) {
+    width: auto;
+  }
+
+  .chip {
+    border: none;
+    background: transparent;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-sub);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+
+    &:hover {
+      color: var(--text-main);
+    }
+
+    &.active {
+      background-color: white;
+      color: var(--primary);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    }
+  }
+}
+
+.series-group {
+  display: flex;
+  flex-direction: row;
+  overflow-x: auto;
+  gap: 8px;
+  width: 100%;
+  flex-shrink: 0;
+  padding-bottom: 4px;
+
+  @media (min-width: 768px) {
+    flex-direction: column;
+    width: 90px; // Slightly narrower for desktop
+    justify-content: center;
+    overflow-y: hidden;
+    overflow-x: hidden;
+    padding-bottom: 0;
+    gap: 4px;
+  }
+
+  .series-chip {
+    border: 1px solid var(--border-light);
+    background: white;
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-sub);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s;
+    white-space: nowrap;
+    width: auto;
+    flex-shrink: 0;
+
+    @media (min-width: 768px) {
+      width: 100%;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: rgb(var(--chip-color));
+      opacity: 0.5;
+    }
+
+    &:hover {
+      border-color: rgba(var(--chip-color), 0.5);
+      color: var(--text-main);
+    }
+
+    &.active {
+      background-color: rgba(var(--chip-color), 0.08);
+      border-color: rgba(var(--chip-color), 0.5);
+      color: rgb(var(--chip-color));
+
+      .dot {
+        opacity: 1;
+        box-shadow: 0 0 0 2px rgba(var(--chip-color), 0.2);
+      }
+    }
+  }
+}
+
+.chart-wrapper {
+  flex: none; // Mobile: Do not grow vertically
+  width: 100%;
+  height: 190px; // Mobile: Fixed height for wide aspect ratio
+  position: relative;
+
+  @media (min-width: 768px) {
+    flex: 1; // Desktop: Grow to fill space
+    height: 100%;
+    width: 0;
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

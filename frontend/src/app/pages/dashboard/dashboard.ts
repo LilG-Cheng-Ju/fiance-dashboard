@@ -9,6 +9,7 @@ import { WidgetCollectionComponent } from '../../components/cards/widget-collect
 import { ModalService } from '../../core/services/modal.service';
 import { FriendCodePromptComponent } from '../../components/modals/friend-code-prompt';
 import { AssetTypePickerComponent } from '../../components/modals/asset-type-picker';
+import { TrendCardComponent } from '../../components/cards/trend-card';
 
 import { UserRole } from '../../core/models/user.model';
 import { AuthStore } from '../../core/store/auth.store';
@@ -30,6 +31,7 @@ import { ASSET_CONFIG } from '../../core/config/asset.config';
     DesktopHeaderComponent,
     MobileNavComponent,
     WidgetCollectionComponent,
+    TrendCardComponent,
   ],
   templateUrl: './dashboard.html',
   styleUrls: ['./dashboard.scss'],
