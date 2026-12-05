@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finance-dashboard-api"
+version = "0.8.1"
+description = "Finance Dashboard FastAPI backend service"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.32.0,<1.0.0",
+    "pydantic>=2.10.0,<3.0.0",
+    "python-dotenv>=1.0.1,<2.0.0",
+    "sqlalchemy>=2.0.36,<3.0.0",
+    "requests>=2.32.0,<3.0.0",
+    "yfinance>=1.1.0,<2.0.0",
+    "firebase-admin>=7.1.0,<8.0.0",
+    "psycopg2-binary>=2.9.11,<3.0.0",
+    "alembic>=1.18.4,<2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0.0",
+    "pytest-asyncio>=0.24.0,<1.0.0",
+    "httpx>=0.28.0,<1.0.0",
+    "ruff>=0.8.0,<1.0.0",
+    "mypy>=1.13.0,<2.0.0",
+]
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src", "main"]
+known-third-party = ["alembic"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+check_untyped_defs = true
+disallow_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+exclude = ["^alembic/"]
+
+[[tool.mypy.overrides]]
+module = ["firebase_admin", "firebase_admin.*", "yfinance", "yfinance.*"]
+ignore_missing_imports = true
