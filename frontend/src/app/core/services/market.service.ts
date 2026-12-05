@@ -14,8 +14,8 @@ export class MarketService {
   private readonly API_BASE = '/api/market';
 
   /**
-   * batch fetch stock prices
-   * @param targets [{ ticker: 'TSLA', region: 'US' }, { ticker: '2330', region: 'TW' }]
+   * Batch fetches stock prices for the given ticker/region pairs.
+   * Failed individual lookups resolve to null so the remaining quotes still render.
    */
   fetchBatchPrices(targets: { ticker: string; region: string }[]): Observable<PriceMap> {
     if (targets.length === 0) return of({});
@@ -26,8 +26,8 @@ export class MarketService {
           params: { region: target.region },
         })
         .pipe(
-          catchError((err) => {
-            console.warn(`[MarketService] 查價失敗: ${target.ticker}`, err);
+          catchError((err: unknown) => {
+            console.warn(`[MarketService] Failed to fetch quote for ${target.ticker}`, err);
             return of(null);
           }),
         ),

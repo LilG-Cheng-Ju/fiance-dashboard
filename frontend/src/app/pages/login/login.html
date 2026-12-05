@@ -30,10 +30,12 @@
       </div>
 
       <form [formGroup]="authForm" (ngSubmit)="onSubmit()">
-        <div class="form-group" *ngIf="!isLoginMode">
-          <label>Name</label>
-          <input type="text" formControlName="displayName" placeholder="Your name" />
-        </div>
+        @if (!isLoginMode) {
+          <div class="form-group">
+            <label>Name</label>
+            <input type="text" formControlName="displayName" placeholder="Your name" />
+          </div>
+        }
 
         <div class="form-group">
           <label>Email</label>
@@ -43,9 +45,9 @@
             placeholder="Enter your email"
             [class.error]="f.email.invalid && f.email.touched"
           />
-          <span class="error-msg" *ngIf="f.email.invalid && f.email.touched"
-            >Valid email is required</span
-          >
+          @if (f.email.invalid && f.email.touched) {
+            <span class="error-msg">Valid email is required</span>
+          }
         </div>
 
         <div class="form-group">
@@ -56,9 +58,9 @@
             placeholder="••••••••"
             [class.error]="f.password.invalid && f.password.touched"
           />
-          <span class="error-msg" *ngIf="f.password.invalid && f.password.touched"
-            >Min 6 chars required</span
-          >
+          @if (f.password.invalid && f.password.touched) {
+            <span class="error-msg">Min 6 chars required</span>
+          }
         </div>
 
         <button
@@ -66,19 +68,26 @@
           class="btn-primary"
           [disabled]="authForm.invalid || authStore.loading()"
         >
-          <span *ngIf="!authStore.loading()">{{ isLoginMode ? 'Sign in' : 'Sign up' }}</span>
-          <span *ngIf="authStore.loading()" class="loader"></span>
+          @if (!authStore.loading()) {
+            <span>{{ isLoginMode ? 'Sign in' : 'Sign up' }}</span>
+          } @else {
+            <span class="loader"></span>
+          }
         </button>
 
-        <div class="auth-error" *ngIf="authStore.error()">
-          {{ authStore.error() }}
-        </div>
+        @if (authStore.error()) {
+          <div class="auth-error">
+            {{ authStore.error() }}
+          </div>
+        }
       </form>
 
       <div class="footer">
         <p>
           {{ isLoginMode ? "Don't have an account?" : 'Already have an account?' }}
-          <a (click)="toggleMode()">{{ isLoginMode ? 'Sign up' : 'Log in' }}</a>
+          <a role="button" tabindex="0" (click)="toggleMode()" (keydown.enter)="toggleMode()">{{
+            isLoginMode ? 'Sign up' : 'Log in'
+          }}</a>
         </p>
       </div>
     </div>

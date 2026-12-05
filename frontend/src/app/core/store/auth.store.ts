@@ -1,14 +1,25 @@
-import { inject, computed } from '@angular/core';
+import { computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
-import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { tapResponse } from '@ngrx/operators';
-import { pipe, of } from 'rxjs';
-import { switchMap, tap } from 'rxjs/operators';
+import {
+  patchState,
+  signalStore,
+  withComputed,
+  withHooks,
+  withMethods,
+  withState,
+} from '@ngrx/signals';
+import { rxMethod } from '@ngrx/signals/rxjs-interop';
+import { firstValueFrom, of, pipe } from 'rxjs';
+import { switchMap } from 'rxjs/operators';
+import { environment } from '../../../environments/environment';
+import { User, UserProfile, UserRole } from '../models/user.model';
 import { AuthService } from '../services/auth.service';
 import { UserService } from '../services/user.service';
-import { UserProfile, User, UserRole } from '../models/user.model';
-import { environment } from '../../../environments/environment';
+import { extractErrorMessage } from '../utils/error.utils';
+import { AssetStore } from './asset.store';
+import { SnapshotStore } from './snapshot.store';
+import { TransactionStore } from './transaction.store';
 
 interface AuthState {
   user: UserProfile | null;
@@ -21,7 +32,7 @@ interface AuthState {
 const initialState: AuthState = {
   user: null,
   backendUser: null,
-  loading: true, // Start with true to block UI while checking auth status
+  loading: true,
   error: null,
   initialized: false,
 };
@@ -38,9 +49,7 @@ export const AuthStore = signalStore(
       return r === UserRole.ADMIN || r === UserRole.OWNER;
     }),
     isOwner: computed(() => backendUser()?.role === UserRole.OWNER),
-
     isBeta: computed(() => environment.appVersion.toLowerCase().includes('beta')),
-
     hasPremiumAccess: computed(() => {
       const r = backendUser()?.role;
       return r !== UserRole.USER && !!r;
@@ -51,15 +60,23 @@ export const AuthStore = signalStore(
     const authService = inject(AuthService);
     const userService = inject(UserService);
     const router = inject(Router);
+    const assetStore = inject(AssetStore);
+    const snapshotStore = inject(SnapshotStore);
+    const transactionStore = inject(TransactionStore);
+
+    const resetSessionStores = () => {
+      assetStore.reset();
+      snapshotStore.reset();
+      transactionStore.reset();
+    };
 
     return {
-      // Connect to the stream of user changes from Firebase
       _connectUserStream: rxMethod<void>(
         pipe(
           switchMap(() => authService.user$),
           switchMap((user) => {
             if (!user) {
-              // Case: Logout
+              resetSessionStores();
               patchState(store, {
                 user: null,
                 backendUser: null,
@@ -70,10 +87,8 @@ export const AuthStore = signalStore(
               return of(null);
             }
 
-            // Case: Firebase Login Success -> Set basic info
             patchState(store, { user, loading: true, error: null });
 
-            // Chain: Fetch Backend User Role
             return userService.getMe().pipe(
               tapResponse({
                 next: (backendUser) => {
@@ -83,66 +98,94 @@ export const AuthStore = signalStore(
                     initialized: true,
                   });
 
-                  // Redirect logic
-                  const currentUrl = router.url;
-                  if (currentUrl.includes('/login')) {
+                  if (router.url.includes('/login')) {
                     router.navigate(['/dashboard']);
                   }
                 },
-                error: (err) => {
+                error: (err: unknown) => {
                   console.error('[AuthStore] Failed to fetch backend user', err);
-                  // Fallback: User is logged in Firebase but backend failed
                   patchState(store, {
                     loading: false,
                     error: 'Backend sync failed',
                     initialized: true,
                   });
                 },
-              })
+              }),
             );
           }),
         ),
       ),
 
-      async loginWithGoogle() {
+      async loginWithGoogle(): Promise<void> {
         patchState(store, { loading: true, error: null });
         try {
           await authService.loginWithGoogle();
-          // State update is handled by _connectUserStream
-        } catch (err: any) {
-          patchState(store, { loading: false, error: err.message });
+        } catch (err: unknown) {
+          patchState(store, {
+            loading: false,
+            error: extractErrorMessage(err, 'Google login failed'),
+          });
         }
       },
 
-      async loginWithEmail(email: string, pass: string) {
+      async loginWithEmail(email: string, pass: string): Promise<void> {
         patchState(store, { loading: true, error: null });
         try {
           await authService.loginWithEmail(email, pass);
-        } catch (err: any) {
-          patchState(store, { loading: false, error: err.message });
+        } catch (err: unknown) {
+          patchState(store, {
+            loading: false,
+            error: extractErrorMessage(err, 'Email login failed'),
+          });
         }
       },
 
-      async register(email: string, pass: string, name: string) {
+      async register(email: string, pass: string, name: string): Promise<void> {
         patchState(store, { loading: true, error: null });
         try {
           await authService.registerWithEmail(email, pass, name);
-        } catch (err: any) {
-          patchState(store, { loading: false, error: err.message });
+        } catch (err: unknown) {
+          patchState(store, {
+            loading: false,
+            error: extractErrorMessage(err, 'Registration failed'),
+          });
         }
       },
 
-      updateBackendUser(user: User) {
+      updateBackendUser(user: User): void {
         patchState(store, { backendUser: user });
       },
 
-      async logout() {
+      async redeemFriendCode(code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+        try {
+          const updatedUser = await firstValueFrom(userService.redeemFriendCode(code));
+          patchState(store, { backendUser: updatedUser });
+          return { ok: true };
+        } catch (err: unknown) {
+          return { ok: false, error: extractErrorMessage(err, '發生未知錯誤') };
+        }
+      },
+
+      async markPromptSeen(): Promise<void> {
+        try {
+          const updatedUser = await firstValueFrom(userService.markPromptSeen());
+          patchState(store, { backendUser: updatedUser });
+        } catch (err: unknown) {
+          console.error('Failed to mark prompt as seen', err);
+        }
+      },
+
+      async logout(): Promise<void> {
         patchState(store, { loading: true });
         try {
+          resetSessionStores();
           await authService.logout();
           router.navigate(['/login']);
-        } catch (err: any) {
-          patchState(store, { error: err.message, loading: false });
+        } catch (err: unknown) {
+          patchState(store, {
+            error: extractErrorMessage(err, 'Logout failed'),
+            loading: false,
+          });
         }
       },
     };
@@ -150,7 +193,6 @@ export const AuthStore = signalStore(
 
   withHooks({
     onInit(store) {
-      // Initialize the listener immediately
       store._connectUserStream();
     },
   }),

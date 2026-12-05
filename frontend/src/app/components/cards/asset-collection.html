@@ -6,7 +6,6 @@
     </div>
 
     <div class="tools-group">
-      <!-- Filter Toggle Button -->
       <button 
         class="btn-icon-sm" 
         [class.active]="filterComponent().isPanelOpen() || filterComponent().isActive()"
@@ -25,10 +24,10 @@
 
   <div class="grid-layout">
     @for (asset of displayedAssets(); track asset.id) {
-      <app-asset-card [asset]="asset"></app-asset-card>
+      <app-asset-card [asset]="asset" (selectAsset)="selectAsset.emit($event)"></app-asset-card>
     }
 
-    <div class="add-card-btn" (click)="openAddAsset()">
+    <div class="add-card-btn" role="button" tabindex="0" (click)="openAddAsset()" (keydown.enter)="openAddAsset()">
       <span class="plus-icon">+</span>
       <span>新增資產</span>
     </div>

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ModalService } from '../../core/services/modal.service';
 import { FriendCodeAdminStore } from '../../core/store/friend-code-admin.store';
@@ -7,9 +7,9 @@ import { FriendCodeAdminStore } from '../../core/store/friend-code-admin.store';
   selector: 'app-friend-code-management-modal',
   standalone: true,
   imports: [CommonModule, DatePipe],
-  providers: [FriendCodeAdminStore], // Provide a local instance of the store
+  providers: [FriendCodeAdminStore],
   templateUrl: './friend-code-management.html',
-  styleUrls: ['./friend-code-management.scss']
+  styleUrls: ['./friend-code-management.scss'],
 })
 export class FriendCodeManagementModalComponent implements OnInit {
   readonly store = inject(FriendCodeAdminStore);
@@ -17,22 +17,22 @@ export class FriendCodeManagementModalComponent implements OnInit {
 
   copiedCode = signal<string | null>(null);
 
-  ngOnInit() {
+  ngOnInit(): void {
     this.store.loadCodes();
   }
 
-  createCodes() {
+  createCodes(): void {
     this.store.addCodes(1);
   }
 
-  copyCode(code: string) {
+  copyCode(code: string): void {
     navigator.clipboard.writeText(code).then(() => {
       this.copiedCode.set(code);
       setTimeout(() => this.copiedCode.set(null), 2000);
     });
   }
 
-  close() {
+  close(): void {
     this.modalService.close();
   }
 }

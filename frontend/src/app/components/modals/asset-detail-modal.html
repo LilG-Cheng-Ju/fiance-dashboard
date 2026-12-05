@@ -58,7 +58,7 @@
 
 <div class="modal-body">
   <div class="left-column">
-    <app-asset-summary [asset]="asset()"></app-asset-summary>
+    <app-asset-summary [asset]="asset()" [baseCurrency]="settingsStore.baseCurrency()"></app-asset-summary>
     <div class="chart-section">
       <p>📈 Price Trend (Coming Soon)</p>
     </div>
@@ -69,8 +69,9 @@
       [asset]="asset()"
       [transactions]="transactionStore.transactions()"
       [loading]="transactionStore.isLoading()"
-      (onAction)="onTransactionAction($event)"
-      (onSettle)="onSettleTransaction($event)">
+      (actionSelected)="onTransactionAction($event)"
+      (settleTransaction)="onSettleTransaction($event)"
+      (deleteTransaction)="onDeleteTransaction($event)">
     </app-transaction-collection>
   </div>
 </div>

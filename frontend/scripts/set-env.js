@@ -5,20 +5,16 @@ const packageJsonPath = path.resolve(__dirname, '../package.json');
 const packageJson = require(packageJsonPath);
 const version = packageJson.version;
 
-const targetPath = path.resolve(__dirname, '../src/environments/environment.ts');
+const targets = [
+  path.resolve(__dirname, '../src/environments/environment.ts'),
+  path.resolve(__dirname, '../src/environments/environment.prod.ts'),
+];
 
-fs.readFile(targetPath, 'utf8', (err, data) => {
-  if (err) {
-    return console.error(err);
-  }
+for (const targetPath of targets) {
+  if (!fs.existsSync(targetPath)) continue;
 
-  const result = data.replace(
-    /appVersion: '.*'/,
-    `appVersion: '${version}'`
-  );
-
-  fs.writeFile(targetPath, result, 'utf8', (err) => {
-    if (err) return console.error(err);
-    console.log(`✅ Version updated to ${version} in environment.ts`);
-  });
-});
+  const data = fs.readFileSync(targetPath, 'utf8');
+  const result = data.replace(/appVersion: '.*'/, `appVersion: '${version}'`);
+  fs.writeFileSync(targetPath, result, 'utf8');
+  console.log(`Version updated to ${version} in ${path.basename(targetPath)}`);
+}

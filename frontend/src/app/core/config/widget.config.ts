@@ -1,6 +1,7 @@
 import { Asset, AssetType } from '../models/asset.model';
 
 export type WidgetType = 'PIE_ASSET' | 'PIE_TW' | 'PIE_US' | 'RATE_LIST';
+export type WidgetId = WidgetType;
 
 export interface WidgetDefinition {
   id: WidgetType;
@@ -30,11 +31,4 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
       assets.some((a) => a.currency === 'USD' && a.asset_type === AssetType.STOCK),
     defaultSelected: true,
   },
-  // example：
-  // {
-  //   id: 'RATE_LIST',
-  //   label: '關注匯率',
-  //   isAvailable: () => true, // 總是可用
-  //   defaultSelected: false
-  // }
 ];

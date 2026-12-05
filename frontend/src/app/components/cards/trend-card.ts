@@ -1,9 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { SnapshotStore, TimeRange, ChartSeriesType } from '../../core/store/snapshot.store';
-import { SettingsStore } from '../../core/store/settings.store';
-import { TrendChartComponent } from '../widgets/trend-chart';
 import { getAssetRgb } from '../../core/config/asset.config';
+import { ChartSeriesType, TimeRange, TrendSeriesItem } from '../../core/utils/snapshot-chart.utils';
+import { TrendChartComponent } from '../widgets/trend-chart';
 
 interface ChipButton<T> {
   id: T;
@@ -15,11 +14,19 @@ interface ChipButton<T> {
   standalone: true,
   imports: [CommonModule, TrendChartComponent],
   templateUrl: './trend-card.html',
-  styleUrls: ['./trend-card.scss']
+  styleUrls: ['./trend-card.scss'],
 })
 export class TrendCardComponent {
-  readonly store = inject(SnapshotStore);
-  readonly settingsStore = inject(SettingsStore);
+  dates = input.required<string[]>();
+  series = input.required<TrendSeriesItem[]>();
+  isLoading = input<boolean>(false);
+  timeRange = input.required<TimeRange>();
+  visibleSeries = input.required<ChartSeriesType[]>();
+  collapsed = input<boolean>(false);
+
+  timeRangeChange = output<TimeRange>();
+  seriesToggle = output<ChartSeriesType>();
+  collapseToggle = output<void>();
 
   readonly timeButtons: ChipButton<TimeRange>[] = [
     { id: '1W', label: '1週' },

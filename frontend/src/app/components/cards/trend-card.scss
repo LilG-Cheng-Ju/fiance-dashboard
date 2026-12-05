@@ -17,7 +17,7 @@
   box-sizing: border-box;
   transition: all 0.3s ease;
   
-  // Mobile: Auto height to prevent stretching
+  /* Allow card height to wrap content on mobile instead of stretching vertically. */
   height: auto; 
 
   &.collapsed {
@@ -150,7 +150,7 @@
 
   @media (min-width: 768px) {
     flex-direction: column;
-    width: 90px; // Slightly narrower for desktop
+    width: 90px;
     justify-content: center;
     overflow-y: hidden;
     overflow-x: hidden;
@@ -206,13 +206,14 @@
 }
 
 .chart-wrapper {
-  flex: none; // Mobile: Do not grow vertically
+  /* Fixed mobile height keeps a wide aspect ratio; desktop uses width: 0 + flex: 1 so ECharts resizes within flex bounds. */
+  flex: none;
   width: 100%;
-  height: 190px; // Mobile: Fixed height for wide aspect ratio
+  height: 190px;
   position: relative;
 
   @media (min-width: 768px) {
-    flex: 1; // Desktop: Grow to fill space
+    flex: 1;
     height: 100%;
     width: 0;
   }

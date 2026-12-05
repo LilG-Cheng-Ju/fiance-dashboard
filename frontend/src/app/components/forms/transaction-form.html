@@ -7,14 +7,11 @@
   </div>
 
   <div class="form-body" [formGroup]="form">
-    
-    <!-- Date -->
     <div class="field">
       <label>交易日期</label>
       <input type="date" formControlName="date">
     </div>
 
-    <!-- Market Asset Fields (Triangular) -->
     @if (isMarketAsset()) {
       <div class="row">
         <div class="field" style="flex: 1">
@@ -31,7 +28,6 @@
       </div>
     }
 
-    <!-- Main Amount Field -->
     <div class="field">
       <label>{{ uiConfig().label }} ({{ currentCurrency() }})</label>
       <div class="amount-row">
@@ -55,13 +51,11 @@
           </div>
         }
       </div>
-      <!-- Validation Error -->
-      @if (action() === 'SELL' && form.get('quantity')?.value > maxSellQty()!) {
+      @if (exceedsSellQty()) {
         <span class="error-msg">賣出數量超過持有庫存</span>
       }
     </div>
 
-    <!-- Manual Exchange Rate Input (When no source is selected for foreign asset) -->
     @if (showExchangeRate()) {
       <div class="highlight-bg" style="margin-bottom: 12px;">
         <div class="field">
@@ -82,7 +76,6 @@
       </div>
     }
 
-    <!-- Funding Source -->
     @if (asset().asset_type !== 'PENDING' && action() !== 'ADD_EXPENSE') {
       <div class="highlight-bg">
         <div class="field">
@@ -91,7 +84,6 @@
             <select formControlName="source_asset_id">
               <option [ngValue]="null">-- 不指定 (外部資金) --</option>
               @for (source of fundingSources(); track source.id) {
-                <!-- Don't show self in dropdown -->
                 @if (source.id !== asset().id) {
                   <option [ngValue]="source.id">
                     {{ source.name }} ({{ source.currency }})
@@ -107,7 +99,6 @@
             <label>實際{{ isPositiveAction() ? '扣款' : '入帳' }}金額</label>
             <div class="input-suffix">
               <input type="number" formControlName="source_amount">
-              <!-- Find currency symbol of selected source -->
               <span>
                 {{ selectedSourceCurrency() }}
               </span>
@@ -117,22 +108,19 @@
       </div>
     }
 
-    <!-- Note -->
     <div class="field">
       <label>備註</label>
       <input type="text" formControlName="note" placeholder="選填...">
     </div>
 
-    <!-- Actions -->
     <div class="actions">
       <button class="btn-cancel" (click)="close()">取消</button>
       <button class="btn-submit" 
               [style.background-color]="isPositiveAction() ? '#10b981' : '#ef4444'"
               (click)="submit()"
-              [disabled]="form.invalid || (action() === 'SELL' && form.get('quantity')?.value > maxSellQty()!)">
+              [disabled]="form.invalid || exceedsSellQty()">
         {{ uiConfig().btn }}
       </button>
     </div>
-
   </div>
 </div>

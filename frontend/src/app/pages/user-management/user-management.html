@@ -99,7 +99,6 @@
         } @else {
           @for (user of store.users(); track user.uid) {
             <tr>
-              <!-- User Info -->
               <td>
                 <div class="user-cell">
                   <div class="avatar">{{ user.email.charAt(0).toUpperCase() }}</div>
@@ -113,9 +112,7 @@
                 </div>
               </td>
 
-              <!-- Role Editor -->
               <td>
-                <!-- ✨ Edit Mode -->
                 @if (editingUid() === user.uid) {
                   <div class="edit-mode-group">
                     <select #roleSelect [value]="user.role" class="role-select">
@@ -131,7 +128,6 @@
                     </button>
                   </div>
                 } @else {
-                  <!-- ✨ View Mode -->
                   <div class="view-mode-group">
                     <span class="role-badge" [attr.data-role]="user.role">{{ user.role }}</span>
                     
@@ -144,7 +140,6 @@
                 }
               </td>
 
-              <!-- Status (Dynamic) -->
               <td>
                 @let status = getUserStatus(user.last_login_at, user.created_at);
                 <span class="status-badge" [class]="status.toLowerCase()">
@@ -152,11 +147,9 @@
                 </span>
               </td>
 
-              <!-- Dates -->
               <td class="date-cell">{{ user.created_at | date:'mediumDate' }}</td>
               <td class="date-cell">{{ user.last_login_at | date:'short' }}</td>
 
-              <!-- Action Column (Owner Only) -->
               @if (authStore.isOwner()) {
                 <td class="action-col">
                   @if (!isMe(user.uid)) {

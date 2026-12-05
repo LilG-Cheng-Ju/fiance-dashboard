@@ -1,9 +1,9 @@
-import { Injectable, signal, Type, computed } from '@angular/core';
+import { Injectable, Type, computed, signal } from '@angular/core';
 
-export interface ModalState {
+export interface ModalState<T = unknown> {
   id: string;
-  component: Type<any>;
-  data?: any;
+  component: Type<unknown>;
+  data?: T;
 }
 
 @Injectable({
@@ -16,19 +16,18 @@ export class ModalService {
 
   readonly isOpen = computed(() => this.stackSignal().length > 0);
 
-  open(component: Type<any>, data?: any) {
-    const newModal: ModalState = {
+  open<T = unknown>(component: Type<unknown>, data?: T): void {
+    const newModal: ModalState<T> = {
       id: crypto.randomUUID(),
       component,
       data,
     };
 
     this.stackSignal.update((stack) => [...stack, newModal]);
-
     document.body.style.overflow = 'hidden';
   }
 
-  close() {
+  close(): void {
     this.stackSignal.update((stack) => {
       if (stack.length === 0) return stack;
       return stack.slice(0, -1);
@@ -39,7 +38,7 @@ export class ModalService {
     }
   }
 
-  closeAll() {
+  closeAll(): void {
     this.stackSignal.set([]);
     document.body.style.overflow = '';
   }

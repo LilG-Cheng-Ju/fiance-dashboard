@@ -1,28 +1,21 @@
 import {
   Component,
+  ElementRef,
+  HostListener,
   computed,
   effect,
   inject,
   input,
   viewChild,
-  ElementRef,
-  HostListener,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Asset, AssetType } from '../../core/models/asset.model';
-import { WidgetCardComponent } from './widget-card';
-import { AllocationPieComponent } from '../widgets/allocation-pie';
-import { WIDGET_REGISTRY } from '../../core/config/widget.config';
-import { WidgetStore } from '../../core/store/widget.store';
 import { getAssetRgb } from '../../core/config/asset.config';
+import { WIDGET_REGISTRY, WidgetId } from '../../core/config/widget.config';
+import { AssetType, AssetView } from '../../core/models/asset.model';
 import { SettingsStore } from '../../core/store/settings.store';
-import { PieChartData } from '../widgets/allocation-pie';
-
-// Define the correct interface matching Dashboard output
-interface AssetWithMarketValue extends Asset {
-  baseMarketValue: number;   // Converted to Base Currency (e.g., TWD)
-  nativeMarketValue: number; // Original Currency Value (e.g., USD)
-}
+import { WidgetStore } from '../../core/store/widget.store';
+import { AllocationPieComponent, PieChartData } from '../widgets/allocation-pie';
+import { WidgetCardComponent } from './widget-card';
 
 @Component({
   selector: 'app-widget-collection',
@@ -32,7 +25,7 @@ interface AssetWithMarketValue extends Asset {
   styleUrls: ['./widget-collection.scss'],
 })
 export class WidgetCollectionComponent {
-  assets = input.required<Asset[]>();
+  assets = input.required<AssetView[]>();
   loading = input<boolean>(false);
 
   readonly widgetStore = inject(WidgetStore);
@@ -43,19 +36,16 @@ export class WidgetCollectionComponent {
   settingsPanelRef = viewChild<ElementRef>('settingsPanel');
 
   constructor() {
-    effect(
-      () => {
-        if (this.assets().length > 0) {
-          const defaults = this.registry.filter((w) => w.defaultSelected).map((w) => w.id);
-          this.widgetStore.initSelection(defaults);
-        }
-      },
-      { allowSignalWrites: true },
-    );
+    effect(() => {
+      if (this.assets().length > 0) {
+        const defaults = this.registry.filter((w) => w.defaultSelected).map((w) => w.id);
+        this.widgetStore.initSelection(defaults);
+      }
+    });
   }
 
   @HostListener('document:click', ['$event'])
-  onDocumentClick(event: MouseEvent) {
+  onDocumentClick(event: MouseEvent): void {
     if (!this.widgetStore.isSettingsOpen()) return;
 
     const target = event.target as Node;
@@ -67,20 +57,16 @@ export class WidgetCollectionComponent {
     }
   }
 
-  // 1. Asset Allocation (Main Pie Chart)
   readonly assetPieData = computed<PieChartData[]>(() => {
-    const assets = this.assets() as AssetWithMarketValue[];
-    const EXCLUDED_TYPES = [AssetType.CREDIT_CARD, AssetType.LIABILITY, AssetType.PENDING];
+    const assets = this.assets();
+    const excludedTypes = [AssetType.CREDIT_CARD, AssetType.LIABILITY, AssetType.PENDING];
 
-    // Group By Asset Type
     const grouped = assets
-      .filter(a => a.include_in_net_worth && !EXCLUDED_TYPES.includes(a.asset_type))
+      .filter((a) => a.include_in_net_worth && !excludedTypes.includes(a.asset_type))
       .reduce(
         (acc, curr) => {
-          // FIX: Use 'baseMarketValue' (TWD) to ensure apple-to-apple comparison
-          // If baseMarketValue is missing (edge case), fallback to 0 to safeguard chart
+          // Use baseMarketValue so cross-currency asset slices compare apples to apples.
           const value = curr.baseMarketValue || 0;
-          
           if (value > 0) {
             acc[curr.asset_type] = (acc[curr.asset_type] || 0) + value;
           }
@@ -89,7 +75,6 @@ export class WidgetCollectionComponent {
         {} as Record<string, number>,
       );
 
-    // Transform to Chart Data
     return Object.keys(grouped).map((key) => {
       const colorRgb = getAssetRgb(key);
       return {
@@ -100,26 +85,20 @@ export class WidgetCollectionComponent {
     });
   });
 
-  // 2. TW Stock Breakdown (Optional Widget)
   readonly twStockData = computed<PieChartData[]>(() => {
-    const assets = this.assets() as AssetWithMarketValue[];
-    return assets
+    return this.assets()
       .filter((a) => a.asset_type === AssetType.STOCK && a.currency === 'TWD')
       .map((a) => ({
         name: a.name,
-        // For specific breakdown, we can use native value (since it is all TWD)
         value: a.nativeMarketValue || 0,
       }));
   });
 
-  // 3. US Stock Breakdown (Optional Widget)
   readonly usStockData = computed<PieChartData[]>(() => {
-    const assets = this.assets() as AssetWithMarketValue[];
-    return assets
+    return this.assets()
       .filter((a) => a.asset_type === AssetType.STOCK && a.currency === 'USD')
       .map((a) => ({
         name: a.name,
-        // For US stocks, we usually want to see USD distribution
         value: a.nativeMarketValue || 0,
       }));
   });
@@ -137,7 +116,7 @@ export class WidgetCollectionComponent {
 
   readonly visibleWidgets = computed(() => this.widgetStates().filter((s) => s.isSelected));
 
-  toggleWidget(id: any, isAvailable: boolean) {
+  toggleWidget(id: WidgetId, isAvailable: boolean): void {
     if (!isAvailable) return;
     this.widgetStore.toggleWidget(id, isAvailable);
   }

@@ -6,7 +6,8 @@
 
 .tx-item {
   display: flex;
-  align-items: flex-start; // Align top to handle multi-line notes
+  /* Top-align rows so multi-line notes stay anchored cleanly. */
+  align-items: flex-start;
   padding: 12px var(--card-padding);
   border-bottom: 1px solid var(--color-slate-100);
   transition: background 0.2s;
@@ -16,7 +17,6 @@
     background-color: var(--color-slate-50);
   }
 
-  // 1. Date Column
   .tx-date {
     display: flex;
     flex-direction: column;
@@ -43,10 +43,10 @@
     }
   }
 
-  // 2. Details Column
   .tx-details {
     flex: 1;
-    min-width: 0; // Crucial for flex child text wrapping
+    /* Allow flex child to shrink below intrinsic note width so long notes wrap. */
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -83,14 +83,11 @@
       font-size: var(--fs-small);
       color: var(--text-sub);
       line-height: 1.5;
-      
-      // Allow text wrapping for long notes
       white-space: pre-wrap; 
       word-break: break-word;
     }
   }
 
-  // 3. Amount Column
   .tx-amounts {
     text-align: right;
     flex-shrink: 0;
@@ -125,7 +122,6 @@
     }
   }
 
-  // 4. Actions Group
   .tx-actions {
     display: flex;
     flex-direction: column;
@@ -134,9 +130,8 @@
     justify-content: center;
   }
 
-  // Shared style for text buttons
   .settle-btn, .delete-btn-text {
-    width: 60px; // Fixed width for alignment
+    width: 60px;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -170,11 +165,10 @@
     }
   }
 
-  // 5. Delete Button
   .icon-btn-delete {
     background: transparent;
     border: none;
-    color: var(--color-slate-300); // Default: very subtle
+    color: var(--color-slate-300);
     cursor: pointer;
     padding: 8px;
     border-radius: 50%;
@@ -182,10 +176,10 @@
     align-items: center;
     justify-content: center;
     transition: all 0.2s;
-    margin: auto 0; // Center vertically
+    margin: auto 0;
 
     &:hover {
-      color: #ef4444; // Red on hover
+      color: #ef4444;
       background-color: #fef2f2;
     }
     

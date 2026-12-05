@@ -11,7 +11,6 @@
   position: relative;
   overflow: hidden;
 
-  // Left accent line
   &::before {
     content: '';
     position: absolute;
@@ -20,10 +19,9 @@
     background-color: var(--asset-color, var(--primary));
   }
 
-  // Top Grid Layout
   .top-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr; // Split 50/50
+    grid-template-columns: 1fr 1fr;
     gap: 16px;
     margin-bottom: 20px;
 
@@ -38,7 +36,7 @@
       }
 
       .amount, .quantity { 
-        font-size: 1.75rem; // Slightly smaller to fit columns
+        font-size: 1.75rem;
         font-weight: 800; 
         color: var(--text-main); 
         letter-spacing: -0.5px; 
@@ -81,7 +79,6 @@
         }
       }
 
-      // Badge Style (Copied from TotalWealthCard)
       .stat-badge {
         display: inline-flex;
         align-items: center;
@@ -94,13 +91,12 @@
         .roi { opacity: 0.9; font-size: 0.85rem; font-weight: 500; }
 
         &.positive {
-          color: #dc2626; // Red text
+          color: #dc2626;
         }
         &.negative {
-          color: #059669; // Green text
+          color: #059669;
         }
-        
-        // Neutral / Zero
+
         &:not(.positive):not(.negative) {
            color: var(--text-sub);
         }

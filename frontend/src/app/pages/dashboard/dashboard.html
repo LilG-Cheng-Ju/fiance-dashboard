@@ -10,13 +10,28 @@
   <main class="main-content">
     <section class="header-section">
       <div class="wealth-wrapper">
-        <app-total-wealth-card 
-          [assets]="assetsWithMarketValue()">
+        <app-total-wealth-card
+          [assets]="assetsWithMarketValue()"
+          [baseCurrency]="settingsStore.baseCurrency()"
+          [privacyMode]="settingsStore.privacyMode()"
+          [isRefreshing]="isRefreshing()"
+          [lastUpdated]="lastUpdated()"
+          (refreshRequested)="refreshDashboard()">
         </app-total-wealth-card>
       </div>
 
       <div class="trend-wrapper">
-        <app-trend-card></app-trend-card>
+        <app-trend-card
+          [dates]="snapshotStore.dates()"
+          [series]="snapshotStore.seriesData()"
+          [isLoading]="snapshotStore.isLoading()"
+          [timeRange]="snapshotStore.timeRange()"
+          [visibleSeries]="snapshotStore.visibleSeries()"
+          [collapsed]="settingsStore.trendChartCollapsed()"
+          (timeRangeChange)="snapshotStore.setTimeRange($event)"
+          (seriesToggle)="snapshotStore.toggleSeries($event)"
+          (collapseToggle)="settingsStore.toggleTrendChartCollapsed()">
+        </app-trend-card>
       </div>
     </section>
 
@@ -31,6 +46,7 @@
       <app-asset-collection
         [assets]="assetsWithMarketValue()"
         (addAsset)="onAddAsset()"
+        (selectAsset)="onSelectAsset($event)"
       >
       </app-asset-collection>
     </section>

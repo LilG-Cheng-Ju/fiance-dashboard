@@ -4,7 +4,6 @@
   position: relative;
 }
 
-/* --- Avatar Button --- */
 .avatar-btn {
   width: 40px;
   height: 40px;
@@ -43,7 +42,6 @@
   }
 }
 
-/* --- Dropdown Menu --- */
 .dropdown {
   position: absolute;
   top: 50px;
@@ -59,7 +57,7 @@
     0 4px 6px -2px rgba(0, 0, 0, 0.05);
   z-index: 100;
   padding: 8px 0;
-  padding-bottom: 12px; /* Extra padding for version footer */
+  padding-bottom: 12px;
   animation: menuSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   transform-origin: top right;
 }
@@ -173,7 +171,6 @@
   }
 }
 
-/* --- Version Footer --- */
 .version-footer {
   margin-top: 8px;
   padding-top: 12px;
@@ -192,7 +189,7 @@
   }
 
   .ver-badge {
-    background-color: rgba(15, 40, 78, 0.1); /* Moonlight Blue tint */
+    background-color: rgba(15, 40, 78, 0.1);
     color: var(--primary);
     font-weight: 700;
     font-size: 0.65rem;
@@ -203,7 +200,6 @@
   }
 }
 
-/* --- Backdrop --- */
 .backdrop {
   position: fixed;
   top: 0;

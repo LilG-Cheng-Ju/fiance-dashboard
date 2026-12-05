@@ -1,7 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { UserMenuComponent } from './user-menu';
 import { UserProfile } from '../../core/models/user.model';
+import { UserMenuComponent } from './user-menu';
 
 @Component({
   selector: 'app-mobile-nav',
@@ -14,10 +14,9 @@ export class MobileNavComponent {
   user = input<UserProfile | null>(null);
 
   logout = output<void>();
-  // Event emitter for the FAB button
   readonly addAsset = output<void>();
 
-  onAddClick() {
+  onAddClick(): void {
     this.addAsset.emit();
   }
 }

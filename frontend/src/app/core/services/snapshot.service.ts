@@ -1,12 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { AssetSnapshot } from '../models/snapshot.model';
 
-export interface AssetSnapshot {
-  snapshot_date: string; // YYYY-MM-DD
-  total_net_worth: number;
-  breakdown: Record<string, number>; // { "STOCK": 100, "CASH": 50 ... }
-}
+export type { AssetSnapshot } from '../models/snapshot.model';
 
 @Injectable({
   providedIn: 'root',

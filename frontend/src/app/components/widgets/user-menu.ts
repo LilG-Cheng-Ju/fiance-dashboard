@@ -1,13 +1,12 @@
-import { Component, computed, input, output, signal, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { UserProfile } from '../../core/models/user.model';
-import { ModalService } from '../../core/services/modal.service';
-import { SettingsModalComponent } from '../modals/settings-modal';
-import { FriendCodePromptComponent } from '../modals/friend-code-prompt';
+import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
+import { UserProfile, UserRole } from '../../core/models/user.model';
+import { ModalService } from '../../core/services/modal.service';
 import { AuthStore } from '../../core/store/auth.store';
-import { UserRole } from '../../core/models/user.model';
+import { FriendCodePromptComponent } from '../modals/friend-code-prompt';
+import { SettingsModalComponent } from '../modals/settings-modal';
 
 @Component({
   selector: 'app-user-menu',
@@ -19,19 +18,15 @@ import { UserRole } from '../../core/models/user.model';
 export class UserMenuComponent {
   private modalService = inject(ModalService);
   private router = inject(Router);
-  public authStore = inject(AuthStore); // Inject Store to check permissions
+  readonly authStore = inject(AuthStore);
 
   user = input<UserProfile | null>(null);
-
   logout = output<void>();
 
   isOpen = signal(false);
-
   appVersion = environment.appVersion;
 
-  displayVersion = computed(() => {
-    return this.appVersion.split('-')[0];
-  });
+  displayVersion = computed(() => this.appVersion.split('-')[0]);
 
   versionLabel = computed(() => {
     const parts = this.appVersion.split('-');
@@ -44,41 +39,44 @@ export class UserMenuComponent {
   });
 
   roleLabel = computed(() => {
-    const role = this.authStore.role();
-    switch (role) {
-      case UserRole.OWNER: return '擁有者';
-      case UserRole.ADMIN: return '管理員';
-      case UserRole.FRIEND: return '小G之友';
-      case UserRole.PAID: return 'Pro 會員';
-      default: return '一般會員';
+    switch (this.authStore.role()) {
+      case UserRole.OWNER:
+        return '擁有者';
+      case UserRole.ADMIN:
+        return '管理員';
+      case UserRole.FRIEND:
+        return '小G之友';
+      case UserRole.PAID:
+        return 'Pro 會員';
+      default:
+        return '一般會員';
     }
   });
 
-  // Actions
-  toggleMenu() {
+  toggleMenu(): void {
     this.isOpen.update((v) => !v);
   }
 
-  closeMenu() {
+  closeMenu(): void {
     this.isOpen.set(false);
   }
 
-  onLogout() {
+  onLogout(): void {
     this.logout.emit();
     this.closeMenu();
   }
 
-  onSettings() {
+  onSettings(): void {
     this.modalService.open(SettingsModalComponent);
     this.closeMenu();
   }
 
-  onAdminPanel() {
+  onAdminPanel(): void {
     this.router.navigate(['/admin/users']);
     this.closeMenu();
   }
 
-  onRedeemCode() {
+  onRedeemCode(): void {
     this.modalService.open(FriendCodePromptComponent);
     this.closeMenu();
   }

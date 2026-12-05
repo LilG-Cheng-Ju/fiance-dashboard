@@ -1,8 +1,5 @@
-<!-- Filter Panel (Controlled by isPanelOpen) -->
 @if (isPanelOpen()) {
   <div class="filter-panel">
-    
-    <!-- 1. Asset Type -->
     <div class="filter-group">
       <label>資產類別</label>
       <div class="chip-container">
@@ -17,7 +14,6 @@
       </div>
     </div>
 
-    <!-- 2. Currency -->
     <div class="filter-group">
       <label>幣別</label>
       <div class="chip-container">
@@ -32,7 +28,6 @@
       </div>
     </div>
 
-    <!-- Actions -->
     <div class="panel-actions">
       <button class="btn-text" (click)="cancel()">取消</button>
       <button class="btn-primary" (click)="applyFilter()">套用篩選</button>

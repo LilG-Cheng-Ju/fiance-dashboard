@@ -1,6 +1,5 @@
 @use '../../../assets/styles/theme';
 
-// --- Legacy Variables ---
 $bg-color: #f8fafc;
 $card-bg: #ffffff;
 $primary: #0f284e;
@@ -10,7 +9,6 @@ $text-sub: #64748b;
 $border-light: #e2e8f0;
 $radius: 24px;
 
-// --- 1. Global Layout ---
 .app-layout {
   min-height: 100vh;
   background-color: var(--bg-main, $bg-color);
@@ -19,18 +17,16 @@ $radius: 24px;
 }
 
 .main-content {
-  padding: var(--gap-lg); // ✨ 24px -> 16px (Mobile)
+  padding: var(--gap-lg);
   max-width: 1600px;
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--gap-lg); // ✨ 24px -> 16px (Mobile)
+  gap: var(--gap-lg);
 }
 
-// --- 2. Global Buttons ---
-// (Kept for compatibility with other components)
 .btn-primary {
   display: flex;
   align-items: center;
@@ -70,20 +66,13 @@ $radius: 24px;
   }
 }
 
-// --- 3. Visibility Utilities ---
-
-// Default: Hide desktop component (Mobile First)
 .desktop-only {
   display: none;
 }
 
-// spacer-bottom is part of the layout flow, so it stays here
 .spacer-bottom {
   height: 80px;
 }
-
-// --- 4. Content Layout (Cards & Grid) ---
-// Kept for dashboard layout
 
 .card {
   background: var(--bg-card, $card-bg);
@@ -94,17 +83,16 @@ $radius: 24px;
 }
 
 .section-title {
-  font-size: var(--fs-h2); // ✨ 1.25rem -> 0.95rem (Mobile)
+  font-size: var(--fs-h2);
   font-weight: 700;
   color: var(--text-main, $text-main);
   margin-bottom: 16px;
 }
 
-// Header Section
 .header-section {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-lg); // ✨ 24px -> 16px (Mobile)
+  gap: var(--gap-lg);
 
   @media (min-width: 1024px) {
     flex-direction: row;
@@ -128,13 +116,10 @@ $radius: 24px;
 }
 
 @media (min-width: 768px) {
-  // Show desktop header
   .desktop-only {
     display: block;
   }
 
-  // Hide mobile nav
-  // 🔥 Now we only need to hide the component class
   .mobile-only,
   .spacer-bottom {
     display: none;

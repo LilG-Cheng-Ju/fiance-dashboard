@@ -2,12 +2,11 @@
 
 :host {
   display: block;
-  /* full-bleed sticky bar with theme-driven glass effect */
+  /* Host spans full viewport width for the glass header while inner container aligns to main content. */
   position: sticky;
   top: 0;
   z-index: 20;
   background: linear-gradient(180deg, var(--header-gradient-start), var(--header-gradient-end));
-  /* fallback solid with configurable opacity */
   background-color: rgba(255, 255, 255, var(--header-glass-opacity));
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -20,12 +19,10 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px 32px;
-  /* Constrain header width so it aligns with main content */
   max-width: 1600px;
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
-  /* keep content constrained and transparent so host provides full-bleed background */
   background-color: transparent;
 
   .logo-area {

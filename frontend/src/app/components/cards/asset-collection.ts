@@ -1,8 +1,8 @@
-import { Component, input, signal, computed, viewChild, output } from '@angular/core';
+import { Component, computed, input, output, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { AssetCard } from '../cards/asset-card';
 import { AssetView } from '../../core/models/asset.model';
 import { AssetFilterComponent, AssetFilterState } from '../widgets/asset-filter';
+import { AssetCard } from './asset-card';
 
 @Component({
   selector: 'app-asset-collection',
@@ -15,23 +15,19 @@ export class AssetCollectionComponent {
   assets = input.required<AssetView[]>();
 
   addAsset = output<void>();
+  selectAsset = output<AssetView>();
 
-  // Access child component to toggle panel and check state
   filterComponent = viewChild.required(AssetFilterComponent);
-
-  // Current active filter state
   currentFilter = signal<AssetFilterState>({ type: 'ALL', currency: 'ALL' });
 
   displayedAssets = computed(() => {
     const list = this.assets();
     const filter = this.currentFilter();
 
-    return list.filter(asset => {
-      // 1. Filter by Type
+    return list.filter((asset) => {
       if (filter.type !== 'ALL' && asset.asset_type !== filter.type) {
         return false;
       }
-      // 2. Filter by Currency
       if (filter.currency !== 'ALL' && asset.currency !== filter.currency) {
         return false;
       }
@@ -39,11 +35,11 @@ export class AssetCollectionComponent {
     });
   });
 
-  onFilterChange(newState: AssetFilterState) {
+  onFilterChange(newState: AssetFilterState): void {
     this.currentFilter.set(newState);
   }
 
-  openAddAsset() {
+  openAddAsset(): void {
     this.addAsset.emit();
   }
 }

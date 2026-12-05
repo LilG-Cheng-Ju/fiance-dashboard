@@ -4,9 +4,9 @@
   background: var(--bg-card);
   width: 90vw;
   max-width: 400px;
-  border-radius: theme.$radius; // 使用 theme.scss 的變數，如果編譯報錯，請改回 24px
+  border-radius: theme.$radius;
   overflow: hidden;
-  box-shadow: 0 20px 40px rgba(15, 40, 78, 0.15); // 稍微帶點主色調的陰影
+  box-shadow: 0 20px 40px rgba(15, 40, 78, 0.15);
   display: flex;
   flex-direction: column;
   animation: fadeIn 0.2s ease-out;
@@ -99,7 +99,6 @@
   }
 }
 
-// 漂亮的小標籤
 .with-badge {
   gap: 8px;
 }
@@ -112,7 +111,6 @@
   font-weight: 700;
 }
 
-// Select 下拉選單樣式
 .currency-select {
   padding: 8px 12px;
   border: 1px solid var(--border-light);
@@ -129,7 +127,6 @@
   }
 }
 
-// Switch Toggle
 .switch {
   position: relative;
   display: inline-block;

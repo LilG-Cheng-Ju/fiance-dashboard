@@ -12,7 +12,7 @@
     <div class="row">
       <div class="field group-name">
         <label>名稱</label>
-        <input type="text" formControlName="name" [placeholder]="'e.g. ' + config().name_example">
+        <input type="text" formControlName="name" [placeholder]="'e.g. ' + config().nameExample">
       </div>
       <div class="field group-currency">
         <label>幣別</label>
@@ -54,7 +54,7 @@
             <select formControlName="source_asset_id">
                 <option [ngValue]="null">-- 無 (獨立新增) --</option>
                 @for (source of fundingSources(); track source.id) {
-                    <option [value]="source.id">{{ source.name }} ({{ source.currency }})</option>
+                    <option [ngValue]="source.id">{{ source.name }} ({{ source.currency }})</option>
                 }
             </select>
         </div>

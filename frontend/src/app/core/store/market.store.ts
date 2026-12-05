@@ -1,19 +1,19 @@
 import { computed, inject } from '@angular/core';
+import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { tapResponse } from '@ngrx/operators';
-import { pipe, timer, of } from 'rxjs';
-import { switchMap, tap, filter } from 'rxjs/operators';
-
-import { MarketService } from '../services/market.service';
+import { of, pipe, timer } from 'rxjs';
+import { switchMap, tap } from 'rxjs/operators';
 import { StockPrice } from '../models/market.model';
+import { MarketService } from '../services/market.service';
+import { extractErrorMessage } from '../utils/error.utils';
 
-type MarketState = {
-  prices: Record<string, StockPrice>; 
-  trackingSymbols: { ticker: string; region: string }[]; 
+interface MarketState {
+  prices: Record<string, StockPrice>;
+  trackingSymbols: { ticker: string; region: string }[];
   isLoading: boolean;
-  error: any;
-};
+  error: string | null;
+}
 
 const initialState: MarketState = {
   prices: {},
@@ -22,7 +22,7 @@ const initialState: MarketState = {
   error: null,
 };
 
-const FETCH_INTERVAL = 120000; 
+const FETCH_INTERVAL_MS = 120000;
 
 export const MarketStore = signalStore(
   { providedIn: 'root' },
@@ -35,10 +35,10 @@ export const MarketStore = signalStore(
   })),
 
   withMethods((store, marketService = inject(MarketService)) => {
-    
-    // 1. [Worker] The core logic for fetching prices
-    // isBackground: true = Silent update (no loading spinner)
-    const fetchPrices = rxMethod<{ symbols: { ticker: string; region: string }[]; isBackground: boolean }>(
+    const fetchPrices = rxMethod<{
+      symbols: { ticker: string; region: string }[];
+      isBackground: boolean;
+    }>(
       pipe(
         tap(({ isBackground }) => {
           if (!isBackground) patchState(store, { isLoading: true });
@@ -49,13 +49,14 @@ export const MarketStore = signalStore(
               next: (newPrices) =>
                 patchState(store, (state) => ({
                   prices: { ...state.prices, ...newPrices },
-                  isLoading: false, 
+                  isLoading: false,
                   error: null,
                 })),
-              error: (error) => 
-                patchState(store, { 
-                   isLoading: false, 
-                   error: isBackground ? null : error // Ignore background errors to avoid annoying popups
+              error: (err: unknown) =>
+                patchState(store, {
+                  isLoading: false,
+                  // Suppress background polling errors to avoid disrupting active user sessions.
+                  error: isBackground ? null : extractErrorMessage(err, 'Failed to fetch quotes'),
                 }),
             }),
           ),
@@ -64,35 +65,30 @@ export const MarketStore = signalStore(
     );
 
     return {
-      // Expose the worker if needed (usually private, but useful for debugging)
       fetchPrices,
 
-      // 2. [Scheduler] Background Polling
       startTracking: rxMethod<{ ticker: string; region: string }[]>(
         pipe(
-          tap((symbols) => patchState(store, { trackingSymbols: symbols })), 
+          tap((symbols) => patchState(store, { trackingSymbols: symbols })),
           switchMap((symbols) => {
             if (symbols.length === 0) return of(null);
-            
-            // Timer triggers the worker
-            return timer(0, FETCH_INTERVAL).pipe(
-              tap(() => fetchPrices({ symbols, isBackground: true }))
+
+            return timer(0, FETCH_INTERVAL_MS).pipe(
+              tap(() => fetchPrices({ symbols, isBackground: true })),
             );
-          })
-        )
+          }),
+        ),
       ),
 
-      // 3. [Trigger] Manual Refresh
       refreshPrices: rxMethod<void>(
         pipe(
           tap(() => {
             const symbols = store.trackingSymbols();
             if (symbols.length > 0) {
-              // Manual trigger -> Show Loading
               fetchPrices({ symbols, isBackground: false });
             }
-          })
-        )
+          }),
+        ),
       ),
     };
   }),

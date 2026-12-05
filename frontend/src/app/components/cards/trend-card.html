@@ -1,27 +1,25 @@
-<div class="card" [class.collapsed]="settingsStore.trendChartCollapsed()">
+<div class="card" [class.collapsed]="collapsed()">
   <div class="card-header">
     <div class="header-top">
       <h3>資產趨勢</h3>
 
-      <!-- 手機版收合按鈕 -->
       <button 
         class="btn-icon mobile-collapse-btn" 
-        (click)="settingsStore.toggleTrendChartCollapsed()"
-        [title]="settingsStore.trendChartCollapsed() ? '展開' : '收合'">
+        (click)="collapseToggle.emit()"
+        [title]="collapsed() ? '展開' : '收合'">
         <span class="material-symbols-rounded">
-          {{ settingsStore.trendChartCollapsed() ? 'keyboard_arrow_down' : 'keyboard_arrow_up' }}
+          {{ collapsed() ? 'keyboard_arrow_down' : 'keyboard_arrow_up' }}
         </span>
       </button>
     </div>
     
-    <!-- 時間按鈕：手機版會在第二行，收合時隱藏 -->
-    @if (!settingsStore.trendChartCollapsed()) {
+    @if (!collapsed()) {
       <div class="time-toggles">
         @for (btn of timeButtons; track btn.id) {
           <button 
             class="chip" 
-            [class.active]="store.timeRange() === btn.id"
-            (click)="store.setTimeRange(btn.id)">
+            [class.active]="timeRange() === btn.id"
+            (click)="timeRangeChange.emit(btn.id)">
             {{ btn.label }}
           </button>
         }
@@ -29,13 +27,13 @@
     }
   </div>
 
-  @if (!settingsStore.trendChartCollapsed()) {
+  @if (!collapsed()) {
   <div class="card-body fade-in">
     <div class="chart-wrapper">
       <app-trend-chart
-        [dates]="store.dates()"
-        [series]="store.seriesData()"
-        [isLoading]="store.isLoading()">
+        [dates]="dates()"
+        [series]="series()"
+        [isLoading]="isLoading()">
       </app-trend-chart>
     </div>
 
@@ -43,8 +41,8 @@
       @for (btn of seriesButtons; track btn.id) {
         <button 
           class="chip series-chip"
-          [class.active]="store.visibleSeries().includes(btn.id)"
-          (click)="store.toggleSeries(btn.id)"
+          [class.active]="visibleSeries().includes(btn.id)"
+          (click)="seriesToggle.emit(btn.id)"
           [style.--chip-color]="getChipColor(btn.id)">
           <span class="dot"></span>
           {{ btn.label }}
