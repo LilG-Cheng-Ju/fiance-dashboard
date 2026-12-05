@@ -1,11 +1,13 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
-import { environment } from '../../../environments/environment';
+import { APP_VERSION } from '../../core/config/app-version';
 import { UserProfile, UserRole } from '../../core/models/user.model';
 import { ModalService } from '../../core/services/modal.service';
+import { ReleaseNotesService } from '../../core/services/release-notes.service';
 import { AuthStore } from '../../core/store/auth.store';
 import { FriendCodePromptComponent } from '../modals/friend-code-prompt';
+import { ReleaseNotesModalComponent } from '../modals/release-notes-modal';
 import { SettingsModalComponent } from '../modals/settings-modal';
 
 @Component({
@@ -19,12 +21,13 @@ export class UserMenuComponent {
   private modalService = inject(ModalService);
   private router = inject(Router);
   readonly authStore = inject(AuthStore);
+  readonly releaseNotes = inject(ReleaseNotesService);
 
   user = input<UserProfile | null>(null);
   logout = output<void>();
 
   isOpen = signal(false);
-  appVersion = environment.appVersion;
+  appVersion = APP_VERSION;
 
   displayVersion = computed(() => this.appVersion.split('-')[0]);
 
@@ -68,6 +71,11 @@ export class UserMenuComponent {
 
   onSettings(): void {
     this.modalService.open(SettingsModalComponent);
+    this.closeMenu();
+  }
+
+  onReleaseNotes(): void {
+    this.modalService.open(ReleaseNotesModalComponent);
     this.closeMenu();
   }
 

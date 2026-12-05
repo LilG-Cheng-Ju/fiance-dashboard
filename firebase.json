@@ -78,6 +78,20 @@
         }
       },
       {
+        "source": "/mcp",
+        "run": {
+          "serviceId": "finance-backend",
+          "region": "asia-east1"
+        }
+      },
+      {
+        "source": "/llms.txt",
+        "run": {
+          "serviceId": "finance-backend",
+          "region": "asia-east1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

@@ -5,6 +5,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ModalService } from '../../core/services/modal.service';
 import { RateStore } from '../../core/store/exchange-rate.store';
 import { SettingsStore } from '../../core/store/settings.store';
+import { PatManagementModalComponent } from './pat-management-modal';
 
 type SettingsFormControls = {
   baseCurrency: FormControl<string>;
@@ -38,6 +39,10 @@ export class SettingsModalComponent {
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe((values) => {
       this.settingsStore.updateSettings(values);
     });
+  }
+
+  openPatManagement(): void {
+    this.modalService.open(PatManagementModalComponent);
   }
 
   close(): void {

@@ -12,7 +12,7 @@ import {
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { firstValueFrom, of, pipe } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
-import { environment } from '../../../environments/environment';
+import { APP_VERSION } from '../config/app-version';
 import { User, UserProfile, UserRole } from '../models/user.model';
 import { AuthService } from '../services/auth.service';
 import { UserService } from '../services/user.service';
@@ -49,7 +49,7 @@ export const AuthStore = signalStore(
       return r === UserRole.ADMIN || r === UserRole.OWNER;
     }),
     isOwner: computed(() => backendUser()?.role === UserRole.OWNER),
-    isBeta: computed(() => environment.appVersion.toLowerCase().includes('beta')),
+    isBeta: computed(() => APP_VERSION.toLowerCase().includes('beta')),
     hasPremiumAccess: computed(() => {
       const r = backendUser()?.role;
       return r !== UserRole.USER && !!r;

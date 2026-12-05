@@ -1,0 +1,135 @@
+<div class="modal-card">
+  <header class="header">
+    <div class="header-title">
+      <span class="material-symbols-rounded title-icon" aria-hidden="true">smart_toy</span>
+      <h3>AI 助理與 API 存取</h3>
+    </div>
+    <button type="button" class="close-btn" (click)="close()" aria-label="Close">
+      <span class="material-symbols-rounded">close</span>
+    </button>
+  </header>
+
+  <div class="modal-body">
+    @if (errorMsg(); as err) {
+      <div class="error-banner" role="alert">{{ err }}</div>
+    }
+
+    <section class="section">
+      <h4 class="section-title">Remote MCP 連線資訊</h4>
+      <p class="section-desc">
+        在 Claude Desktop、Cursor 或其他支援 MCP 的 AI 助理貼上設定，即可透過個人權杖查詢與管理資產。
+      </p>
+
+      <div class="endpoint-card">
+        <div class="endpoint-info">
+          <span class="endpoint-label">Remote MCP URL</span>
+          <code class="endpoint-url">{{ mcpUrl }}</code>
+        </div>
+        <button type="button" class="copy-btn" (click)="copyText('mcp', mcpUrl)">
+          <span class="material-symbols-rounded" aria-hidden="true">
+            {{ copiedKey() === 'mcp' ? 'check' : 'content_copy' }}
+          </span>
+          <span>{{ copiedKey() === 'mcp' ? '已複製' : '複製' }}</span>
+        </button>
+      </div>
+
+      <div class="endpoint-card">
+        <div class="endpoint-info">
+          <span class="endpoint-label">AI 整合指南 (/llms.txt)</span>
+          <code class="endpoint-url">{{ llmsTxtUrl }}</code>
+        </div>
+        <button type="button" class="copy-btn" (click)="copyText('llms', llmsTxtUrl)">
+          <span class="material-symbols-rounded" aria-hidden="true">
+            {{ copiedKey() === 'llms' ? 'check' : 'content_copy' }}
+          </span>
+          <span>{{ copiedKey() === 'llms' ? '已複製' : '複製' }}</span>
+        </button>
+      </div>
+
+      <button type="button" class="btn-secondary" (click)="copyText('mcpJson', mcpConfigJson())">
+        <span class="material-symbols-rounded" aria-hidden="true">
+          {{ copiedKey() === 'mcpJson' ? 'check' : 'data_object' }}
+        </span>
+        <span>{{ copiedKey() === 'mcpJson' ? '已複製 MCP 設定 JSON' : '複製 MCP 設定 JSON' }}</span>
+      </button>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section">
+      <div class="section-head">
+        <h4 class="section-title">個人存取權杖 (PAT)</h4>
+        @if (activeTokens().length > 0) {
+          <span class="count-badge">{{ activeTokens().length }}</span>
+        }
+      </div>
+
+      <form class="create-form" (ngSubmit)="createToken()">
+        <input
+          type="text"
+          maxlength="100"
+          aria-label="權杖名稱"
+          [formControl]="nameControl"
+          [class.has-error]="nameError() !== null"
+          placeholder="例如：Claude Desktop、Cursor"
+          (input)="nameError.set(null)"
+        />
+        <button type="submit" class="btn-primary" [disabled]="creating()">
+          <span class="material-symbols-rounded" aria-hidden="true">add</span>
+          <span>{{ creating() ? '建立中...' : '建立權杖' }}</span>
+        </button>
+      </form>
+      @if (nameError(); as err) {
+        <p class="field-error">{{ err }}</p>
+      }
+
+      @if (createdToken(); as created) {
+        <div class="created-banner">
+          <p class="banner-warning">
+            請立即複製並妥善保存此權杖，關閉視窗後將無法再次檢視完整金鑰。
+          </p>
+          <div class="secret-row">
+            <code class="secret-code">{{ created.plaintext_token }}</code>
+            <button
+              type="button"
+              class="copy-btn"
+              (click)="copyText('token', created.plaintext_token)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">
+                {{ copiedKey() === 'token' ? 'check' : 'content_copy' }}
+              </span>
+              <span>{{ copiedKey() === 'token' ? '已複製' : '複製' }}</span>
+            </button>
+          </div>
+        </div>
+      }
+
+      @if (loading() && activeTokens().length === 0) {
+        <div class="empty-state">載入中...</div>
+      } @else if (activeTokens().length === 0) {
+        <div class="empty-state">尚未建立任何個人存取權杖</div>
+      } @else {
+        <div class="token-list">
+          @for (tok of activeTokens(); track tok.id) {
+            <div class="token-row">
+              <div class="token-info">
+                <strong class="token-name">{{ tok.name }}</strong>
+                <span class="token-meta">
+                  {{ tok.token_prefix }}… · {{ tok.created_at.slice(0, 10) }}
+                </span>
+              </div>
+              <button
+                type="button"
+                class="revoke-btn"
+                [disabled]="revokingId() === tok.id"
+                (click)="revokeToken(tok)"
+              >
+                {{ revokingId() === tok.id ? '撤銷中...' : '撤銷' }}
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </section>
+  </div>
+</div>

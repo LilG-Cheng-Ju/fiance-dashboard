@@ -1,6 +1,8 @@
+import { APP_VERSION } from '../app/core/config/app-version';
+
 export const environment = {
   production: true,
-  appVersion: '0.8.1-beta',
+  appVersion: APP_VERSION,
   firebaseConfig: {
     apiKey: 'AIzaSyBHKMBh7dOVQOM20TmD0qaMB1tjLKW2Cfk',
     authDomain: 'finance-dashboard-487816.firebaseapp.com',

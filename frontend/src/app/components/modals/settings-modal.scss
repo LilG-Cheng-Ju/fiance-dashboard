@@ -170,3 +170,29 @@
     cursor: not-allowed;
   }
 }
+
+.manage-pat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  background-color: var(--bg-main);
+  color: var(--primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.2s;
+
+  span.material-symbols-rounded {
+    font-size: 18px;
+  }
+
+  &:hover {
+    border-color: var(--primary);
+    background-color: rgba(15, 40, 78, 0.06);
+  }
+}
