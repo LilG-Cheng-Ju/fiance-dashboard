@@ -1,0 +1,123 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. v2.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Create or Update GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Extract release notes from releases.json
+        id: extract
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          node << 'EOF'
+          const fs = require('node:fs');
+
+          const tag = (process.env.TAG || '').replace(/[\r\n]+/g, '').trim();
+          const serverUrl = (process.env.SERVER_URL || 'https://github.com').replace(/\/+$/, '');
+          const repository = (process.env.REPOSITORY || '').trim();
+          const version = tag.replace(/^v/, '');
+          const prerelease = version.includes('-');
+          const releases = JSON.parse(fs.readFileSync('releases.json', 'utf8'));
+          const entry = releases.find((item) => item.version === version);
+
+          if (!entry) {
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `tag=${tag}\nhas_notes=false\ntitle=${tag}\nprerelease=${prerelease}\n`,
+            );
+            process.exit(0);
+          }
+
+          const titleZh = String(entry.title['zh-TW']).replace(/[\r\n]+/g, ' ').trim();
+          const titleEn = String(entry.title.en).replace(/[\r\n]+/g, ' ').trim();
+          const releaseTitle = `${tag} — ${titleZh}`;
+          const changelogUrl = repository
+            ? `${serverUrl}/${repository}/blob/${tag}/CHANGELOG.md`
+            : `CHANGELOG.md`;
+
+          const lines = [
+            `## ${titleZh}`,
+            `*${titleEn}*`,
+            '',
+            '### 繁體中文',
+            ...entry.changes['zh-TW'].map((line) => `- ${line}`),
+            '',
+            '### English',
+            ...entry.changes.en.map((line) => `- ${line}`),
+            '',
+            `Full changelog: [CHANGELOG.md](${changelogUrl})`,
+            '',
+          ];
+
+          fs.writeFileSync('/tmp/release-notes.md', lines.join('\n'), 'utf8');
+          fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `tag=${tag}\nhas_notes=true\ntitle=${releaseTitle}\nprerelease=${prerelease}\n`,
+          );
+          EOF
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.extract.outputs.tag }}
+          TITLE: ${{ steps.extract.outputs.title }}
+          HAS_NOTES: ${{ steps.extract.outputs.has_notes }}
+          PRERELEASE: ${{ steps.extract.outputs.prerelease }}
+        run: |
+          publish_release() {
+            local args=(--title "$TITLE")
+            if [ "$PRERELEASE" = "true" ]; then
+              args+=(--prerelease)
+            fi
+            if [ "$HAS_NOTES" = "true" ]; then
+              args+=(--notes-file /tmp/release-notes.md)
+            fi
+
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release edit "$TAG" "${args[@]}"
+            else
+              if [ "$HAS_NOTES" != "true" ]; then
+                args+=(--generate-notes)
+              fi
+              gh release create "$TAG" "${args[@]}"
+            fi
+          }
+
+          attempt=1
+          max_attempts=3
+          until publish_release; do
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              echo "::error::Failed to publish GitHub Release after $max_attempts attempts."
+              exit 1
+            fi
+            echo "::warning::Release API failed on attempt $attempt; retrying in 5s..."
+            attempt=$((attempt + 1))
+            sleep 5
+          done
