@@ -1,43 +1,59 @@
+"""Rate-limited market price and FX exchange rate endpoints."""
+
+import logging
 from datetime import datetime
-from fastapi import APIRouter, HTTPException
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
 
 from src import schemas
-from src.services import market  # This imports your existing market.py logic
+from src.core.rate_limit import limit_by_ip
+from src.services import market
 
-router = APIRouter(prefix="/market", tags=["Market"])
+logger = logging.getLogger(__name__)
+router = APIRouter(
+    prefix="/market",
+    tags=["Market"],
+    dependencies=[Depends(limit_by_ip("market"))],
+)
 
 
 @router.get("/stock/{ticker}", response_model=schemas.StockPriceResponse)
-def get_stock_price(ticker: str, region: str = "US"):
+def get_stock_price(ticker: str, region: str = "US") -> dict[str, Any]:
+    """Fetch current quote and currency for a ticker symbol."""
     try:
-        # Call the existing service logic
         data = market.get_stock_data(ticker, region.upper())
         return {
             "ticker": data["symbol"],
             "price": data["price"],
             "currency": data["currency"],
         }
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Get stock price error: {str(e)}")
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Failed to fetch stock price for %s", ticker)
+        raise HTTPException(
+            status_code=500, detail="Failed to fetch stock price"
+        ) from exc
 
 
 @router.get("/rate", response_model=schemas.ExchangeRateResponse)
-def get_exchange_rate(from_curr: str, to_curr: str):
+def get_exchange_rate(from_curr: str, to_curr: str) -> dict[str, Any]:
+    """Fetch cross exchange rate between two supported currencies."""
     try:
-        # Call the existing service logic
         rate = market.get_exchange_rate(from_curr, to_curr)
-
         return {
-            "from_currency": from_curr.upper(),  # Matches the schema field name
+            "from_currency": from_curr.upper(),
             "to_currency": to_curr.upper(),
             "rate": rate,
             "updated_at": datetime.now(),
         }
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Get exchange rate error: {str(e)}"
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception(
+            "Failed to fetch exchange rate %s -> %s", from_curr, to_curr
         )
+        raise HTTPException(
+            status_code=500, detail="Failed to fetch exchange rate"
+        ) from exc

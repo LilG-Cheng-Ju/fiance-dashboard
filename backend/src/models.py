@@ -1,10 +1,12 @@
+"""SQLAlchemy 2.0 ORM models and domain enums."""
+
 import enum
-from datetime import datetime
+from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
     Boolean,
-    Column,
     Date,
     DateTime,
     Enum,
@@ -14,160 +16,179 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
 )
-from sqlalchemy.orm import relationship
 from sqlalchemy.ext.mutable import MutableDict
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.database import Base
 
 
-class AssetType(str, enum.Enum):
-    CASH = "CASH"  # 現金 / 銀行帳戶
-    STOCK = "STOCK"  # 股票 / 基金 / ETF
-    CRYPTO = "CRYPTO"  # 加密貨幣
-    GOLD = "GOLD"  # 黃金 / 貴金屬
-    LIABILITY = "LIABILITY"  # 長期負債 (房貸、信貸)
-    CREDIT_CARD = "CREDIT_CARD"  # 信用卡
-    PENDING = "PENDING"  # 待結算款項
+class AssetType(enum.StrEnum):
+    """Supported asset and liability classifications."""
+
+    CASH = "CASH"
+    STOCK = "STOCK"
+    CRYPTO = "CRYPTO"
+    GOLD = "GOLD"
+    LIABILITY = "LIABILITY"
+    CREDIT_CARD = "CREDIT_CARD"
+    PENDING = "PENDING"
 
 
-class AssetStatus(str, enum.Enum):
+class AssetStatus(enum.StrEnum):
+    """Lifecycle status of an asset."""
+
     ACTIVE = "ACTIVE"
     ARCHIVED = "ARCHIVED"
 
 
-class TransactionType(str, enum.Enum):
-    INITIAL = "INITIAL"  # 初始
-    DEPOSIT = "DEPOSIT"  # 入金
-    WITHDRAW = "WITHDRAW"  # 出金
-    BUY = "BUY"  # 買入
-    SELL = "SELL"  # 賣出
-    DIVIDEND = "DIVIDEND"  # 股息 / 利息
-    TRANSFER_OUT = "TRANSFER_OUT"  # 轉帳 (轉出)
-    TRANSFER_IN = "TRANSFER_IN"  # 轉帳 (轉入)
-    ADJUSTMENT = "ADJUSTMENT"  # 校正
-    INTEREST = "INTEREST"  # 利息/股息
-    
-    
-class UserRole(str, enum.Enum):
-    OWNER = "OWNER"      # 專案擁有者
-    ADMIN = "ADMIN"      # 管理員
-    FRIEND = "FRIEND"    # 朋友
-    PAID = "PAID"        # 付費使用者
-    USER = "USER"        # 一般使用者
+class TransactionType(enum.StrEnum):
+    """Supported ledger transaction types."""
+
+    INITIAL = "INITIAL"
+    DEPOSIT = "DEPOSIT"
+    WITHDRAW = "WITHDRAW"
+    BUY = "BUY"
+    SELL = "SELL"
+    DIVIDEND = "DIVIDEND"
+    TRANSFER_OUT = "TRANSFER_OUT"
+    TRANSFER_IN = "TRANSFER_IN"
+    ADJUSTMENT = "ADJUSTMENT"
+    INTEREST = "INTEREST"
+
+
+class UserRole(enum.StrEnum):
+    """RBAC roles ordered by decreasing privilege."""
+
+    OWNER = "OWNER"
+    ADMIN = "ADMIN"
+    FRIEND = "FRIEND"
+    PAID = "PAID"
+    USER = "USER"
 
 
 class Asset(Base):
+    """Tracked financial holding, cash account, or liability."""
+
     __tablename__ = "assets"
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    asset_type: Mapped[AssetType] = mapped_column(Enum(AssetType), nullable=False)
+    status: Mapped[AssetStatus] = mapped_column(
+        Enum(AssetStatus), default=AssetStatus.ACTIVE, nullable=True
+    )
+    include_in_net_worth: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=True
+    )
+    quantity: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
+    average_cost: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
+    book_value: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), default="TWD", nullable=False)
+    symbol: Mapped[str | None] = mapped_column(String, nullable=True)
+    meta_data: Mapped[dict[str, Any] | None] = mapped_column(
+        MutableDict.as_mutable(JSON), default=dict, nullable=True
+    )
 
-    user_id = Column(String, nullable=False, index=True)
-
-    asset_type = Column(Enum(AssetType), nullable=False)
-
-    status = Column(Enum(AssetStatus), default=AssetStatus.ACTIVE)
-
-    # whether to include this asset in net worth calculation
-    include_in_net_worth = Column(Boolean, default=True)
-
-    quantity = Column(Float, default=0.0)
-    average_cost = Column(Float, default=0.0)
-    book_value = Column(Float, default=0.0)  # Book balance
-
-    currency = Column(String(3), default="TWD", nullable=False)
-    symbol = Column(String, nullable=True)
-    meta_data = Column(MutableDict.as_mutable(JSON), default=dict)
-
-    transactions = relationship(
+    transactions: Mapped[list["Transaction"]] = relationship(
         "Transaction", back_populates="asset", cascade="all, delete-orphan"
     )
 
 
 class Transaction(Base):
+    """Immutable ledger entry mutating an asset's cost basis or balance."""
+
     __tablename__ = "transactions"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    asset_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("assets.id"), nullable=True
+    )
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    transaction_type: Mapped[TransactionType] = mapped_column(
+        Enum(TransactionType), nullable=False
+    )
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    quantity_change: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
+    price_at_transaction: Mapped[float | None] = mapped_column(Float, nullable=True)
+    exchange_rate: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    source_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    source_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    balance_after: Mapped[float] = mapped_column(Float, nullable=True)
+    realized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
+    note: Mapped[str | None] = mapped_column(String, nullable=True)
+    related_transaction_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    transaction_date: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, nullable=True
+    )
 
-    asset_id = Column(Integer, ForeignKey("assets.id"))
+    asset: Mapped["Asset | None"] = relationship("Asset", back_populates="transactions")
 
-    user_id = Column(String, nullable=False, index=True)
 
-    transaction_type = Column(Enum(TransactionType), nullable=False)
-
-    amount = Column(Float, nullable=False)
-
-    quantity_change = Column(Float, default=0.0)
-
-    price_at_transaction = Column(Float, nullable=True)
-
-    exchange_rate = Column(Float, default=1.0, nullable=False)
-
-    # for sub-delegation or foreign currency deposits
-    source_amount = Column(
-        Float, nullable=True
-    )  # actual amount deducted/received in source currency
-
-    source_currency = Column(
-        String(3), nullable=True
-    )  # currency of the source amount, if different from asset currency
-
-    balance_after = Column(Float)  # book balance after this transaction
-
-    realized_pnl = Column(
-        Float, nullable=True
-    )  # realized profit and loss for this transaction
-
-    note = Column(String, nullable=True)
-
-    # For linking related transactions, e.g., use cash transaction ID for stock buy/sell
-    related_transaction_id = Column(Integer, nullable=True)
-
-    transaction_date = Column(DateTime, default=datetime.now)
-
-    asset = relationship("Asset", back_populates="transactions")
-
-    
 class User(Base):
+    """Authenticated user account keyed by Firebase UID."""
+
     __tablename__ = "users"
 
-    uid = Column(String, primary_key=True, index=True)
-    email = Column(String, unique=True, index=True, nullable=True)
-    role = Column(Enum(UserRole), nullable=False, default=UserRole.USER)
-    created_at = Column(DateTime, default=datetime.now)
-    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
-    last_login_at = Column(DateTime, nullable=True)
-    has_seen_friend_code_prompt = Column(
+    uid: Mapped[str] = mapped_column(String, primary_key=True, index=True)
+    email: Mapped[str | None] = mapped_column(
+        String, unique=True, index=True, nullable=True
+    )
+    role: Mapped[UserRole] = mapped_column(
+        Enum(UserRole), nullable=False, default=UserRole.USER
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, onupdate=datetime.now, nullable=True
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    has_seen_friend_code_prompt: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="0"
     )
-    friend_code = relationship("FriendCode", back_populates="used_by_user", uselist=False)
+
+    friend_code: Mapped["FriendCode | None"] = relationship(
+        "FriendCode", back_populates="used_by_user", uselist=False
+    )
 
 
 class FriendCode(Base):
+    """Single-use invite code granting FRIEND role access."""
+
     __tablename__ = "friend_codes"
 
-    id = Column(Integer, primary_key=True, index=True)
-    code = Column(String, unique=True, index=True, nullable=False)
-    is_used = Column(Boolean, default=False, nullable=False)
-    
-    used_by_uid = Column(String, ForeignKey("users.uid"), nullable=True)
-    used_at = Column(DateTime, nullable=True)
-    
-    created_at = Column(DateTime, default=datetime.now)
-    
-    used_by_user = relationship("User", back_populates="friend_code")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
+    is_used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    used_by_uid: Mapped[str | None] = mapped_column(
+        String, ForeignKey("users.uid"), nullable=True
+    )
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.now, nullable=True
+    )
+
+    used_by_user: Mapped["User | None"] = relationship(
+        "User", back_populates="friend_code"
+    )
 
 
 class AssetSnapshot(Base):
+    """Daily net-worth rollup persisted per user and date."""
+
     __tablename__ = "asset_snapshots"
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(String, ForeignKey("users.uid"), nullable=False, index=True)
-    snapshot_date = Column(Date, nullable=False, index=True)
-    
-    total_net_worth = Column(Float, nullable=False)
-
-    breakdown = Column(MutableDict.as_mutable(JSON), default=dict)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey("users.uid"), nullable=False, index=True
+    )
+    snapshot_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    total_net_worth: Mapped[float] = mapped_column(Float, nullable=False)
+    breakdown: Mapped[dict[str, float]] = mapped_column(
+        MutableDict.as_mutable(JSON), default=dict, nullable=True
+    )
 
     __table_args__ = (
-        UniqueConstraint('user_id', 'snapshot_date', name='_user_date_uc'),
+        UniqueConstraint("user_id", "snapshot_date", name="_user_date_uc"),
     )

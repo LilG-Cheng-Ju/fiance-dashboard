@@ -1,11 +1,14 @@
-import yfinance as yf
-from src.utils import TTLCache
+"""External market quote, company logo, and FX rate lookup service."""
+
+from typing import Any
 from urllib.parse import urlparse
-import os
 
-LOGO_DEV_TOKEN = os.getenv("LOGO_DEV_TOKEN")
+import yfinance as yf
 
-SUPPORTED_CURRENCIES = {
+from src.config.settings import get_settings
+from src.utils import TTLCache
+
+SUPPORTED_CURRENCIES: set[str] = {
     "TWD",
     "JPY",
     "SGD",
@@ -24,94 +27,74 @@ rate_cache = TTLCache(ttl_seconds=300)
 
 
 def normalize_ticker(ticker: str, region: str = "US") -> list[str]:
-    ticker = ticker.upper().strip()
-    target_ticker = ticker
+    """Expand a stock ticker into Yahoo Finance symbols for the target region."""
+    normalized = ticker.upper().strip()
+    target_ticker = normalized
 
     if region == "TW":
-        if not (ticker.endswith(".TW") or ticker.endswith(".TWO")):
-            target_ticker = f"{ticker}.TW"
-    elif region == "JP":
-        if not (ticker.endswith(".T")):
-            target_ticker = f"{ticker}.T"
+        if not (normalized.endswith(".TW") or normalized.endswith(".TWO")):
+            target_ticker = f"{normalized}.TW"
+    elif region == "JP" and not normalized.endswith(".T"):
+        target_ticker = f"{normalized}.T"
 
     tickers_to_try = [target_ticker]
-
     if region == "TW" and target_ticker.endswith(".TW"):
         tickers_to_try.append(target_ticker.replace(".TW", ".TWO"))
 
     return tickers_to_try
 
 
-def get_stock_data(ticker: str, region: str = "US") -> dict:
-    """
-    Fetch stock information including price and currency.
-    Args:
-        ticker: Stock symbol (e.g., "2330", "AAPL").
-        region: Region ("TW" for Taiwan stocks, "US" for US stocks).
-    Returns:
-        dict: A dictionary containing the stock's symbol, price, and currency.
-    Raises:
-        ValueError: If the stock cannot be found for the given ticker and region.
-    """
-
+def get_stock_data(ticker: str, region: str = "US") -> dict[str, Any]:
+    """Fetch stock price and currency for a ticker and region."""
     tickers_to_try = normalize_ticker(ticker, region)
 
-    for t in tickers_to_try:
+    for symbol in tickers_to_try:
         try:
-            cached_data = stock_cache.get(f"STOCK_{t}")
-            if cached_data:
+            cached_data = stock_cache.get(f"STOCK_{symbol}")
+            if isinstance(cached_data, dict):
                 return cached_data
 
-            stock = yf.Ticker(t)
-
+            stock = yf.Ticker(symbol)
             price = stock.fast_info.last_price
             currency = stock.fast_info.currency
 
             if price and currency:
-                result_data = {"symbol": t, "price": price, "currency": currency}
-                stock_cache.set(f"STOCK_{t}", result_data)
+                result_data: dict[str, Any] = {
+                    "symbol": symbol,
+                    "price": price,
+                    "currency": currency,
+                }
+                stock_cache.set(f"STOCK_{symbol}", result_data)
                 return result_data
         except Exception:
             continue
 
-    raise ValueError(f"無法找到股票: {ticker} (Region: {region})")
+    raise ValueError(f"Stock not found: {ticker} (region: {region})")
 
 
 def build_logo_url(website: str) -> str | None:
-    """
-    Build stock website URL.
-    """
-
+    """Build a logo.dev URL for a company website when a token is configured."""
     domain = urlparse(website).netloc.replace("www.", "")
-
-    if LOGO_DEV_TOKEN:
-        return f"https://img.logo.dev/{domain}?token={LOGO_DEV_TOKEN}"
-    else:
+    token = get_settings().logo_dev_token
+    if token is None or not domain:
         return None
+    return f"https://img.logo.dev/{domain}?token={token.get_secret_value()}"
 
 
-def get_stock_profile(ticker: str, region: str = "US") -> dict:
-    """
-    Fetch stock profile information including website and logo URL.
-    """
-
+def get_stock_profile(ticker: str, region: str = "US") -> dict[str, str | None]:
+    """Fetch company website and logo URL metadata from Yahoo Finance."""
     tickers_to_try = normalize_ticker(ticker, region)
 
-    for t in tickers_to_try:
+    for symbol in tickers_to_try:
         try:
-            stock = yf.Ticker(t)
-
+            stock = yf.Ticker(symbol)
             info = stock.get_info()
-            website = info.get("website")
-
-            if not website:
+            website = info.get("website") if isinstance(info, dict) else None
+            if not isinstance(website, str) or not website:
                 continue
 
-            # 解析 domain
             logo_url = build_logo_url(website)
-
-            return {"symbol": t, "website": website, "logo_url": logo_url}
-
+            return {"symbol": symbol, "website": website, "logo_url": logo_url}
         except Exception:
             continue
 
@@ -119,79 +102,40 @@ def get_stock_profile(ticker: str, region: str = "US") -> dict:
 
 
 def get_exchange_rate(from_curr: str, to_curr: str) -> float:
-    """
-    Uses USD as an intermediary currency to calculate cross rates.
-    Args:
-        from_curr (str): Source currency code (e.g., 'USD', 'TWD', 'EUR').
-            Case-insensitive. Must be in SUPPORTED_CURRENCIES.
-        to_curr (str): Target currency code (e.g., 'USD', 'TWD', 'EUR').
-            Case-insensitive. Must be in SUPPORTED_CURRENCIES.
-    Returns:
-        float: Exchange rate from source currency to target currency,
-            rounded to 4 decimal places.
-    Raises:
-        ValueError: If currency code is not supported or if exchange rate
-            query fails. Error messages are in Traditional Chinese.
-    Formula:
-        Rate(A -> B) = Rate(USD -> B) / Rate(USD -> A)
-    Example:
-        >>> get_exchange_rate('TWD', 'EUR')
-        0.0295  # 1 TWD = 0.0295 EUR
+    """Calculate cross exchange rate via USD and round to 4 decimal places."""
+    from_code = from_curr.upper()
+    to_code = to_curr.upper()
 
-    """
-    from_curr = from_curr.upper()
-    to_curr = to_curr.upper()
+    if from_code not in SUPPORTED_CURRENCIES:
+        raise ValueError(f"Unsupported currency: {from_code}")
+    if to_code not in SUPPORTED_CURRENCIES:
+        raise ValueError(f"Unsupported currency: {to_code}")
 
-    if from_curr not in SUPPORTED_CURRENCIES:
-        raise ValueError(f"不支援的貨幣: {from_curr}")
-    if to_curr not in SUPPORTED_CURRENCIES:
-        raise ValueError(f"不支援的貨幣: {to_curr}")
-
-    if from_curr == to_curr:
+    if from_code == to_code:
         return 1.0
 
     try:
-        usd_to_from = 1.0
-        if from_curr != "USD":
-            usd_to_from = _fetch_yahoo_currency(from_curr)
-
-        usd_to_to = 1.0
-        if to_curr != "USD":
-            usd_to_to = _fetch_yahoo_currency(to_curr)
-
-        rate = usd_to_to / usd_to_from
-
-        return round(rate, 4)
-
-    except Exception as e:
-        raise ValueError(f"匯率查詢失敗: {e}")
+        usd_to_from = 1.0 if from_code == "USD" else _fetch_yahoo_currency(from_code)
+        usd_to_to = 1.0 if to_code == "USD" else _fetch_yahoo_currency(to_code)
+        return round(usd_to_to / usd_to_from, 4)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("Exchange rate lookup failed") from exc
 
 
 def _fetch_yahoo_currency(currency: str) -> float:
-    """
-    Fetch USD to target currency exchange rate from Yahoo Finance.
-    Args:
-        currency: Target currency code (e.g., 'CNY', 'EUR')
-    Returns:
-        float: Exchange rate from USD to target currency
-    Raises:
-        ValueError: If exchange rate not found on Yahoo Finance
-
-    """
-    if currency == "RMB":
-        symbol = "CNY=X"
-    else:
-        symbol = f"{currency}=X"
+    """Fetch USD to target currency exchange rate from Yahoo Finance."""
+    symbol = "CNY=X" if currency == "RMB" else f"{currency}=X"
 
     cached_price = rate_cache.get(f"RATE_{symbol}")
-    if cached_price:
-        return cached_price
+    if isinstance(cached_price, (int, float)):
+        return float(cached_price)
 
     ticker = yf.Ticker(symbol)
     price = ticker.fast_info.last_price
-
     if not price:
-        raise ValueError(f"Yahoo 查無此匯率: {symbol}")
+        raise ValueError(f"Exchange rate not found on Yahoo Finance: {symbol}")
 
-    rate_cache.set(f"RATE_{symbol}", price)
-    return price
+    rate_cache.set(f"RATE_{symbol}", float(price))
+    return float(price)

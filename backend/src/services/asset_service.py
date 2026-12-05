@@ -1,23 +1,31 @@
+"""Asset lifecycle management and asynchronous logo enrichment."""
+
+import logging
 from datetime import datetime
-from typing import List
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
+
 from src import models, schemas
 from src.database import SessionLocal
+from src.services.funding_ledger import apply_funding_deduction
+from src.services.inventory_accounting import compute_initial_valuation
+from src.services.market import get_stock_profile
 
-from .market import get_stock_profile
+logger = logging.getLogger(__name__)
 
 
 class AssetService:
+    """Service methods for user-scoped asset CRUD and logo enrichment."""
 
     @staticmethod
-    def get_assets(db: Session, current_user: str) -> List[models.Asset]:
-        """
-        Get all assets.
-        Frontend should filter ARCHIVED assets if needed.
-        """
-        return db.query(models.Asset).filter(models.Asset.user_id == current_user).all()
+    def get_assets(db: Session, current_user: str) -> list[models.Asset]:
+        """Return all assets owned by the given user."""
+        return (
+            db.query(models.Asset)
+            .filter(models.Asset.user_id == current_user)
+            .all()
+        )
 
     @staticmethod
     def create_asset(
@@ -25,152 +33,91 @@ class AssetService:
         asset_in: schemas.AssetCreate,
         current_user: str,
     ) -> models.Asset:
-        """
-        Create a new asset.
-        Auto-calculates quantity/cost based on asset type.
-        Creates a 'Genesis' Transaction if initial balance is provided.
-
-        If `source_asset_id` is provided:
-          1. Deducts funds from the source asset (creates a TRANSFER_OUT transaction).
-          2. Creates the new asset.
-          3. Creates an INITIAL transaction for the new asset, linked to the source transaction.
-
-        Uses explicit commit/rollback to ensure atomicity.
-        """
-
+        """Create an asset, optional funding transfer, and genesis transaction."""
         try:
-            # 1. Safety Check & Auto-fill logic
-            final_quantity = asset_in.initial_quantity
-            final_current_value = asset_in.initial_total_cost
-
-            if final_quantity != 0:
-                final_avg_cost = final_current_value / final_quantity
-            else:
-                final_avg_cost = 1.0
-
-            # For CASH/LIABILITY: Book Value should be the Native Balance (Quantity)
-            # For STOCK/CRYPTO: Book Value should be the Total Cost Basis (Native Currency)
-            if asset_in.asset_type in [
-                models.AssetType.CASH,
-                models.AssetType.PENDING,
-                models.AssetType.LIABILITY,
-                models.AssetType.CREDIT_CARD
-            ]:
-                final_book_value = final_quantity
-            else:
-                final_book_value = final_current_value
-
-            # 2. Prepare Source Transaction (Funding Logic)
-            related_tx_id = None
-
-            if asset_in.source_asset_id:
-                # Fetch the source asset (e.g., Bank Account)
-                source_asset = (
-                    db.query(models.Asset)
-                    .filter(
-                        models.Asset.id == asset_in.source_asset_id,
-                        models.Asset.user_id == current_user,
-                    )
-                    .first()
+            final_quantity, final_book_value, final_avg_cost = (
+                compute_initial_valuation(
+                    asset_in.asset_type,
+                    asset_in.initial_quantity,
+                    asset_in.initial_total_cost,
                 )
-                if not source_asset:
-                    raise HTTPException(
-                        status_code=404, detail="Source asset not found"
-                    )
+            )
 
-                # Calculate deduction amount
-                # Use source_amount if provided (e.g. TWD cost), otherwise default to initial cost (if same currency)
+            tx_time = asset_in.transaction_time or datetime.now()
+            related_tx_id: int | None = None
+            if asset_in.source_asset_id:
                 deduct_amount = (
                     asset_in.source_amount
                     if asset_in.source_amount is not None
                     else asset_in.initial_total_cost
                 )
+                related_tx_id = apply_funding_deduction(
+                    db,
+                    source_asset_id=asset_in.source_asset_id,
+                    target_name=asset_in.name,
+                    current_user=current_user,
+                    deduct_amount=deduct_amount,
+                    tx_date=tx_time,
+                    note=f"扣款: 新增資產 {asset_in.name}",
+                )
 
-                if deduct_amount > 0:
-                    # Create withdrawal transaction for source asset
-                    # Using TRANSFER_OUT to indicate funds moved to another asset
-                    source_tx = models.Transaction(
-                        asset_id=source_asset.id,
-                        user_id=current_user,
-                        transaction_type=models.TransactionType.TRANSFER_OUT,
-                        amount=-deduct_amount,  # Negative for deduction
-                        # Estimate balance after deduction
-                        balance_after=source_asset.book_value - deduct_amount,
-                        note=f"扣款: 新增資產 {asset_in.name}",
-                        transaction_date=asset_in.transaction_time or datetime.now(),
-                    )
-                    db.add(source_tx)
-                    db.flush()  # Flush to generate source_tx.id immediately
-
-                    # Update Source Asset Balance
-                    source_asset.book_value -= deduct_amount
-                    # For Cash assets, quantity usually tracks book_value
-                    if source_asset.asset_type == models.AssetType.CASH:
-                        source_asset.quantity -= deduct_amount
-
-                    related_tx_id = source_tx.id
-            #  [For Stocks Only] Get Website and Logo URL (Create columns only, contents wait for background tasks)
+            meta_data = dict(asset_in.meta_data or {})
             if asset_in.symbol:
-                asset_in.meta_data["website"] = None
-                asset_in.meta_data["logo_url"] = None
+                meta_data["website"] = None
+                meta_data["logo_url"] = None
 
-            # 3. Create Asset Record
             db_asset = models.Asset(
                 name=asset_in.name,
                 asset_type=asset_in.asset_type,
                 user_id=current_user,
                 symbol=asset_in.symbol,
                 currency=asset_in.currency,
-                # Core Inventory Fields
                 quantity=final_quantity,
                 book_value=final_book_value,
                 average_cost=final_avg_cost,
                 include_in_net_worth=asset_in.include_in_net_worth,
-                meta_data=asset_in.meta_data,
+                meta_data=meta_data,
                 status=models.AssetStatus.ACTIVE,
             )
             db.add(db_asset)
-            db.flush()  # Flush to generate db_asset.id
+            db.flush()
 
-            # 4. Create Initial Transaction (Genesis Block)
-            # We manually create this here instead of calling TransactionService to avoid circular dependency
             if asset_in.initial_total_cost != 0 or asset_in.initial_quantity != 0:
-                tx_time = asset_in.transaction_time or datetime.now()
                 initial_tx = models.Transaction(
                     asset_id=db_asset.id,
                     transaction_type=models.TransactionType.INITIAL,
                     amount=final_book_value,
-                    quantity_change=final_quantity,  # Initial Qty
+                    quantity_change=final_quantity,
                     balance_after=final_book_value,
                     note="初始餘額",
                     transaction_date=tx_time,
-                    # Link to source transaction (if any)
                     related_transaction_id=related_tx_id,
-                    # Store Exchange Rate & Source Cost
-                    exchange_rate=asset_in.exchange_rate,
+                    exchange_rate=(
+                        asset_in.exchange_rate
+                        if asset_in.exchange_rate is not None
+                        else 1.0
+                    ),
                     source_amount=asset_in.source_amount,
                     source_currency=asset_in.source_currency,
                     user_id=current_user,
                 )
                 db.add(initial_tx)
 
-            # 🛡️ 5. Commit All Changes
             db.commit()
             db.refresh(db_asset)
             return db_asset
-
-        except Exception as e:
-            # Rollback all changes (source deduction + new asset creation) if anything fails
+        except Exception:
             db.rollback()
-            raise e
+            raise
 
     @staticmethod
     def update_asset(
-        db: Session, asset_id: int, asset_update: schemas.AssetUpdate, current_user: str
+        db: Session,
+        asset_id: int,
+        asset_update: schemas.AssetUpdate,
+        current_user: str,
     ) -> models.Asset:
-        """
-        Update asset details (Name, Symbol, Metadata, etc.)
-        """
+        """Update editable asset fields for an owned asset."""
         asset = (
             db.query(models.Asset)
             .filter(models.Asset.id == asset_id, models.Asset.user_id == current_user)
@@ -189,9 +136,7 @@ class AssetService:
 
     @staticmethod
     def delete_asset(db: Session, asset_id: int, current_user: str) -> None:
-        """
-        Delete an asset and all its transactions.
-        """
+        """Delete an owned asset and cascade-delete its transactions."""
         asset = (
             db.query(models.Asset)
             .filter(models.Asset.id == asset_id, models.Asset.user_id == current_user)
@@ -204,30 +149,32 @@ class AssetService:
         db.commit()
 
     @staticmethod
-    def fetch_and_update_logo(asset_id: int):
+    def fetch_and_update_logo(asset_id: int) -> None:
+        """Background task populating website and logo_url metadata for a stock."""
         db = SessionLocal()
         try:
             asset = db.query(models.Asset).filter(models.Asset.id == asset_id).first()
-
-            if not asset:
+            if not asset or not asset.symbol:
                 return
 
-            symbol = asset.symbol
-            region = asset.meta_data.get("region", "US")
-
+            meta_data = dict(asset.meta_data or {})
+            region = str(meta_data.get("region", "US"))
             try:
-                profile = get_stock_profile(symbol, region)
-
-                if not profile:
-                    return
-
-                asset.meta_data["website"] = profile.get("website")
-                asset.meta_data["logo_url"] = profile.get("logo_url")
-
-                db.commit()
-
-            except Exception:
+                profile = get_stock_profile(asset.symbol, region)
+            except Exception as exc:
+                logger.warning(
+                    "Failed to fetch stock profile for asset %s: %s",
+                    asset_id,
+                    type(exc).__name__,
+                )
                 return
 
+            if not profile:
+                return
+
+            meta_data["website"] = profile.get("website")
+            meta_data["logo_url"] = profile.get("logo_url")
+            asset.meta_data = meta_data
+            db.commit()
         finally:
             db.close()

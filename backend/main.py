@@ -1,33 +1,115 @@
-from dotenv import load_dotenv
+"""FastAPI application entrypoint and security middleware configuration."""
 
-load_dotenv()
+import logging
+import re
+import uuid
+from collections.abc import Awaitable, Callable
+from typing import Annotated
 
-from fastapi import FastAPI  # noqa: E402
-from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from src.api import assets, friend_codes, market, snapshots, transactions, user  # noqa: E402
-from src.config import firebase  # noqa: E402
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-app = FastAPI(title="Finance Dashboard Backend")
+from src.api import assets, friend_codes, market, snapshots, transactions, user
+from src.config import firebase
+from src.config.settings import Settings, get_settings
+from src.core.logging import configure_logging, request_id_ctx
 
-origins = ["http://localhost:4200"]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+logger = logging.getLogger(__name__)
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
-firebase.init_app()
 
-app.include_router(assets.router, prefix="/api")
-app.include_router(transactions.router, prefix="/api")
-app.include_router(snapshots.router, prefix="/api")
-app.include_router(market.router, prefix="/api")
-app.include_router(user.router, prefix="/api")
-app.include_router(friend_codes.router, prefix="/api")
-app.include_router(friend_codes.admin_router, prefix="/api")
+def create_app(settings_override: Settings | None = None) -> FastAPI:
+    """Build and configure the FastAPI application instance."""
+    settings = settings_override or get_settings()
+    configure_logging(settings.is_dev)
+    firebase.init_app()
 
-@app.get("/")
-def root():
-    return {"message": "Wealth Manager API is running!"}
+    application = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        openapi_url="/openapi.json" if settings.is_dev else None,
+        docs_url="/docs" if settings.is_dev else None,
+        redoc_url="/redoc" if settings.is_dev else None,
+    )
+
+    if settings_override is not None:
+        application.dependency_overrides[get_settings] = lambda: settings_override
+
+    @application.middleware("http")
+    async def attach_request_id_and_security_headers(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        incoming = request.headers.get("X-Request-ID", "").strip()
+        req_id = (
+            incoming if _REQUEST_ID_RE.fullmatch(incoming) else uuid.uuid4().hex[:16]
+        )
+        token = request_id_ctx.set(req_id)
+        try:
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                logger.exception("Unhandled exception: %s", type(exc).__name__)
+                response = JSONResponse(
+                    status_code=500,
+                    content={
+                        "detail": "Internal server error",
+                        "request_id": req_id,
+                    },
+                )
+            response.headers["X-Request-ID"] = req_id
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+            response.headers["Permissions-Policy"] = (
+                "geolocation=(), microphone=(), camera=()"
+            )
+            return response
+        finally:
+            request_id_ctx.reset(token)
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Accept",
+            "X-Request-ID",
+            "X-Cron-Secret",
+        ],
+    )
+
+    application.include_router(assets.router, prefix="/api")
+    application.include_router(transactions.router, prefix="/api")
+    application.include_router(snapshots.router, prefix="/api")
+    application.include_router(market.router, prefix="/api")
+    application.include_router(user.router, prefix="/api")
+    application.include_router(friend_codes.router, prefix="/api")
+    application.include_router(friend_codes.admin_router, prefix="/api")
+
+    @application.get("/")
+    def root() -> dict[str, str]:
+        """Root status message for backward-compatible liveness checks."""
+        return {"message": "Wealth Manager API is running!"}
+
+    @application.get("/healthz", tags=["system"])
+    def healthz(
+        runtime_settings: Annotated[Settings, Depends(get_settings)],
+    ) -> dict[str, str]:
+        """Return service health metadata without exposing PROD environment details."""
+        payload = {
+            "status": "ok",
+            "service": "finance-dashboard-api",
+        }
+        if runtime_settings.is_dev:
+            payload["env"] = runtime_settings.app_env
+        return payload
+
+    return application
+
+
+app = create_app()

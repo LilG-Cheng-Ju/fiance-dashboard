@@ -1,18 +1,26 @@
+"""Firebase Admin SDK initialization helper."""
+
+import logging
 from pathlib import Path
+
 import firebase_admin
 from firebase_admin import credentials
 
-def init_app():
+logger = logging.getLogger(__name__)
+
+
+def init_app() -> None:
+    """Initialize the Firebase Admin SDK once using local cert or ADC."""
     if firebase_admin._apps:
         return
 
-    BASE_DIR = Path(__file__).resolve().parents[2]
-    cred_path = BASE_DIR / "config" / "firebase-service-account.json"
+    base_dir = Path(__file__).resolve().parents[2]
+    cred_path = base_dir / "config" / "firebase-service-account.json"
 
     if cred_path.exists():
         cred = credentials.Certificate(cred_path)
         firebase_admin.initialize_app(cred)
-        print(f"✅ Firebase Admin initialized with: {cred_path.name}")
+        logger.info("Firebase Admin initialized with %s", cred_path.name)
     else:
-        print("⚠️ Firebase key not found, attempting default credentials (ADC)...")
+        logger.info("Firebase credential file not found; attempting ADC")
         firebase_admin.initialize_app()
