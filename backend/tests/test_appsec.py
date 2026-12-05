@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from firebase_admin import auth as fb_auth
 from firebase_admin.auth import InvalidIdTokenError
-from httpx import Headers
+from httpx2 import Headers
 from pydantic import ValidationError
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker

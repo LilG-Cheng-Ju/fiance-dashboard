@@ -238,6 +238,10 @@ class UserService:
                 synchronize_session=False
             )
 
+            db.query(models.ApiToken).filter(models.ApiToken.user_id == uid).delete(
+                synchronize_session=False
+            )
+
             db.delete(user)
             db.commit()
             return True

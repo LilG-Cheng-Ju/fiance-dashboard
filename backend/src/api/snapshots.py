@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from src import database, models, schemas
 from src.config.settings import Settings, get_settings
-from src.dependencies.auth import get_current_user
+from src.dependencies.auth import require_scope
 from src.services.snapshot_service import SnapshotService
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ def trigger_daily_snapshot(
 )
 def get_snapshots(
     db: Annotated[Session, Depends(database.get_db)],
-    current_user: Annotated[models.User, Depends(get_current_user)],
+    current_user: Annotated[models.User, Depends(require_scope("snapshots:read"))],
     start_date: Annotated[
         date | None, Query(description="Start date in YYYY-MM-DD format")
     ] = None,

@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Finance Dashboard API"
-    app_version: str = "0.8.1-beta"
+    app_version: str = "2.0.0"
     app_env: Literal["DEV", "PROD"] = "PROD"
 
     database_url: str = "sqlite:///./assets.db"

@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src import models
+from src.dependencies.auth import ALL_SCOPES, normalize_utc_naive, utcnow_naive
 
 
 class TransactionCreate(BaseModel):
@@ -201,3 +202,64 @@ class FriendCodeCreate(BaseModel):
     """Admin payload for generating a batch of friend invite codes."""
 
     count: int = Field(1, gt=0, le=20, description="Number of codes to generate")
+
+
+class ApiTokenCreate(BaseModel):
+    """Request payload for minting a Personal API Token."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+    scopes: list[str] = Field(default_factory=lambda: list(ALL_SCOPES))
+    expires_at: datetime | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_and_validate_name(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("Token name must not be blank")
+            return stripped
+        return value
+
+    @field_validator("scopes")
+    @classmethod
+    def _validate_scopes(cls, scopes: list[str]) -> list[str]:
+        invalid = [scope for scope in scopes if scope not in ALL_SCOPES]
+        if invalid:
+            raise ValueError(f"Unsupported scopes: {', '.join(invalid)}")
+        if not scopes:
+            raise ValueError("At least one scope must be selected")
+        return list(dict.fromkeys(scopes))
+
+    @field_validator("expires_at")
+    @classmethod
+    def _normalize_and_validate_expires_at(
+        cls, value: datetime | None
+    ) -> datetime | None:
+        if value is None:
+            return None
+        normalized = normalize_utc_naive(value)
+        if normalized <= utcnow_naive():
+            raise ValueError("expires_at must be in the future")
+        return normalized
+
+
+class ApiTokenResponse(BaseModel):
+    """Serialized Personal API Token metadata (never exposes token_hash)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    token_prefix: str
+    scopes: list[str]
+    last_used_at: datetime | None = None
+    expires_at: datetime | None = None
+    revoked_at: datetime | None = None
+    created_at: datetime
+
+
+class ApiTokenCreatedResponse(ApiTokenResponse):
+    """Returned once on token creation; plaintext_token cannot be retrieved again."""
+
+    plaintext_token: str

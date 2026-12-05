@@ -1,7 +1,8 @@
 """SQLAlchemy 2.0 ORM models and domain enums."""
 
 import enum
-from datetime import date, datetime
+import uuid
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -191,4 +192,34 @@ class AssetSnapshot(Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", "snapshot_date", name="_user_date_uc"),
+    )
+
+
+class ApiToken(Base):
+    """Scoped Personal API Token for Remote MCP and external REST clients."""
+
+    __tablename__ = "api_tokens"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    user_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("users.uid", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    token_prefix: Mapped[str] = mapped_column(String(16), nullable=False)
+    token_hash: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True, nullable=False
+    )
+    scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
     )

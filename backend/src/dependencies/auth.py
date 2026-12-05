@@ -1,8 +1,11 @@
 """Authentication context resolution and privilege-separation dependencies."""
 
+import hashlib
 import logging
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated
 
@@ -19,6 +22,17 @@ from src.services import user_service
 
 logger = logging.getLogger(__name__)
 _bearer = HTTPBearer(auto_error=False)
+
+PAT_PREFIX = "fd_pat_"
+API_TOKEN_PREFIX_LENGTH = 14
+PAT_LAST_USED_MIN_INTERVAL_SEC = 300
+ALL_SCOPES: tuple[str, ...] = (
+    "assets:read",
+    "assets:write",
+    "transactions:read",
+    "transactions:write",
+    "snapshots:read",
+)
 
 
 class AuthMethod(StrEnum):
@@ -42,6 +56,85 @@ class AuthContext:
         return scope in self.scopes
 
 
+def utcnow_naive() -> datetime:
+    """Return current UTC timestamp as a naive datetime matching DB columns."""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def normalize_utc_naive(dt: datetime) -> datetime:
+    """Normalize an aware or naive datetime to UTC-naive."""
+    if dt.tzinfo is not None:
+        return dt.astimezone(UTC).replace(tzinfo=None)
+    return dt
+
+
+def hash_token(plaintext: str) -> str:
+    """Return the SHA-256 hex digest of a Personal API Token."""
+    return hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+
+
+def generate_personal_token() -> tuple[str, str, str]:
+    """Generate a new (plaintext, prefix, sha256_hash) Personal API Token tuple."""
+    raw = secrets.token_urlsafe(32)
+    plaintext = f"{PAT_PREFIX}{raw}"
+    prefix = plaintext[:API_TOKEN_PREFIX_LENGTH]
+    return plaintext, prefix, hash_token(plaintext)
+
+
+def _verify_pat(db: Session, raw_token: str) -> AuthContext:
+    token_digest = hash_token(raw_token)
+    api_token = (
+        db.query(models.ApiToken)
+        .filter(models.ApiToken.token_hash == token_digest)
+        .first()
+    )
+    if api_token is None or api_token.revoked_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or revoked API token",
+        )
+
+    now = utcnow_naive()
+    if (
+        api_token.expires_at is not None
+        and normalize_utc_naive(api_token.expires_at) <= now
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="API token has expired",
+        )
+
+    user = (
+        db.query(models.User)
+        .filter(models.User.uid == api_token.user_id)
+        .first()
+    )
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token owner not found",
+        )
+
+    last_used = (
+        normalize_utc_naive(api_token.last_used_at)
+        if api_token.last_used_at is not None
+        else None
+    )
+    if (
+        last_used is None
+        or (now - last_used).total_seconds() >= PAT_LAST_USED_MIN_INTERVAL_SEC
+    ):
+        api_token.last_used_at = now
+        db.commit()
+        db.refresh(user)
+
+    return AuthContext(
+        user=user,
+        method=AuthMethod.PAT,
+        scopes=frozenset(api_token.scopes or []),
+    )
+
+
 def require_auth_context(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     db: Annotated[Session, Depends(get_db)],
@@ -55,6 +148,9 @@ def require_auth_context(
         )
 
     raw_token = credentials.credentials
+
+    if raw_token.startswith(PAT_PREFIX):
+        return _verify_pat(db, raw_token)
 
     if (
         settings.is_dev
@@ -92,7 +188,7 @@ def require_auth_context(
     user = user_service.UserService.get_or_create_user(
         db, uid, email, settings=settings
     )
-    return AuthContext(user=user, method=method)
+    return AuthContext(user=user, method=method, scopes=frozenset(ALL_SCOPES))
 
 
 def get_current_user(
@@ -100,6 +196,22 @@ def get_current_user(
 ) -> models.User:
     """Return the authenticated User ORM model for standard routes."""
     return auth_ctx.user
+
+
+def require_scope(scope: str) -> Callable[..., models.User]:
+    """Dependency factory enforcing a required permission scope."""
+
+    def _checker(
+        auth_ctx: Annotated[AuthContext, Depends(require_auth_context)],
+    ) -> models.User:
+        if not auth_ctx.has_scope(scope):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Missing required scope: {scope}",
+            )
+        return auth_ctx.user
+
+    return _checker
 
 
 def require_human_user(

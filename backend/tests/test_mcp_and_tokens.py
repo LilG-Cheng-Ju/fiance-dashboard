@@ -1,0 +1,1006 @@
+"""Offline tests for Personal API Tokens, scope enforcement, /mcp, and /llms.txt."""
+
+import json
+from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from firebase_admin import auth as fb_auth
+from firebase_admin.auth import InvalidIdTokenError
+from httpx2 import Headers
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from main import create_app
+from src import models
+from src.config.settings import Settings
+from src.core.rate_limit import reset_rate_limiters
+from src.database import Base, configure_sqlite_foreign_keys, get_db
+from src.dependencies.auth import ALL_SCOPES, generate_personal_token, utcnow_naive
+from src.services import market
+from src.services.user_service import UserService
+
+
+def _build_client(
+    settings: Settings,
+    *,
+    enter_lifespan: bool = True,
+) -> tuple[TestClient, FastAPI, Session, Engine]:
+    reset_rate_limiters()
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    configure_sqlite_foreign_keys(engine)
+    Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    session = session_factory()
+
+    def _override_get_db() -> Generator[Session, None, None]:
+        yield session
+
+    app = create_app(settings_override=settings)
+    app.dependency_overrides[get_db] = _override_get_db
+    client = TestClient(app)
+    if enter_lifespan:
+        client.__enter__()
+    return client, app, session, engine
+
+
+def _close_client(
+    client: TestClient,
+    session: Session,
+    engine: Engine,
+    *,
+    entered_lifespan: bool = True,
+) -> None:
+    if entered_lifespan:
+        client.__exit__(None, None, None)
+    else:
+        client.close()
+    session.close()
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+    reset_rate_limiters()
+
+
+def _mcp_post(
+    client: TestClient,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    resp = client.post(
+        "/mcp",
+        headers={
+            **headers,
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        },
+        json=payload,
+    )
+    assert resp.status_code == 200, resp.text
+    body: dict[str, Any] = resp.json()
+    return body
+
+
+def _mcp_tool_call(
+    client: TestClient,
+    headers: dict[str, str],
+    tool_name: str,
+    arguments: dict[str, Any],
+    *,
+    req_id: int = 1,
+) -> tuple[dict[str, Any], bool]:
+    body = _mcp_post(
+        client,
+        headers,
+        {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "method": "tools/call",
+            "params": {"name": tool_name, "arguments": arguments},
+        },
+    )
+    assert "error" not in body, body
+    result = body["result"]
+    is_error = bool(result.get("isError", False))
+    text = result["content"][0]["text"]
+    if is_error:
+        return {"error_text": text}, True
+    parsed: dict[str, Any] | list[Any] = json.loads(text)
+    if isinstance(parsed, list):
+        return {"items": parsed}, False
+    return parsed, False
+
+
+def test_pat_crud_expiry_limit_throttling_and_user_deletion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _app, session, engine = _build_client(
+        Settings(app_env="PROD", rate_limit_enabled=False)
+    )
+    try:
+        def _verify_token(token: str) -> dict[str, str]:
+            mapping = {
+                "fb-alice": {"uid": "uid-alice", "email": "alice@example.com"},
+                "fb-bob": {"uid": "uid-bob", "email": "bob@example.com"},
+            }
+            if token in mapping:
+                return mapping[token]
+            raise InvalidIdTokenError("unknown")
+
+        monkeypatch.setattr(fb_auth, "verify_id_token", _verify_token)
+        alice_hdrs = {"Authorization": "Bearer fb-alice"}
+        bob_hdrs = {"Authorization": "Bearer fb-bob"}
+
+        # Unauthenticated calls fail closed.
+        assert client.get("/api/tokens").status_code == 401
+        assert (
+            client.post("/api/tokens", json={"name": "unauth"}).status_code == 401
+        )
+
+        # Validation checks on ApiTokenCreate.
+        assert (
+            client.post(
+                "/api/tokens", headers=alice_hdrs, json={"name": "   "}
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/tokens",
+                headers=alice_hdrs,
+                json={"name": "Empty Scopes", "scopes": []},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/tokens",
+                headers=alice_hdrs,
+                json={"name": "Bad Scope", "scopes": ["admin:all"]},
+            ).status_code
+            == 422
+        )
+        past_iso = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+        assert (
+            client.post(
+                "/api/tokens",
+                headers=alice_hdrs,
+                json={"name": "Past Expiry", "expires_at": past_iso},
+            ).status_code
+            == 422
+        )
+
+        # Create PAT with duplicate scopes and timezone-aware future expiry.
+        future_iso = (datetime.now(UTC) + timedelta(days=7)).isoformat()
+        create_resp = client.post(
+            "/api/tokens",
+            headers=alice_hdrs,
+            json={
+                "name": "  Claude Desktop  ",
+                "scopes": ["assets:read", "assets:read", "snapshots:read"],
+                "expires_at": future_iso,
+            },
+        )
+        assert create_resp.status_code == 201
+        created = create_resp.json()
+        assert created["name"] == "Claude Desktop"
+        assert created["plaintext_token"].startswith("fd_pat_")
+        assert created["token_prefix"] == created["plaintext_token"][:14]
+        assert created["scopes"] == ["assets:read", "snapshots:read"]
+        assert "token_hash" not in created
+        assert created["revoked_at"] is None
+        token_id = created["id"]
+        plaintext = created["plaintext_token"]
+
+        # List active tokens does not leak plaintext or hash.
+        list_resp = client.get("/api/tokens", headers=alice_hdrs)
+        assert list_resp.status_code == 200
+        items = list_resp.json()
+        assert len(items) == 1
+        assert items[0]["id"] == token_id
+        assert "plaintext_token" not in items[0]
+        assert "token_hash" not in items[0]
+
+        # PAT is rejected from human-only routes (/api/tokens and prompt-seen).
+        pat_hdrs = {"Authorization": f"Bearer {plaintext}"}
+        assert client.get("/api/tokens", headers=pat_hdrs).status_code == 403
+        assert (
+            client.post(
+                "/api/tokens", headers=pat_hdrs, json={"name": "nested"}
+            ).status_code
+            == 403
+        )
+        assert (
+            client.delete(f"/api/tokens/{token_id}", headers=pat_hdrs).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                "/api/users/me/mark-prompt-seen", headers=pat_hdrs
+            ).status_code
+            == 403
+        )
+
+        # PAT authenticates and updates last_used_at with >=300s throttling.
+        assert client.get("/api/assets/", headers=pat_hdrs).status_code == 200
+        db_tok = session.query(models.ApiToken).filter_by(id=token_id).one()
+        first_used = db_tok.last_used_at
+        assert first_used is not None
+
+        assert client.get("/api/snapshots", headers=pat_hdrs).status_code == 200
+        session.refresh(db_tok)
+        assert db_tok.last_used_at == first_used
+
+        stale_ts = utcnow_naive() - timedelta(seconds=360)
+        db_tok.last_used_at = stale_ts
+        session.commit()
+        assert client.get("/api/assets/", headers=pat_hdrs).status_code == 200
+        session.refresh(db_tok)
+        assert db_tok.last_used_at is not None
+        assert db_tok.last_used_at > stale_ts
+
+        # Cross-user revoke fails with 404.
+        assert (
+            client.delete(f"/api/tokens/{token_id}", headers=bob_hdrs).status_code
+            == 404
+        )
+
+        # Revoke succeeds (204), removes from GET /api/tokens, and blocks PAT use.
+        assert (
+            client.delete(f"/api/tokens/{token_id}", headers=alice_hdrs).status_code
+            == 204
+        )
+        assert client.get("/api/tokens", headers=alice_hdrs).json() == []
+        assert (
+            client.delete(f"/api/tokens/{token_id}", headers=alice_hdrs).status_code
+            == 404
+        )
+        assert client.get("/api/assets/", headers=pat_hdrs).status_code == 401
+
+        # Expired token fails with 401.
+        expired_plain, expired_prefix, expired_hash = generate_personal_token()
+        session.add(
+            models.ApiToken(
+                user_id="uid-alice",
+                name="Expired",
+                token_prefix=expired_prefix,
+                token_hash=expired_hash,
+                scopes=list(ALL_SCOPES),
+                expires_at=utcnow_naive() - timedelta(minutes=1),
+            )
+        )
+        session.commit()
+        expired_resp = client.get(
+            "/api/assets/", headers={"Authorization": f"Bearer {expired_plain}"}
+        )
+        assert expired_resp.status_code == 401
+        assert "expired" in expired_resp.json()["detail"].lower()
+
+        # Max 20 active tokens per user (currently 1 unrevoked expired token above).
+        created_ids: list[str] = []
+        for idx in range(19):
+            r = client.post(
+                "/api/tokens", headers=alice_hdrs, json={"name": f"Tok {idx}"}
+            )
+            assert r.status_code == 201
+            created_ids.append(r.json()["id"])
+
+        over_limit = client.post(
+            "/api/tokens", headers=alice_hdrs, json={"name": "Tok 21"}
+        )
+        assert over_limit.status_code == 400
+
+        # Revoking one frees a slot.
+        assert (
+            client.delete(
+                f"/api/tokens/{created_ids[0]}", headers=alice_hdrs
+            ).status_code
+            == 204
+        )
+        replacement = client.post(
+            "/api/tokens", headers=alice_hdrs, json={"name": "Tok Replacement"}
+        )
+        assert replacement.status_code == 201
+
+        # UserService.delete_user cleans up ApiToken rows cleanly under FK checks.
+        assert UserService.delete_user(session, "uid-alice") is True
+        assert (
+            session.query(models.ApiToken).filter_by(user_id="uid-alice").count()
+            == 0
+        )
+    finally:
+        _close_client(client, session, engine)
+
+
+def test_rest_endpoint_scope_enforcement(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _app, session, engine = _build_client(
+        Settings(app_env="PROD", rate_limit_enabled=False)
+    )
+    try:
+        monkeypatch.setattr(
+            fb_auth,
+            "verify_id_token",
+            lambda _tok: {"uid": "uid-scoped", "email": "scoped@example.com"},
+        )
+        fb_hdrs = {"Authorization": "Bearer fb-scoped"}
+
+        # Seed one asset using Firebase session.
+        asset_resp = client.post(
+            "/api/assets/",
+            headers=fb_hdrs,
+            json={
+                "name": "Checking",
+                "asset_type": "CASH",
+                "currency": "TWD",
+                "initial_quantity": 1000.0,
+                "initial_total_cost": 1000.0,
+            },
+        )
+        assert asset_resp.status_code == 201
+        asset_id = asset_resp.json()["id"]
+
+        ro_tok = client.post(
+            "/api/tokens",
+            headers=fb_hdrs,
+            json={"name": "Assets Read Only", "scopes": ["assets:read"]},
+        )
+        assert ro_tok.status_code == 201
+        ro_hdrs = {"Authorization": f"Bearer {ro_tok.json()['plaintext_token']}"}
+
+        assert client.get("/api/assets/", headers=ro_hdrs).status_code == 200
+        assert (
+            client.post(
+                "/api/assets/",
+                headers=ro_hdrs,
+                json={
+                    "name": "Blocked",
+                    "asset_type": "CASH",
+                    "currency": "TWD",
+                    "initial_quantity": 10.0,
+                    "initial_total_cost": 10.0,
+                },
+            ).status_code
+            == 403
+        )
+        assert (
+            client.patch(
+                f"/api/assets/{asset_id}", headers=ro_hdrs, json={"name": "No"}
+            ).status_code
+            == 403
+        )
+        assert (
+            client.delete(f"/api/assets/{asset_id}", headers=ro_hdrs).status_code
+            == 403
+        )
+        assert (
+            client.get(
+                f"/api/assets/{asset_id}/transactions", headers=ro_hdrs
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                "/api/transactions",
+                headers=ro_hdrs,
+                json={
+                    "asset_id": asset_id,
+                    "transaction_type": "DEPOSIT",
+                    "amount": 100.0,
+                    "quantity_change": 100.0,
+                },
+            ).status_code
+            == 403
+        )
+        assert client.get("/api/snapshots", headers=ro_hdrs).status_code == 403
+
+        tx_tok = client.post(
+            "/api/tokens",
+            headers=fb_hdrs,
+            json={
+                "name": "Tx + Snapshots",
+                "scopes": ["transactions:read", "transactions:write", "snapshots:read"],
+            },
+        )
+        assert tx_tok.status_code == 201
+        tx_hdrs = {"Authorization": f"Bearer {tx_tok.json()['plaintext_token']}"}
+
+        assert client.get("/api/assets/", headers=tx_hdrs).status_code == 403
+        assert (
+            client.get(
+                f"/api/assets/{asset_id}/transactions", headers=tx_hdrs
+            ).status_code
+            == 200
+        )
+        tx_create = client.post(
+            "/api/transactions",
+            headers=tx_hdrs,
+            json={
+                "asset_id": asset_id,
+                "transaction_type": "DEPOSIT",
+                "amount": 500.0,
+                "quantity_change": 500.0,
+            },
+        )
+        assert tx_create.status_code == 200
+        tx_id = tx_create.json()["id"]
+        assert (
+            client.delete(
+                f"/api/transactions/{tx_id}", headers=tx_hdrs
+            ).status_code
+            == 200
+        )
+        assert client.get("/api/snapshots", headers=tx_hdrs).status_code == 200
+    finally:
+        _close_client(client, session, engine)
+
+
+def test_remote_mcp_lifecycle_tools_scopes_and_idor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _app, session, engine = _build_client(
+        Settings(app_env="PROD", rate_limit_enabled=False)
+    )
+    try:
+        def _verify_token(token: str) -> dict[str, str]:
+            if token == "fb-alice":
+                return {"uid": "uid-alice", "email": "alice@example.com"}
+            if token == "fb-bob":
+                return {"uid": "uid-bob", "email": "bob@example.com"}
+            raise InvalidIdTokenError("unknown")
+
+        monkeypatch.setattr(fb_auth, "verify_id_token", _verify_token)
+        alice_fb = {"Authorization": "Bearer fb-alice"}
+        bob_fb = {"Authorization": "Bearer fb-bob"}
+
+        # Mint full-scope PAT for Alice, read-only PAT for Alice, and full PAT for Bob.
+        alice_full_resp = client.post(
+            "/api/tokens", headers=alice_fb, json={"name": "Alice Full MCP"}
+        )
+        assert alice_full_resp.status_code == 201
+        alice_pat = {
+            "Authorization": f"Bearer {alice_full_resp.json()['plaintext_token']}"
+        }
+
+        alice_ro_resp = client.post(
+            "/api/tokens",
+            headers=alice_fb,
+            json={"name": "Alice Read Only", "scopes": ["assets:read"]},
+        )
+        assert alice_ro_resp.status_code == 201
+        alice_ro_pat = {
+            "Authorization": f"Bearer {alice_ro_resp.json()['plaintext_token']}"
+        }
+
+        bob_full_resp = client.post(
+            "/api/tokens", headers=bob_fb, json={"name": "Bob Full MCP"}
+        )
+        assert bob_full_resp.status_code == 201
+        bob_pat = {
+            "Authorization": f"Bearer {bob_full_resp.json()['plaintext_token']}"
+        }
+
+        # Missing / invalid / non-ASCII bearer tokens fail closed with 401.
+        assert (
+            client.post(
+                "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize"}
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                "/mcp",
+                headers={"Authorization": "Bearer fd_pat_invalid_token_value"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                "/mcp",
+                headers=Headers(
+                    {"Authorization": "Bearer fd_pat_caf\xe9"}, encoding="utf-8"
+                ),
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            ).status_code
+            == 401
+        )
+
+        # Initialize handshake.
+        init = _mcp_post(
+            client,
+            alice_pat,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "pytest-mcp", "version": "1.0.0"},
+                },
+            },
+        )
+        assert init["result"]["serverInfo"]["name"] == "finance-dashboard"
+        assert init["result"]["serverInfo"]["version"] == "2.0.0"
+
+        notif = client.post(
+            "/mcp",
+            headers={**alice_pat, "Content-Type": "application/json"},
+            json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+        )
+        assert notif.status_code == 202
+
+        # tools/list returns all 8 expected tools.
+        tools_body = _mcp_post(
+            client, alice_pat, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
+        )
+        tool_names = {t["name"] for t in tools_body["result"]["tools"]}
+        expected_tools = {
+            "get_portfolio_summary",
+            "list_assets",
+            "create_asset",
+            "update_asset",
+            "list_snapshots",
+            "capture_snapshot",
+            "list_asset_transactions",
+            "add_transaction",
+        }
+        assert tool_names == expected_tools
+
+        # Create assets via MCP: TWD cash, USD stock funded from cash, excluded card,
+        # and a stock that will be fully sold to verify include_archived filtering.
+        cash, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "create_asset",
+            {
+                "name": "TWD Main",
+                "asset_type": "CASH",
+                "currency": "TWD",
+                "initial_quantity": 20000.0,
+                "initial_total_cost": 20000.0,
+            },
+            req_id=3,
+        )
+        assert not err
+        cash_id = cash["id"]
+
+        aapl, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "create_asset",
+            {
+                "name": "Apple",
+                "asset_type": "STOCK",
+                "currency": "USD",
+                "symbol": "AAPL",
+                "initial_quantity": 2.0,
+                "initial_total_cost": 200.0,
+                "region": "us",
+                "note": "Core holding",
+                "source_asset_id": cash_id,
+                "source_amount": 6000.0,
+                "exchange_rate": 30.0,
+            },
+            req_id=4,
+        )
+        assert not err
+        aapl_id = aapl["id"]
+        assert aapl["meta_data"]["region"] == "US"
+        assert aapl["meta_data"]["note"] == "Core holding"
+
+        card, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "create_asset",
+            {
+                "name": "Travel Card",
+                "asset_type": "CREDIT_CARD",
+                "currency": "TWD",
+                "initial_quantity": -1500.0,
+                "initial_total_cost": -1500.0,
+                "include_in_net_worth": False,
+            },
+            req_id=5,
+        )
+        assert not err
+        assert card["book_value"] == -1500.0
+
+        temp_stock, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "create_asset",
+            {
+                "name": "Short Trade",
+                "asset_type": "STOCK",
+                "currency": "TWD",
+                "symbol": "2330",
+                "initial_quantity": 1.0,
+                "initial_total_cost": 500.0,
+                "region": "TW",
+            },
+            req_id=6,
+        )
+        assert not err
+        temp_id = temp_stock["id"]
+
+        # Update asset via MCP.
+        updated_aapl, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "update_asset",
+            {"asset_id": aapl_id, "name": "Apple Inc."},
+            req_id=7,
+        )
+        assert not err
+        assert updated_aapl["name"] == "Apple Inc."
+
+        # Add BUY transaction on AAPL and SELL-all on Short Trade (archives it).
+        buy_tx, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "add_transaction",
+            {
+                "asset_id": aapl_id,
+                "transaction_type": "BUY",
+                "amount": -200.0,
+                "quantity_change": 2.0,
+                "price_at_transaction": 100.0,
+                "exchange_rate": 30.0,
+                "source_asset_id": cash_id,
+                "source_amount": 6000.0,
+                "source_currency": "TWD",
+                "note": "DCA buy",
+            },
+            req_id=8,
+        )
+        assert not err
+        assert buy_tx["balance_after"] == 400.0
+
+        sell_tx, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "add_transaction",
+            {
+                "asset_id": temp_id,
+                "transaction_type": "SELL",
+                "amount": 650.0,
+                "quantity_change": -1.0,
+                "price_at_transaction": 650.0,
+            },
+            req_id=9,
+        )
+        assert not err
+        assert sell_tx["realized_pnl"] == 150.0
+
+        # list_asset_transactions verifies genesis + buy transactions.
+        tx_list, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "list_asset_transactions",
+            {"asset_id": aapl_id, "limit": 10},
+            req_id=10,
+        )
+        assert not err
+        assert len(tx_list["items"]) == 2
+        assert {t["transaction_type"] for t in tx_list["items"]} == {
+            "INITIAL",
+            "BUY",
+        }
+
+        # list_assets hides archived by default and supports asset_type filtering.
+        active_assets, err = _mcp_tool_call(
+            client, alice_pat, "list_assets", {}, req_id=11
+        )
+        assert not err
+        assert {a["name"] for a in active_assets["items"]} == {
+            "TWD Main",
+            "Apple Inc.",
+            "Travel Card",
+        }
+
+        all_stocks, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "list_assets",
+            {"asset_type": "STOCK", "include_archived": True},
+            req_id=12,
+        )
+        assert not err
+        assert {a["name"] for a in all_stocks["items"]} == {
+            "Apple Inc.",
+            "Short Trade",
+        }
+
+        # get_portfolio_summary with monkeypatched live quotes & FX.
+        monkeypatch.setattr(
+            market,
+            "get_stock_data",
+            lambda ticker, region="US": {
+                "symbol": f"{ticker}-{region}",
+                "price": 150.0,
+                "currency": "USD",
+            },
+        )
+        monkeypatch.setattr(
+            market,
+            "get_exchange_rate",
+            lambda from_curr, to_curr: (
+                30.0 if (from_curr, to_curr) == ("USD", "TWD") else 1.0
+            ),
+        )
+
+        # Cash = 20000 - 6000 - 6000 = 8000 TWD.
+        # AAPL = 4 shares * 150 USD * 30 = 18000 TWD.
+        # Travel Card = -1500 TWD (excluded from net worth, included in breakdown).
+        summary, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "get_portfolio_summary",
+            {"base_currency": "TWD", "include_live_prices": True},
+            req_id=13,
+        )
+        assert not err
+        assert summary["base_currency"] == "TWD"
+        assert summary["total_net_worth"] == 26000.0
+        assert summary["breakdown_by_type"] == {
+            "CASH": 8000.0,
+            "STOCK": 18000.0,
+            "CREDIT_CARD": -1500.0,
+        }
+        assert summary["asset_count"] == 3
+        aapl_entry = next(a for a in summary["assets"] if a["id"] == aapl_id)
+        assert aapl_entry["price_source"] == "live"
+
+        # Offline fallback: market raises ValueError -> average_cost & 1.0 FX.
+        def _offline_market(*_args: object, **_kwargs: object) -> Any:
+            raise ValueError("offline")
+
+        monkeypatch.setattr(market, "get_stock_data", _offline_market)
+        monkeypatch.setattr(market, "get_exchange_rate", _offline_market)
+
+        offline_summary, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "get_portfolio_summary",
+            {"base_currency": "TWD", "include_live_prices": True},
+            req_id=14,
+        )
+        assert not err
+        # Cash 8000 + AAPL (4 * avg_cost 100 * fallback FX 1.0) = 8400.0
+        assert offline_summary["total_net_worth"] == 8400.0
+        aapl_offline = next(
+            a for a in offline_summary["assets"] if a["id"] == aapl_id
+        )
+        assert aapl_offline["price_source"] == "average_cost"
+        assert aapl_offline["fx_rate_to_base"] == 1.0
+
+        # capture_snapshot & list_snapshots (offline market fallback).
+        snap, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "capture_snapshot",
+            {"snapshot_date": "2026-04-15"},
+            req_id=15,
+        )
+        assert not err
+        assert snap["snapshot_date"] == "2026-04-15"
+        assert snap["total_net_worth"] == 8400.0
+
+        snaps, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "list_snapshots",
+            {"start_date": "2026-04-01", "end_date": "2026-04-30"},
+            req_id=16,
+        )
+        assert not err
+        assert len(snaps["items"]) == 1
+        assert snaps["items"][0]["total_net_worth"] == 8400.0
+
+        # Insufficient scope on MCP returns JSON-RPC -32003.
+        ro_ok, err = _mcp_tool_call(
+            client, alice_ro_pat, "list_assets", {}, req_id=17
+        )
+        assert not err
+        assert len(ro_ok["items"]) == 3
+
+        for idx, (tool_name, args) in enumerate(
+            (
+                (
+                    "create_asset",
+                    {
+                        "name": "Blocked",
+                        "asset_type": "CASH",
+                        "currency": "TWD",
+                    },
+                ),
+                ("update_asset", {"asset_id": aapl_id, "name": "Blocked"}),
+                ("capture_snapshot", {}),
+                ("list_snapshots", {}),
+                ("list_asset_transactions", {"asset_id": aapl_id}),
+                (
+                    "add_transaction",
+                    {
+                        "asset_id": cash_id,
+                        "transaction_type": "DEPOSIT",
+                        "amount": 100.0,
+                    },
+                ),
+            ),
+            start=18,
+        ):
+            denied_body = _mcp_post(
+                client,
+                alice_ro_pat,
+                {
+                    "jsonrpc": "2.0",
+                    "id": idx,
+                    "method": "tools/call",
+                    "params": {"name": tool_name, "arguments": args},
+                },
+            )
+            assert denied_body["error"]["code"] == -32003
+
+        # Cross-user IDOR isolation via MCP.
+        bob_assets, err = _mcp_tool_call(
+            client, bob_pat, "list_assets", {"include_archived": True}, req_id=30
+        )
+        assert not err
+        assert bob_assets["items"] == []
+
+        bob_snaps, err = _mcp_tool_call(
+            client,
+            bob_pat,
+            "list_snapshots",
+            {"start_date": "2026-04-01", "end_date": "2026-04-30"},
+            req_id=31,
+        )
+        assert not err
+        assert bob_snaps["items"] == []
+
+        _res, upd_err = _mcp_tool_call(
+            client,
+            bob_pat,
+            "update_asset",
+            {"asset_id": aapl_id, "name": "Hijacked"},
+            req_id=32,
+        )
+        assert upd_err is True
+
+        _res, tx_read_err = _mcp_tool_call(
+            client,
+            bob_pat,
+            "list_asset_transactions",
+            {"asset_id": aapl_id},
+            req_id=33,
+        )
+        assert tx_read_err is True
+
+        _res, tx_write_err = _mcp_tool_call(
+            client,
+            bob_pat,
+            "add_transaction",
+            {
+                "asset_id": cash_id,
+                "transaction_type": "WITHDRAW",
+                "amount": -5000.0,
+                "quantity_change": -5000.0,
+            },
+            req_id=34,
+        )
+        assert tx_write_err is True
+
+        _res, fund_err = _mcp_tool_call(
+            client,
+            bob_pat,
+            "create_asset",
+            {
+                "name": "Stolen Funded",
+                "asset_type": "CASH",
+                "currency": "TWD",
+                "initial_quantity": 1000.0,
+                "initial_total_cost": 1000.0,
+                "source_asset_id": cash_id,
+                "source_amount": 1000.0,
+            },
+            req_id=35,
+        )
+        assert fund_err is True
+
+        # Verify Alice's cash balance remained untouched after Bob's IDOR attempts.
+        alice_cash_db = session.query(models.Asset).filter_by(id=cash_id).one()
+        assert alice_cash_db.book_value == 8000.0
+
+        # Revoking Alice's PAT immediately blocks /mcp.
+        assert (
+            client.delete(
+                f"/api/tokens/{alice_full_resp.json()['id']}", headers=alice_fb
+            ).status_code
+            == 204
+        )
+        assert (
+            client.post(
+                "/mcp",
+                headers=alice_pat,
+                json={"jsonrpc": "2.0", "id": 36, "method": "tools/list"},
+            ).status_code
+            == 401
+        )
+    finally:
+        _close_client(client, session, engine)
+
+
+def test_mcp_ephemeral_fallback_without_lifespan_and_llms_txt_and_cors() -> None:
+    client, _app, session, engine = _build_client(
+        Settings(
+            app_env="DEV",
+            dev_user_id="dev-local-user",
+            rate_limit_enabled=False,
+        ),
+        enter_lifespan=False,
+    )
+    try:
+        # /llms.txt is public and documents /mcp, fd_pat_ auth, and all 8 tools.
+        llms_resp = client.get(
+            "/llms.txt", headers={"X-Forwarded-Proto": "https"}
+        )
+        assert llms_resp.status_code == 200
+        assert llms_resp.headers["content-type"].startswith("text/plain")
+        assert "https://" in llms_resp.text
+        assert "/mcp" in llms_resp.text
+        assert "fd_pat_" in llms_resp.text
+        for tool_name in (
+            "get_portfolio_summary",
+            "list_assets",
+            "create_asset",
+            "update_asset",
+            "list_snapshots",
+            "capture_snapshot",
+            "list_asset_transactions",
+            "add_transaction",
+        ):
+            assert tool_name in llms_resp.text
+
+        # Ephemeral StreamableHTTPSessionManager works even if lifespan was skipped.
+        dev_hdrs = {"Authorization": "Bearer dev-local-user"}
+        init = _mcp_post(
+            client,
+            dev_hdrs,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "ephemeral", "version": "1.0.0"},
+                },
+            },
+        )
+        assert init["result"]["serverInfo"]["name"] == "finance-dashboard"
+
+        # CORS preflight permits Mcp-Session-Id and Mcp-Protocol-Version headers.
+        preflight = client.options(
+            "/mcp",
+            headers={
+                "Origin": "http://localhost:4200",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": (
+                    "Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version"
+                ),
+            },
+        )
+        assert preflight.status_code == 200
+        allow_hdrs = preflight.headers.get("access-control-allow-headers", "").lower()
+        assert "mcp-session-id" in allow_hdrs
+        assert "mcp-protocol-version" in allow_hdrs
+    finally:
+        _close_client(client, session, engine, entered_lifespan=False)
