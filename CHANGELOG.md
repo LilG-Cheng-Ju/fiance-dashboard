@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.1.1 (2026-12-06) — 台股上櫃報價快取與刷新穩定度修正
+*Taiwan OTC Quote Caching & Refresh Reliability Fix*
+
+- 修復台股上櫃標的（如 00679B、8099）報價快取未命中與連帶連線異常問題，提升報價查詢成功率與回應速度
+- 消除手動重新整理時重複送出報價請求的情況，大幅降低畫面出現限流或逾時提示的機率
+- 更新匯率時僅查詢目前持有的外幣資產，避免已結清的歷史資產拖慢刷新速度
+
 ## v2.1.0 (2026-12-06) — 全新品牌 Growpilot、鋼藍視覺改版與操作體驗升級
 *Growpilot Rebrand, Steel Blue Redesign & UX Upgrade*
 
