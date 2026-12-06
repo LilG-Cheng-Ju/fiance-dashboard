@@ -14,7 +14,6 @@ export class AssetService {
     return this.http.get<Asset[]>(this.API_URL);
   }
 
-  // TODO: Implement other CRUD operations as needed
   addAsset(asset: AssetCreate): Observable<Asset> {
     return this.http.post<Asset>(this.API_URL, asset);
   }

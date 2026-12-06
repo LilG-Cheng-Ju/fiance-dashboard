@@ -167,8 +167,9 @@
 .status-badge {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: var(--fs-small); font-weight: 500; color: var(--text-main);
-  line-height: 1; /* ✨ 收緊行高 */
-  padding-top: 1px; /* ✨ 微調：視覺上把字往上推 1px */
+  /* Tighten line height and nudge 1px to optically center badge text with status dot. */
+  line-height: 1;
+  padding-top: 1px;
 
   .dot { 
     width: 8px; 

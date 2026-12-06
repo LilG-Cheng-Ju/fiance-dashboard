@@ -1,13 +1,13 @@
 {
   "name": "g-dashboard",
-  "version": "0.8.1-beta",
+  "version": "2.0.0",
   "scripts": {
     "ng": "ng",
-    "config": "node scripts/set-env.js",
-    "start": "npm run config && ng serve",
-    "build": "npm run config && ng build",
+    "start": "ng serve",
+    "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "lint": "eslint src"
   },
   "prettier": {
     "printWidth": 100,
@@ -32,11 +32,8 @@
     "@angular/platform-browser": "^21.1.4",
     "@angular/router": "^21.1.4",
     "@angular/service-worker": "^21.1.4",
-    "@ngrx/effects": "^21.0.1",
     "@ngrx/operators": "^21.0.1",
     "@ngrx/signals": "^21.0.1",
-    "@ngrx/store": "^21.0.1",
-    "@ngrx/store-devtools": "^21.0.1",
     "echarts": "^6.0.0",
     "firebase": "^12.9.0",
     "ngx-echarts": "^21.0.0",
@@ -47,8 +44,12 @@
     "@angular/build": "^21.1.4",
     "@angular/cli": "^21.1.4",
     "@angular/compiler-cli": "^21.1.4",
+    "@eslint/js": "^9.39.5",
+    "angular-eslint": "^21.4.0",
+    "eslint": "^9.39.5",
     "jsdom": "^27.1.0",
     "typescript": "~5.9.2",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^4.0.8"
   }
 }

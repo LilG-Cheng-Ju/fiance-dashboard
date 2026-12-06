@@ -1,11 +1,14 @@
 <div class="user-menu-container">
-  <button class="avatar-btn" (click)="toggleMenu()">
+  <button type="button" class="avatar-btn" (click)="toggleMenu()">
     @if (user()?.photoURL) {
       <img [src]="user()?.photoURL" alt="User Avatar" />
     } @else {
       <div class="fallback-avatar">
         {{ userInitial() }}
       </div>
+    }
+    @if (releaseNotes.hasUnseenRelease()) {
+      <span class="unread-dot" aria-hidden="true"></span>
     }
   </button>
 
@@ -22,37 +25,48 @@
       <div class="divider"></div>
 
       @if (authStore.isAdmin()) {
-        <button class="menu-item admin-btn" (click)="onAdminPanel()">
+        <button type="button" class="menu-item admin-btn" (click)="onAdminPanel()">
           <span class="material-symbols-rounded icon">admin_panel_settings</span>
           <span>Admin Panel</span>
         </button>
       }
 
       @if (authStore.backendUser()?.role === 'USER') {
-        <button class="menu-item redeem-btn" (click)="onRedeemCode()">
+        <button type="button" class="menu-item redeem-btn" (click)="onRedeemCode()">
           <span class="material-symbols-rounded icon">card_membership</span>
           <span>兌換小G之友序號</span>
         </button>
       }
 
-      <button class="menu-item" (click)="onSettings()">
+      <button type="button" class="menu-item" (click)="onSettings()">
         <span class="material-symbols-rounded icon">settings</span>
         <span>Settings</span>
       </button>
 
-      <button class="menu-item logout" (click)="onLogout()">
+      <button type="button" class="menu-item" (click)="onReleaseNotes()">
+        <span class="material-symbols-rounded icon">new_releases</span>
+        <span>版本更新</span>
+        @if (releaseNotes.hasUnseenRelease()) {
+          <span class="menu-dot" aria-hidden="true"></span>
+        }
+      </button>
+
+      <button type="button" class="menu-item logout" (click)="onLogout()">
         <span class="material-symbols-rounded icon">logout</span>
         <span>Logout</span>
       </button>
 
-      <!-- Version Display -->
-      <div class="version-footer">
+      <button type="button" class="version-footer" (click)="onReleaseNotes()">
         <span class="ver-num">v{{ displayVersion() }}</span>
-        
+
         @if (versionLabel()) {
           <span class="ver-badge">{{ versionLabel() }}</span>
         }
-      </div>
+
+        @if (releaseNotes.hasUnseenRelease()) {
+          <span class="menu-dot" aria-hidden="true"></span>
+        }
+      </button>
 
     </div>
 

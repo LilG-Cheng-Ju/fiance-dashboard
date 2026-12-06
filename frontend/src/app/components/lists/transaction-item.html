@@ -1,11 +1,9 @@
 <div class="tx-item">
-  <!-- 1. Date Column (Stacked Design) -->
   <div class="tx-date">
     <span class="date-day">{{ transaction().transaction_date | date:'MM/dd' }}</span>
     <span class="date-year">{{ transaction().transaction_date | date:'yyyy' }}</span>
   </div>
   
-  <!-- 2. Details Column (Note wraps text) -->
   <div class="tx-details">
     <div class="tx-header">
       <span class="tx-type" [class]="typeClass()">{{ typeLabel() }}</span>
@@ -15,16 +13,11 @@
         </span>
       }
     </div>
-    <!-- Note: CSS handles wrapping now -->
     <div class="tx-note">{{ transaction().note || '-' }}</div>
   </div>
 
-  <!-- 3. Amount Column (Smart Display) -->
   <div class="tx-amounts">
-    
-    <!-- Case A: Market Assets (Stock/Crypto/Gold) -> Show Quantity Change -->
     @if (isMarketAsset()) {
-      <!-- Main: Quantity Change -->
       <span class="main-amt" 
             [class.inflow]="transaction().quantity_change > 0" 
             [class.outflow]="transaction().quantity_change < 0">
@@ -32,15 +25,10 @@
         <span class="unit">單位</span>
       </span>
 
-      <!-- Sub: Cost / Amount -->
       <span class="sub-amt">
         {{ transaction().amount | number }} {{ currency() }}
       </span>
-    } 
-    
-    <!-- Case B: Cash Assets -> Show Amount Change -->
-    @else {
-      <!-- Main: Amount Change -->
+    } @else {
       <span class="main-amt" 
             [class.inflow]="transaction().amount > 0" 
             [class.outflow]="transaction().amount < 0">
@@ -48,7 +36,6 @@
         <span class="currency">{{ currency() }}</span>
       </span>
 
-      <!-- Sub: Source Amount (if cross-currency) -->
       @if (transaction().source_amount) {
         <span class="sub-amt">
           {{ transaction().source_amount | number }} {{ transaction().source_currency }}
@@ -57,17 +44,16 @@
     }
   </div>
 
-  <!-- 4. Actions Group -->
   <div class="tx-actions">
     @if (showSettleBtn()) {
-      <button class="settle-btn" (click)="onSettle.emit(transaction())">
+      <button class="settle-btn" (click)="settle.emit(transaction())">
         結清
       </button>
-      <button class="delete-btn-text" (click)="onDelete.emit(transaction().id)">
+      <button class="delete-btn-text" (click)="deleteTransaction.emit(transaction().id)">
         刪除
       </button>
     } @else {
-      <button class="icon-btn-delete" (click)="onDelete.emit(transaction().id)" title="刪除交易">
+      <button class="icon-btn-delete" (click)="deleteTransaction.emit(transaction().id)" title="刪除交易">
         <span class="material-symbols-rounded">delete</span>
       </button>
     }

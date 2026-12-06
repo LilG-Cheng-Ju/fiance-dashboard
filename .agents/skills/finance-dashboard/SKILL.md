@@ -1,0 +1,72 @@
+---
+name: finance-dashboard
+description: >-
+  Manage personal multi-currency assets, portfolio net-worth summaries, ledger
+  transactions with moving-average cost basis and funding deductions, and daily
+  net-worth snapshots through Finance Dashboard (Remote MCP or REST API).
+---
+
+# Finance Dashboard Agent Skill
+
+Use Finance Dashboard's Remote MCP endpoint (`POST <API_URL>/mcp`) or `/api` REST API with `Authorization: Bearer fd_pat_...` to inspect and manage the user's personal finance ledger.
+
+- **Public AI Guide**: `GET <API_URL>/llms.txt`
+- **Remote MCP (Streamable HTTP / JSON-RPC 2.0)**: `POST <API_URL>/mcp`
+- **Token Management UI**: Settings -> API Tokens (`GET/POST /api/tokens`, `DELETE /api/tokens/{token_id}`, human session only)
+
+## Authentication & Scopes
+
+Send a Personal API Token (`fd_pat_...`) as `Authorization: Bearer fd_pat_...`.
+
+- `assets:read`: `get_portfolio_summary`, `list_assets`, `GET /api/assets/`
+- `assets:write`: `create_asset`, `update_asset`, `capture_snapshot`, `POST/PATCH/DELETE /api/assets/*`
+- `transactions:read`: `list_asset_transactions`, `GET /api/assets/{asset_id}/transactions`
+- `transactions:write`: `add_transaction`, `POST/DELETE /api/transactions*`
+- `snapshots:read`: `list_snapshots`, `GET /api/snapshots`
+
+PATs are blocked (`403`) on interactive human/admin endpoints (`/api/tokens`, `/api/users/*/role`, `/api/users/me/mark-prompt-seen`, `/api/friend-codes/*`).
+
+## Core Data Model
+
+- **Asset (`AssetType`)**:
+  - Market assets: `STOCK`, `CRYPTO`, `GOLD` (valued as `quantity * price`, with moving-average cost basis in `average_cost` and total cost in `book_value`).
+  - Simple balance assets: `CASH`, `PENDING`, `LIABILITY`, `CREDIT_CARD` (valued via `book_value`; `quantity` mirrors native balance).
+  - Status: `ACTIVE` or `ARCHIVED` (automatically archived when a market asset is sold down to `0` and reactivated on subsequent `BUY`).
+  - Metadata (`meta_data`): optional `region` (`US`, `TW`, `JP`, `FUND_TW`) for ticker lookup and `note`.
+- **Transaction (`TransactionType`)**:
+  - `INITIAL`, `DEPOSIT`, `WITHDRAW`, `BUY`, `SELL`, `DIVIDEND`, `TRANSFER_OUT`, `TRANSFER_IN`, `ADJUSTMENT`, `INTEREST`.
+  - Pass `source_asset_id` (and optional `source_amount`) on `create_asset` or `add_transaction`: deducts (`TRANSFER_OUT`) on `BUY`/`DEPOSIT`/`INITIAL` and credits (`TRANSFER_IN`) on `SELL`/`WITHDRAW`.
+- **Daily Snapshot (`AssetSnapshot`)**:
+  - Unique per `(user_id, snapshot_date)`. `total_net_worth` sums only `include_in_net_worth=True` active assets in `TWD`; `breakdown` retains included assets plus `LIABILITY`/`CREDIT_CARD` debt categories.
+
+## Accounting Sign & FX Conventions
+
+- **Market `BUY`**: negative `amount` (total native cost, e.g. `-600.0`), positive `quantity_change` (`+10.0`).
+- **Market `SELL`**: positive `amount` (proceeds received, e.g. `600.0`), negative `quantity_change` (`-4.0`); backend computes `realized_pnl`.
+- **Income (`DIVIDEND`, `INTEREST`)**: positive `amount`, `quantity_change = 0.0`.
+- **Liabilities (`LIABILITY`, `CREDIT_CARD`)**: store debt as **negative** balances (e.g. `-1500.0`); new charges use negative `amount` (`WITHDRAW`) and repayments use positive `amount` (`DEPOSIT`).
+- **Foreign-currency `CASH`**: `book_value` tracks native currency balance while `average_cost` tracks weighted-average FX cost basis (`TWD` per 1 foreign unit); supply `source_amount` (in base currency) and `exchange_rate` on `DEPOSIT` or `INITIAL`.
+
+## Remote MCP Tools (8)
+
+1. `get_portfolio_summary(base_currency="TWD", include_live_prices=True)` [`assets:read`]
+2. `list_assets(asset_type=None, include_archived=False)` [`assets:read`]
+3. `create_asset(name, asset_type, currency="TWD", symbol=None, initial_quantity=0.0, initial_total_cost=0.0, include_in_net_worth=True, region=None, note=None, source_asset_id=None, source_amount=None, exchange_rate=1.0)` [`assets:write`]
+4. `update_asset(asset_id, name=None, symbol=None, include_in_net_worth=None)` [`assets:write`]
+5. `list_snapshots(start_date=None, end_date=None, limit=90)` [`snapshots:read`]
+6. `capture_snapshot(snapshot_date=None)` [`assets:write`]
+7. `list_asset_transactions(asset_id, limit=50)` [`transactions:read`]
+8. `add_transaction(asset_id, transaction_type, amount, quantity_change=0.0, price_at_transaction=None, exchange_rate=1.0, source_asset_id=None, source_amount=None, source_currency=None, note=None, transaction_date=None)` [`transactions:write`]
+
+## Equivalent REST Endpoints
+
+- Assets: `GET /api/assets/`, `POST /api/assets/`, `PATCH /api/assets/{asset_id}`, `DELETE /api/assets/{asset_id}`
+- Transactions: `GET /api/assets/{asset_id}/transactions`, `POST /api/transactions`, `DELETE /api/transactions/{transaction_id}`
+- Snapshots: `GET /api/snapshots?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD`
+- Market (public): `GET /api/market/stock/{ticker}?region=US|TW|JP`, `GET /api/market/rate?from_curr=USD&to_curr=TWD`
+
+## Common Workflows
+
+1. **Inspect net worth before mutating**: Call `get_portfolio_summary` and `list_assets` to obtain exact `asset_id` values, currencies, and current balances.
+2. **Funded purchase**: When buying a stock or funding a new account from existing cash, pass `source_asset_id` and `source_amount` so cash balances stay reconciled automatically.
+3. **End-of-day valuation**: After recording trades or balance updates, call `capture_snapshot()` to upsert today's snapshot and confirm via `list_snapshots`.

@@ -94,7 +94,7 @@
         <select formControlName="source_asset_id" (change)="onSourceAssetChange()">
           <option [ngValue]="null">-- 無 (獨立新增) --</option>
           @for (source of fundingSources(); track source.id) {
-            <option [value]="source.id">{{ source.name }} ({{ source.currency }})</option>
+            <option [ngValue]="source.id">{{ source.name }} ({{ source.currency }})</option>
           }
         </select>
       </div>

@@ -132,15 +132,12 @@ $radius: 24px;
   display: grid;
   gap: var(--gap-md);
 
-  // Mobile Default: 1 column
   grid-template-columns: 1fr;
 
-  // Tablet (e.g. iPad Portrait): 2 columns
   @media (min-width: 640px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  // Desktop: 3 columns
   @media (min-width: 1024px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -151,9 +148,6 @@ $radius: 24px;
 
   .grid-item {
     height: 280px;
-
-    // 如果想要正方形一點，可以用 aspect-ratio
-    // aspect-ratio: 1 / 1;
   }
 }
 

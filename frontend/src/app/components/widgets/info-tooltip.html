@@ -9,7 +9,7 @@
 </span>
 
 @if (isOpen()) {
-  <div class="tooltip-box" [ngClass]="activePlacement()">
+  <div [class]="'tooltip-box ' + activePlacement()">
     {{ text() }}
   </div>
 }

@@ -1,5 +1,4 @@
 <div class="collection-container">
-  <!-- 1. Action Buttons Header -->
   <div class="action-header">
     @for (btn of buttons(); track btn.action) {
       <button class="action-btn" [class]="btn.class" (click)="handleAction(btn.action)">
@@ -9,7 +8,6 @@
     }
   </div>
 
-  <!-- 2. Transaction List -->
   <div class="list-container">
     @if (loading()) {
       <div class="empty-state">Loading...</div>
@@ -21,8 +19,8 @@
           [transaction]="tx" 
           [currency]="asset().currency"
           [assetType]="asset().asset_type"
-          (onSettle)="handleSettle($event)"
-          (onDelete)="handleDelete($event)">
+          (settle)="handleSettle($event)"
+          (deleteTransaction)="handleDelete($event)">
         </app-transaction-item>
       }
     }

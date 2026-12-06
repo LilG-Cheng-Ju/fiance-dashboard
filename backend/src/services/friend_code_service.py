@@ -1,80 +1,112 @@
+"""Friend invite code generation and redemption service."""
+
 import uuid
 from datetime import datetime
-from typing import List
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
+
 from src import models
+from src.services.user_service import UserService
 
 
 class FriendCodeService:
+    """Service methods for admin friend-code creation and user redemption."""
 
     @staticmethod
     def _generate_code() -> str:
-        """Generates a unique, human-readable code like G-FRIEND-1A2B3C4D."""
-        random_part = str(uuid.uuid4()).upper().split('-')[0]
+        """Generate a unique human-readable code like G-FRIEND-1A2B3C4D."""
+        random_part = str(uuid.uuid4()).upper().split("-")[0]
         return f"G-FRIEND-{random_part}"
 
     @staticmethod
-    def get_all_codes(db: Session) -> List[models.FriendCode]:
-        """
-        Retrieves all friend codes, ordering by creation date.
-        """
-        return db.query(models.FriendCode).order_by(models.FriendCode.created_at.desc()).all()
+    def get_all_codes(db: Session) -> list[models.FriendCode]:
+        """Retrieve all friend codes ordered newest-first."""
+        return (
+            db.query(models.FriendCode)
+            .order_by(models.FriendCode.created_at.desc())
+            .all()
+        )
 
     @staticmethod
-    def create_friend_codes(db: Session, count: int) -> List[models.FriendCode]:
-        """
-        Generates and stores a specified number of unique friend codes.
-        """
+    def create_friend_codes(db: Session, count: int) -> list[models.FriendCode]:
+        """Generate and persist between 1 and 20 unique friend codes."""
         if not (0 < count <= 20):
-            raise HTTPException(status_code=400, detail="Count must be between 1 and 20.")
+            raise HTTPException(
+                status_code=400, detail="Count must be between 1 and 20."
+            )
 
-        new_codes_obj = []
+        new_codes_obj: list[models.FriendCode] = []
         for _ in range(count):
-            # Loop to ensure code is unique, although collision is highly unlikely
             while True:
                 code_str = FriendCodeService._generate_code()
-                exists = db.query(models.FriendCode).filter(models.FriendCode.code == code_str).first()
+                exists = (
+                    db.query(models.FriendCode)
+                    .filter(models.FriendCode.code == code_str)
+                    .first()
+                )
                 if not exists:
                     break
-            
+
             db_code = models.FriendCode(code=code_str)
             db.add(db_code)
             new_codes_obj.append(db_code)
-            
+
         db.commit()
         for code in new_codes_obj:
-            db.refresh(code) # Refresh to get DB-generated values like ID and created_at
-            
+            db.refresh(code)
+
         return new_codes_obj
 
     @staticmethod
     def mark_prompt_seen(db: Session, user: models.User) -> models.User:
-        """Marks that the user has seen the friend code prompt."""
-        user.has_seen_friend_code_prompt = True
-        db.commit()
-        db.refresh(user)
-        return user
+        """Delegate prompt acknowledgement to UserService."""
+        return UserService.mark_prompt_seen(db, user)
 
     @staticmethod
     def redeem_code(db: Session, user: models.User, code_str: str) -> models.User:
-        """Validates and redeems a friend code for a user."""
-        # 1. Check if user already has an elevated role
-        if user.role in [models.UserRole.FRIEND, models.UserRole.ADMIN, models.UserRole.OWNER]:
-            raise HTTPException(status_code=400, detail="您的權限已是小G之友或更高，無需兌換。")
+        """Validate and redeem a friend code to upgrade USER to FRIEND."""
+        if user.role in {
+            models.UserRole.FRIEND,
+            models.UserRole.PAID,
+            models.UserRole.ADMIN,
+            models.UserRole.OWNER,
+        }:
+            raise HTTPException(
+                status_code=400,
+                detail="您的權限已是小G之友或更高，無需兌換。",
+            )
 
-        # 2. Find the code
-        code = db.query(models.FriendCode).filter(models.FriendCode.code == code_str).first()
+        normalized_code = code_str.strip()
+        code = (
+            db.query(models.FriendCode)
+            .filter(models.FriendCode.code == normalized_code)
+            .first()
+        )
         if not code:
             raise HTTPException(status_code=404, detail="無效的序號。")
         if code.is_used:
             raise HTTPException(status_code=400, detail="此序號已被使用。")
 
-        # 3. Redeem it
-        code.is_used = True
-        code.used_by_uid = user.uid
-        code.used_at = datetime.now()
+        updated_rows = (
+            db.query(models.FriendCode)
+            .filter(
+                models.FriendCode.id == code.id,
+                models.FriendCode.is_used.is_(False),
+            )
+            .update(
+                {
+                    models.FriendCode.is_used: True,
+                    models.FriendCode.used_by_uid: user.uid,
+                    models.FriendCode.used_at: datetime.now(),
+                },
+                synchronize_session=False,
+            )
+        )
+        if updated_rows == 0:
+            db.rollback()
+            raise HTTPException(status_code=400, detail="此序號已被使用。")
+
         user.role = models.UserRole.FRIEND
         db.commit()
         db.refresh(user)

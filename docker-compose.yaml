@@ -1,0 +1,53 @@
+services:
+  api:
+    build:
+      context: ./backend
+      target: dev
+    container_name: finance-dashboard-api
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-DEV}
+      DEV_USER_ID: ${DEV_USER_ID:-dev-local-user}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:///./assets.db}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4200}
+      OWNER_EMAILS: ${OWNER_EMAILS:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      CRON_SECRET: ${CRON_SECRET:-}
+      LOGO_DEV_TOKEN: ${LOGO_DEV_TOKEN:-}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-}
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ./backend:/app
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: finance-dashboard-postgres
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-finance}
+      POSTGRES_USER: ${POSTGRES_USER:-finance}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finance_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-finance} -d $${POSTGRES_DB:-finance}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

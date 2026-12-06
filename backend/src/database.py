@@ -1,32 +1,54 @@
-import os
+"""SQLAlchemy engine, session factory, and declarative base."""
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from collections.abc import Generator
+from typing import Any
 
-SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./assets.db")
+from sqlalchemy import Engine, create_engine, event
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-if SQLALCHEMY_DATABASE_URL and SQLALCHEMY_DATABASE_URL.startswith("postgres://"):
-    SQLALCHEMY_DATABASE_URL = SQLALCHEMY_DATABASE_URL.replace("postgres://", "postgresql://", 1)
+from src.config.settings import get_settings
 
-if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
-    engine = create_engine(
-        SQLALCHEMY_DATABASE_URL, 
-        connect_args={"check_same_thread": False}
-    )
-else:
-    engine = create_engine(
-        SQLALCHEMY_DATABASE_URL,
+
+class Base(DeclarativeBase):
+    """Base ORM class shared by all Finance Dashboard models."""
+
+
+def configure_sqlite_foreign_keys(target_engine: Engine) -> None:
+    """Enforce SQLite foreign-key constraints so dev/tests match PostgreSQL."""
+
+    @event.listens_for(target_engine, "connect")
+    def _enable_sqlite_fk(dbapi_connection: Any, _: Any) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
+def create_engine_from_url(database_url: str) -> Engine:
+    """Create a SQLAlchemy engine configured for SQLite or PostgreSQL."""
+    if database_url.startswith("sqlite"):
+        db_engine = create_engine(
+            database_url,
+            connect_args={"check_same_thread": False},
+        )
+        configure_sqlite_foreign_keys(db_engine)
+        return db_engine
+
+    return create_engine(
+        database_url,
         pool_size=5,
         max_overflow=10,
         pool_pre_ping=True,
-        pool_recycle=1800
+        pool_recycle=1800,
     )
 
+
+SQLALCHEMY_DATABASE_URL: str = get_settings().database_url
+engine: Engine = create_engine_from_url(SQLALCHEMY_DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-Base = declarative_base()
 
-def get_db():
+def get_db() -> Generator[Session, None, None]:
+    """Yield a database session scoped to a single request."""
     db = SessionLocal()
     try:
         yield db

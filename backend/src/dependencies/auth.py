@@ -1,42 +1,250 @@
-import os
-import secrets
+"""Authentication context resolution and privilege-separation dependencies."""
 
-from fastapi import Depends, HTTPException
+import hashlib
+import logging
+import secrets
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from firebase_admin import auth
 from firebase_admin.auth import InvalidIdTokenError
 from sqlalchemy.orm import Session
+
+from src import models
+from src.config.settings import Settings, get_settings
 from src.database import get_db
 from src.services import user_service
 
-DEV_USER_ID = os.getenv("DEV_USER_ID")
-APP_ENV = os.getenv("APP_ENV", "PROD") 
-IS_DEV_ENV = (APP_ENV == "DEV")
+logger = logging.getLogger(__name__)
+_bearer = HTTPBearer(auto_error=False)
 
-security = HTTPBearer()
+PAT_PREFIX = "fd_pat_"
+API_TOKEN_PREFIX_LENGTH = 14
+PAT_LAST_USED_MIN_INTERVAL_SEC = 300
+ALL_SCOPES: tuple[str, ...] = (
+    "assets:read",
+    "assets:write",
+    "transactions:read",
+    "transactions:write",
+    "snapshots:read",
+)
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
-):
-    id_token = credentials.credentials
-    
-    uid = None
-    email = None
-    
-    if IS_DEV_ENV and DEV_USER_ID and secrets.compare_digest(id_token, DEV_USER_ID):
-        uid = DEV_USER_ID
-        email = "dev@local.host"
+
+class AuthMethod(StrEnum):
+    """Authentication mechanism that established the caller's identity."""
+
+    FIREBASE = "FIREBASE"
+    PAT = "PAT"
+    DEV = "DEV"
+
+
+@dataclass(frozen=True)
+class AuthContext:
+    """Verified caller identity and granted permission scopes."""
+
+    user: models.User
+    method: AuthMethod
+    scopes: frozenset[str] = frozenset()
+
+    def has_scope(self, scope: str) -> bool:
+        """Return True if the caller holds the specified permission scope."""
+        return scope in self.scopes
+
+
+def utcnow_naive() -> datetime:
+    """Return current UTC timestamp as a naive datetime matching DB columns."""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def normalize_utc_naive(dt: datetime) -> datetime:
+    """Normalize an aware or naive datetime to UTC-naive."""
+    if dt.tzinfo is not None:
+        return dt.astimezone(UTC).replace(tzinfo=None)
+    return dt
+
+
+def hash_token(plaintext: str) -> str:
+    """Return the SHA-256 hex digest of a Personal API Token."""
+    return hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+
+
+def generate_personal_token() -> tuple[str, str, str]:
+    """Generate a new (plaintext, prefix, sha256_hash) Personal API Token tuple."""
+    raw = secrets.token_urlsafe(32)
+    plaintext = f"{PAT_PREFIX}{raw}"
+    prefix = plaintext[:API_TOKEN_PREFIX_LENGTH]
+    return plaintext, prefix, hash_token(plaintext)
+
+
+def _verify_pat(db: Session, raw_token: str) -> AuthContext:
+    token_digest = hash_token(raw_token)
+    api_token = (
+        db.query(models.ApiToken)
+        .filter(models.ApiToken.token_hash == token_digest)
+        .first()
+    )
+    if api_token is None or api_token.revoked_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or revoked API token",
+        )
+
+    now = utcnow_naive()
+    if (
+        api_token.expires_at is not None
+        and normalize_utc_naive(api_token.expires_at) <= now
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="API token has expired",
+        )
+
+    user = (
+        db.query(models.User)
+        .filter(models.User.uid == api_token.user_id)
+        .first()
+    )
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token owner not found",
+        )
+
+    last_used = (
+        normalize_utc_naive(api_token.last_used_at)
+        if api_token.last_used_at is not None
+        else None
+    )
+    if (
+        last_used is None
+        or (now - last_used).total_seconds() >= PAT_LAST_USED_MIN_INTERVAL_SEC
+    ):
+        api_token.last_used_at = now
+        db.commit()
+        db.refresh(user)
+
+    return AuthContext(
+        user=user,
+        method=AuthMethod.PAT,
+        scopes=frozenset(api_token.scopes or []),
+    )
+
+
+def require_auth_context(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthContext:
+    """Authenticate bearer credentials into an immutable AuthContext."""
+    if credentials is None or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+        )
+
+    raw_token = credentials.credentials
+
+    if raw_token.startswith(PAT_PREFIX):
+        return _verify_pat(db, raw_token)
+
+    if (
+        settings.is_dev
+        and settings.dev_user_id
+        and secrets.compare_digest(
+            raw_token.encode("utf-8"),
+            settings.dev_user_id.encode("utf-8"),
+        )
+    ):
+        uid = settings.dev_user_id
+        email: str | None = "dev@local.host"
+        method = AuthMethod.DEV
     else:
         try:
-            decoded_token = auth.verify_id_token(id_token)
-            uid = decoded_token["uid"]
-            email = decoded_token.get("email")
-        except InvalidIdTokenError:
-            raise HTTPException(status_code=401, detail="Invalid ID token")
-        except Exception:
-            raise HTTPException(status_code=500, detail="Auth verification failed")
-        
-    user = user_service.UserService.get_or_create_user(db, uid, email)
-    
-    return user
+            decoded_token = auth.verify_id_token(raw_token)
+            raw_uid = decoded_token.get("uid")
+            if not isinstance(raw_uid, str) or not raw_uid:
+                raise ValueError("Missing uid claim in Firebase token")
+            uid = raw_uid
+            raw_email = decoded_token.get("email")
+            email = raw_email if isinstance(raw_email, str) else None
+        except (InvalidIdTokenError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid ID token",
+            ) from exc
+        except Exception as exc:
+            logger.exception("Auth verification failed: %s", type(exc).__name__)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Auth verification failed",
+            ) from exc
+        method = AuthMethod.FIREBASE
+
+    user = user_service.UserService.get_or_create_user(
+        db, uid, email, settings=settings
+    )
+    return AuthContext(user=user, method=method, scopes=frozenset(ALL_SCOPES))
+
+
+def get_current_user(
+    auth_ctx: Annotated[AuthContext, Depends(require_auth_context)],
+) -> models.User:
+    """Return the authenticated User ORM model for standard routes."""
+    return auth_ctx.user
+
+
+def require_scope(scope: str) -> Callable[..., models.User]:
+    """Dependency factory enforcing a required permission scope."""
+
+    def _checker(
+        auth_ctx: Annotated[AuthContext, Depends(require_auth_context)],
+    ) -> models.User:
+        if not auth_ctx.has_scope(scope):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Missing required scope: {scope}",
+            )
+        return auth_ctx.user
+
+    return _checker
+
+
+def require_human_user(
+    auth_ctx: Annotated[AuthContext, Depends(require_auth_context)],
+) -> models.User:
+    """Reject Personal API Tokens on interactive account and admin routes."""
+    if auth_ctx.method == AuthMethod.PAT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Personal API tokens cannot perform interactive account actions",
+        )
+    return auth_ctx.user
+
+
+def require_admin_user(
+    current_user: Annotated[models.User, Depends(require_human_user)],
+) -> models.User:
+    """Require an interactive human session with ADMIN or OWNER privileges."""
+    if current_user.role not in {models.UserRole.ADMIN, models.UserRole.OWNER}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied",
+        )
+    return current_user
+
+
+def require_owner_user(
+    current_user: Annotated[models.User, Depends(require_human_user)],
+) -> models.User:
+    """Require an interactive human session with OWNER privileges."""
+    if current_user.role != models.UserRole.OWNER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only OWNER can perform this action",
+        )
+    return current_user

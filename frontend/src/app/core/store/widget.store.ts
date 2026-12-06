@@ -1,11 +1,11 @@
-import { patchState, signalStore, withMethods, withState, withHooks } from '@ngrx/signals';
-import { effect, inject } from '@angular/core';
-import { WidgetType } from '../config/widget.config'; // 請確認路徑
+import { effect } from '@angular/core';
+import { patchState, signalStore, withHooks, withMethods, withState } from '@ngrx/signals';
+import { WidgetType } from '../config/widget.config';
 
-type WidgetState = {
+interface WidgetState {
   selectedWidgets: WidgetType[];
   isSettingsOpen: boolean;
-};
+}
 
 const STORAGE_KEY = 'mywealth_widgets_v1';
 
@@ -18,7 +18,7 @@ export const WidgetStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
   withMethods((store) => ({
-    toggleWidget(id: WidgetType, isAvailable: boolean) {
+    toggleWidget(id: WidgetType, isAvailable: boolean): void {
       if (!isAvailable) {
         patchState(store, (state) => ({
           selectedWidgets: state.selectedWidgets.filter((w) => w !== id),
@@ -27,33 +27,35 @@ export const WidgetStore = signalStore(
       }
 
       const current = store.selectedWidgets();
-      const isSelected = current.includes(id);
-
-      const newSelection = isSelected ? current.filter((w) => w !== id) : [...current, id];
+      const newSelection = current.includes(id)
+        ? current.filter((w) => w !== id)
+        : [...current, id];
 
       patchState(store, { selectedWidgets: newSelection });
     },
 
-    toggleSettings() {
+    toggleSettings(): void {
       patchState(store, (state) => ({ isSettingsOpen: !state.isSettingsOpen }));
     },
 
-    closeSettings() {
+    closeSettings(): void {
       patchState(store, { isSettingsOpen: false });
     },
 
-    initSelection(defaultIds: WidgetType[]) {
+    initSelection(defaultIds: WidgetType[]): void {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         try {
-          const parsed = JSON.parse(saved);
+          const parsed = JSON.parse(saved) as WidgetType[];
           patchState(store, { selectedWidgets: parsed });
+          return;
         } catch {
           patchState(store, { selectedWidgets: defaultIds });
+          return;
         }
-      } else {
-        patchState(store, { selectedWidgets: defaultIds });
       }
+
+      patchState(store, { selectedWidgets: defaultIds });
     },
   })),
 

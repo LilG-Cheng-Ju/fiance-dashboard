@@ -11,16 +11,14 @@ $border: #e2e8f0;
   width: 100%;
   background-color: #fff;
 
-  // Split layout for desktop
   @media (min-width: 768px) {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
 }
 
-// --- Left Side (Image) ---
 .visual-side {
-  display: none; // Hidden on mobile
+  display: none;
   position: relative;
   overflow: hidden;
   background-color: $primary;
@@ -70,7 +68,6 @@ $border: #e2e8f0;
   }
 }
 
-// --- Right Side (Form) ---
 .form-side {
   flex: 1;
   display: flex;
@@ -99,7 +96,6 @@ $border: #e2e8f0;
   }
 }
 
-// --- Components ---
 .btn-google {
   width: 100%;
   display: flex;
@@ -231,7 +227,6 @@ $border: #e2e8f0;
   }
 }
 
-// Simple loader
 .loader {
   display: inline-block;
   width: 20px;

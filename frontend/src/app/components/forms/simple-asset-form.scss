@@ -53,7 +53,7 @@
 
 .row {
   display: flex;
-  gap: var(--gap-md); // ✨ 16px -> var
+  gap: var(--gap-md);
   
   .group-name { flex: 2; }
   .group-currency { flex: 1; }
@@ -64,7 +64,7 @@
 .math-grid {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
-  gap: var(--gap-md); // ✨ 16px -> var
+  gap: var(--gap-md);
 
   .math-left {
     display: flex;

@@ -1,95 +1,93 @@
-# fiance-dashboard
+# Finance Dashboard (`fiance-dashboard`)
 
-This is a project for managing personal assets =D
+Personal wealth & multi-currency portfolio tracker featuring an Angular SignalStore dashboard, FastAPI + SQLAlchemy 2 backend, daily net-worth snapshots, interactive Release Notes, and a Remote Streamable HTTP MCP server for AI assistants.
 
-## Development Guide
+## Architecture
+
+- **Backend (`backend/`)**: Python 3.12, FastAPI, SQLAlchemy 2.0 (`Mapped[...]`), Pydantic v2 (`pydantic-settings`), Alembic migrations, Firebase Admin Auth + Personal API Tokens (`fd_pat_...`), Remote MCP (`POST /mcp`, `GET /llms.txt`), `yfinance` market quotes/FX.
+- **Frontend (`frontend/`)**: Angular 21 standalone components, Signals & modular NgRx `SignalStore`, Reactive Forms, `ngx-echarts`, Angular Service Worker PWA, Vitest unit tests, ESLint + `angular-eslint`.
+- **Hosting & Containers**: Firebase Hosting (`firebase.json` with `/api/**`, `/mcp`, `/llms.txt` Cloud Run rewrites and strict AOT CSP), multi-stage non-root `backend/Dockerfile`, and `docker-compose.yaml`.
+
+## Environment Variables (`backend/`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `APP_ENV` | `PROD` | Runtime mode (`DEV` or `PROD`). Fails closed in `PROD` (docs disabled, rate limits on, sanitized errors). |
+| `DATABASE_URL` | `sqlite:///./assets.db` | SQLAlchemy connection URL (`postgres://` is normalized to `postgresql://`). |
+| `CORS_ORIGINS` | `http://localhost:4200` | Comma-separated explicit origin allowlist (`*` is rejected). |
+| `CRON_SECRET` | *(unset)* | Required header `X-Cron-Secret` for `POST /api/snapshots/capture-all`. |
+| `OWNER_EMAILS` | `""` | Comma-separated emails automatically granted `OWNER` role. |
+| `ADMIN_EMAILS` | `""` | Comma-separated emails granted `ADMIN` role (`OWNER` takes precedence). |
+| `LOGO_DEV_TOKEN` | *(unset)* | Optional `logo.dev` token used when resolving stock profile logos. |
+| `RATE_LIMIT_ENABLED` | `PROD: true`, `DEV: false` | Override sliding-window rate limiting on market and auth-action endpoints. |
+| `DEV_USER_ID` | *(unset)* | Local dev bearer override honored **only** when `APP_ENV=DEV`. |
+
+## Local Development
 
 ### Backend
-To start the backend, navigate to the backend directory, install dependencies from requirements.txt, and run the development server:
 
 ```bash
-$ cd backend
-$ pip install -r requirements.txt
-$ python3 -m uvicorn main:app --reload
+cd backend
+uv sync --extra dev
+uv run alembic upgrade head
+APP_ENV=DEV DEV_USER_ID=local-dev uv run uvicorn main:app --reload --port 8000
+```
+
+Run backend verification:
+
+```bash
+cd backend
+uv run ruff check .
+uv run mypy src main.py tests
+uv run pytest -v
 ```
 
 ### Frontend
 
-#### Prerequisites
-Before starting with the frontend development, ensure you have the following installed:
-- **Node.js** (version 18 or higher) - Download from [nodejs.org](https://nodejs.org/)
-- **npm** (comes with Node.js) or **yarn** (optional alternative package manager)
-
-You can check if Node.js and npm are installed by running:
 ```bash
-node --version
-npm --version
-```
-
-#### Installing Angular CLI
-Angular CLI is a command-line interface tool that helps with Angular development. Install it globally:
-```bash
-npm install -g @angular/cli
-```
-
-#### Setting Up the Frontend Environment
-1. Navigate to the frontend directory:
-   ```bash
-   cd frontend
-   ```
-
-2. Install all the required dependencies:
-   ```bash
-   npm install
-   ```
-
-   This will install all the packages listed in `package.json`, including:
-   - **Angular core packages** (`@angular/core`, `@angular/common`, etc.) - The main framework for building the application
-   - **NgRx** (`@ngrx/store`, `@ngrx/effects`, etc.) - State management library for Angular
-   - **ECharts** and **ngx-echarts** - Charting library for data visualization
-   - **RxJS** - Reactive programming library
-   - **TypeScript** - Programming language that compiles to JavaScript
-   - **Vitest** - Testing framework
-   - **Prettier** - Code formatter
-
-#### Running the Development Server
-To start the development server with hot reload:
-```bash
+cd frontend
+npm ci --legacy-peer-deps
 npm start
 ```
-or
+
+Run frontend verification:
+
 ```bash
-ng serve
-```
-
-The application will be available at `http://localhost:4200` by default.
-
-**Note:** The development server automatically proxies API requests to the backend server running on port 8000. Make sure the backend is running before starting the frontend development server.
-
-#### Building for Production
-To build the application for production:
-```bash
+cd frontend
+npm run lint
+npx tsc -p tsconfig.app.json --noEmit
+npx tsc -p tsconfig.spec.json --noEmit
+npx ng test --watch=false
 npm run build
 ```
-or
+
+### Docker Compose
+
 ```bash
-ng build
+docker compose up --build api
+# Or include local PostgreSQL:
+docker compose --profile postgres up --build
 ```
 
-The built files will be in the `dist/` directory.
+## Remote MCP & Personal API Tokens (`fd_pat_...`)
 
+1. Sign in to the web app, open **Settings -> AI 助理與 API 存取**, and generate a Personal API Token (`fd_pat_...`).
+2. Connect any Streamable HTTP MCP client to `POST <API_URL>/mcp` with `Authorization: Bearer fd_pat_...`.
+3. Public discovery guide: `GET <API_URL>/llms.txt`.
+4. Project Agent Skills live under `.agents/skills/finance-dashboard/` and `.agents/skills/finance-dashboard-release/`.
 
-#### Code Formatting
-The project uses Prettier for code formatting. To format your code:
+## Release Notes Workflow
+
+Root `releases.json` is the single source of truth for `CHANGELOG.md`, frontend generated release notes, and PWA `ngsw-config.json` update payloads:
+
 ```bash
-npx prettier --write .
+node scripts/sync-releases.mjs
+node scripts/sync-releases.mjs --check
 ```
 
-## Technology Stack
+## Deployment & Tag Auto-Release
 
-### Backend
-- Python
+Pushing a semantic version tag (`v*`) automatically triggers GitHub Release creation (`.github/workflows/release.yml`), Firebase Hosting frontend deployment (`.github/workflows/deploy-web.yml`), and Google Cloud Run native continuous deployment (`finance-backend` via Cloud Build on `^v.*` tags).
 
-### Frontend
-- TypeScript
-- Angular
+- Full setup guide (Cloud Run env vars & continuous deployment, `FIREBASE_SERVICE_ACCOUNT`, local testing): [`docs/DEPLOY.md`](docs/DEPLOY.md)
+- Backend env template: [`backend/.env.example`](backend/.env.example)

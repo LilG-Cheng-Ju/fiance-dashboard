@@ -1,0 +1,1 @@
+"""Finance Dashboard backend package."""

@@ -5,7 +5,6 @@
     </div>
 
     <div class="tools-group">
-      <!-- Settings Button (Only show when expanded) -->
       @if (!settingsStore.widgetsCollapsed()) {
         <button
           #toggleBtn
@@ -18,7 +17,6 @@
         </button>
       }
 
-      <!-- Collapse/Expand Button -->
       <button 
         class="btn-icon-sm" 
         (click)="settingsStore.toggleWidgetsCollapsed()"

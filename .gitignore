@@ -1,18 +1,31 @@
 .env
+.env.*
+!.env.example
 *.pfx
 *.db
+*.sqlite*
 
 __pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+coverage/
 
 # Credentials
 /backend/config/firebase-service-account.json
 /backend/.env
 
-# --- Firebase ---
+# Firebase
 .firebase/
 firebase-debug.log
 
-# --- Angular / Frontend Build ---
+# Angular / Frontend Build
+.angular/
 frontend/.angular/
 frontend/dist/
 frontend/node_modules/
+frontend/coverage/

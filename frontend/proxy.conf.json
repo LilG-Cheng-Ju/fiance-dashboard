@@ -3,5 +3,15 @@
     "target": "http://127.0.0.1:8000",
     "secure": false,
     "changeOrigin": true
+  },
+  "/mcp": {
+    "target": "http://127.0.0.1:8000",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/llms.txt": {
+    "target": "http://127.0.0.1:8000",
+    "secure": false,
+    "changeOrigin": true
   }
 }

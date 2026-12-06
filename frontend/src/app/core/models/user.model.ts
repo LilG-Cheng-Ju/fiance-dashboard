@@ -22,9 +22,3 @@ export interface UserProfile {
   photoURL?: string;
   isAnonymous: boolean;
 }
-
-export interface SubscriptionStatus {
-  plan: 'free' | 'pro' | 'friend';
-  expiryDate?: Date;
-  isActive: boolean;
-}

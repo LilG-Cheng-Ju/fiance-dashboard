@@ -17,7 +17,6 @@ $radius: 24px;
   animation: fadeIn 0.2s ease-out;
 }
 
-// --- Header ---
 .modal-header {
   padding: 16px var(--modal-padding);
   background: var(--bg-card);
@@ -38,7 +37,6 @@ $radius: 24px;
     flex-wrap: wrap;
     min-width: 0;
 
-    // 1. Badge
     .type-badge {
       font-size: 0.7rem;
       font-weight: 700;
@@ -52,7 +50,6 @@ $radius: 24px;
       transform: translateY(1px);
     }
 
-    // 2. Name & Input
     .name-wrapper {
       display: flex;
       align-items: baseline;
@@ -107,7 +104,6 @@ $radius: 24px;
       }
     }
 
-    // 3. Symbol
     .symbol {
       font-size: 0.9rem;
       color: var(--text-sub);
@@ -118,7 +114,6 @@ $radius: 24px;
       white-space: nowrap;
     }
 
-    // 4. Net Worth Toggle
     .net-worth-toggle {
       display: flex;
       align-items: center;
@@ -189,7 +184,6 @@ $radius: 24px;
   }
 }
 
-// --- Mobile RWD ---
 @media (max-width: 664px) {
   .modal-header {
     align-items: flex-start; 
@@ -240,7 +234,6 @@ $radius: 24px;
   }
 }
 
-// --- Body & Layout ---
 .modal-body {
   flex: 1;
   overflow-y: auto;

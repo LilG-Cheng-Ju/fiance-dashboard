@@ -1,23 +1,38 @@
-import { Component, ElementRef, HostListener, inject, input, signal, computed, PLATFORM_ID } from '@angular/core';
-import { CommonModule, isPlatformBrowser } from '@angular/common';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  PLATFORM_ID,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 
-export type TooltipPlacement = 'top' | 'bottom' | 'top-right' | 'bottom-right' | 'top-left' | 'bottom-left';
+export type TooltipPlacement =
+  | 'top'
+  | 'bottom'
+  | 'top-right'
+  | 'bottom-right'
+  | 'top-left'
+  | 'bottom-left';
 
 @Component({
   selector: 'app-info-tooltip',
   standalone: true,
-  imports: [CommonModule],
+  imports: [],
   templateUrl: './info-tooltip.html',
-  styleUrls: ['./info-tooltip.scss']
+  styleUrls: ['./info-tooltip.scss'],
 })
 export class InfoTooltipComponent {
   text = input.required<string>();
   placement = input<TooltipPlacement>('top');
   mobilePlacement = input<TooltipPlacement | undefined>(undefined);
-  
+
   isOpen = signal(false);
   isMobile = signal(false);
-  
+
   private el = inject(ElementRef);
   private platformId = inject(PLATFORM_ID);
   private isTouch = false;
@@ -37,33 +52,33 @@ export class InfoTooltipComponent {
   }
 
   @HostListener('window:resize')
-  onResize() {
+  onResize(): void {
     if (isPlatformBrowser(this.platformId)) {
       this.isMobile.set(window.innerWidth <= 768);
     }
   }
 
-  onTouchStart() {
+  onTouchStart(): void {
     this.isTouch = true;
   }
 
-  onMouseEnter() {
+  onMouseEnter(): void {
     if (!this.isTouch) {
       this.isOpen.set(true);
     }
   }
 
-  onMouseLeave() {
+  onMouseLeave(): void {
     if (!this.isTouch) {
       this.isOpen.set(false);
     }
   }
 
-  onClick(event: Event) {
+  onClick(event: Event): void {
     event.stopPropagation();
-    
+
     if (this.isTouch) {
-      this.isOpen.update(v => !v);
+      this.isOpen.update((v) => !v);
     } else {
       this.isOpen.set(true);
     }
@@ -71,7 +86,7 @@ export class InfoTooltipComponent {
 
   @HostListener('document:touchstart', ['$event'])
   @HostListener('document:click', ['$event'])
-  onDocumentClick(event: Event) {
+  onDocumentClick(event: Event): void {
     if (!this.el.nativeElement.contains(event.target)) {
       this.isOpen.set(false);
       this.isTouch = false;

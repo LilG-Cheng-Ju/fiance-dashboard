@@ -1,12 +1,23 @@
+"""Pydantic v2 request and response schemas."""
+
 from datetime import date, datetime
-from typing import Any, Dict, Optional
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
 from src import models
+from src.dependencies.auth import ALL_SCOPES, normalize_utc_naive, utcnow_naive
 
 
-# --- Transaction Schemas ---
+def _normalize_optional_datetime(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is not None:
+        return normalize_utc_naive(value)
+    return value
+
+
 class TransactionCreate(BaseModel):
+    """Request payload for recording a new asset transaction."""
+
     asset_id: int
     transaction_type: models.TransactionType
     amount: float = Field(
@@ -15,160 +26,266 @@ class TransactionCreate(BaseModel):
     quantity_change: float = Field(
         0.0, description="Quantity change (positive for buy, negative for sell)"
     )
-    price_at_transaction: Optional[float] = None
-    exchange_rate: float = Field(1.0, description="Exchange rate at transaction")
-    source_amount: Optional[float] = Field(
-        None, description="Actual deducted amount in source currency"
+    price_at_transaction: float | None = None
+    transaction_date: datetime | None = Field(
+        default=None,
+        description="Optional override timestamp for the transaction.",
     )
-    source_currency: Optional[str] = Field(
+    exchange_rate: float = Field(1.0, description="Exchange rate at transaction")
+    source_amount: float | None = Field(
+        None,
+        description=(
+            "Actual transfer amount in linked account currency (or base currency cost)"
+        ),
+    )
+    source_currency: str | None = Field(
         None, description="Source currency code (e.g., TWD)"
     )
-    source_asset_id: Optional[int] = Field(
-        None, description="ID of the asset to deduct funds from (for BUY/DEPOSIT)"
+    source_asset_id: int | None = Field(
+        None,
+        description=(
+            "ID of linked asset (deducted on BUY/DEPOSIT, credited on SELL/WITHDRAW)"
+        ),
     )
-    note: Optional[str] = None
-    related_transaction_id: Optional[int] = None
+    note: str | None = None
+    related_transaction_id: int | None = None
+
+    @field_validator("transaction_date")
+    @classmethod
+    def _normalize_transaction_date(cls, value: datetime | None) -> datetime | None:
+        return _normalize_optional_datetime(value)
 
 
 class TransactionResponse(BaseModel):
+    """Serialized transaction record returned to API clients."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     asset_id: int
     transaction_type: models.TransactionType
     amount: float
     quantity_change: float
     balance_after: float
-    # how much the profit/loss realized in this transaction
-    realized_pnl: Optional[float] = None
+    realized_pnl: float | None = None
     exchange_rate: float
-
-    source_amount: Optional[float]
-    source_currency: Optional[str]
-
-    note: Optional[str]
+    source_amount: float | None = None
+    source_currency: str | None = None
+    note: str | None = None
     transaction_date: datetime
-    related_transaction_id: Optional[int]
-
-    class Config:
-        orm_mode = True
+    related_transaction_id: int | None = None
 
 
-# --- Asset Schemas ---
 class AssetCreate(BaseModel):
+    """Request payload for creating an asset and optional genesis transaction."""
+
     name: str
     asset_type: models.AssetType
     currency: str = "TWD"
-    symbol: Optional[str] = None
-
+    symbol: str | None = None
     initial_total_cost: float = Field(
-        0.0, description="Initial total cost / initial balance"
+        0.0, description="Initial total cost or initial balance"
     )
     initial_quantity: float = Field(0.0, description="Initial quantity")
-
-    source_asset_id: Optional[int] = Field(
+    source_asset_id: int | None = Field(
         None, description="ID of the asset used to pay for this new asset"
     )
-
-    source_amount: Optional[float] = Field(
+    source_amount: float | None = Field(
         None, description="Actual initial deducted amount"
     )
-    source_currency: Optional[str] = Field(
+    source_currency: str | None = Field(
         None, description="Initial source currency code"
     )
-    exchange_rate: Optional[float] = Field(
+    exchange_rate: float | None = Field(
         1.0, description="Exchange rate at the time of creation"
     )
-
-    transaction_time: Optional[datetime] = Field(
+    transaction_time: datetime | None = Field(
         default=None,
-        description="The time of the initial transaction. If provided, overrides current time.",
+        description="Optional override timestamp for the initial transaction.",
     )
     include_in_net_worth: bool = True
-    meta_data: Optional[Dict[str, Any]] = {}
+    meta_data: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("meta_data", mode="before")
+    @classmethod
+    def _coerce_null_meta_data(cls, value: Any) -> Any:
+        if value is None:
+            return {}
+        return value
+
+    @field_validator("transaction_time")
+    @classmethod
+    def _normalize_transaction_time(cls, value: datetime | None) -> datetime | None:
+        return _normalize_optional_datetime(value)
 
 
 class AssetUpdate(BaseModel):
-    name: Optional[str] = None
-    symbol: Optional[str] = None
-    include_in_net_worth: Optional[bool] = None
-    meta_data: Optional[Dict[str, Any]] = None
+    """Request payload for partial asset updates."""
+
+    name: str | None = None
+    symbol: str | None = None
+    include_in_net_worth: bool | None = None
+    meta_data: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _reject_explicit_null_required_fields(self) -> "AssetUpdate":
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("name must not be null")
+        if (
+            "include_in_net_worth" in self.model_fields_set
+            and self.include_in_net_worth is None
+        ):
+            raise ValueError("include_in_net_worth must not be null")
+        return self
 
 
 class AssetSnapshotResponse(BaseModel):
+    """Serialized daily asset snapshot for trend charting."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     snapshot_date: date
     total_net_worth: float
-    breakdown: Dict[str, Any]
-
-    class Config:
-        orm_mode = True
+    breakdown: dict[str, Any]
 
 
 class AssetResponse(BaseModel):
+    """Serialized asset summary returned to API clients."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     name: str
     asset_type: models.AssetType
-    status: models.AssetStatus  # Status (ACTIVE / ARCHIVED)
-
+    status: models.AssetStatus
     currency: str
-    symbol: Optional[str]
-
-    quantity: float  # Current holding quantity
-    average_cost: float  # Average cost (used for profit and loss calculation)
-    book_value: float  # Current book value
-
+    symbol: str | None = None
+    quantity: float
+    average_cost: float
+    book_value: float
     include_in_net_worth: bool
-    meta_data: Optional[Dict[str, Any]]
-
-    class Config:
-        orm_mode = True
+    meta_data: dict[str, Any] | None = None
 
 
 class StockPriceResponse(BaseModel):
+    """Serialized stock quote payload."""
+
     ticker: str
     price: float
     currency: str
 
 
 class ExchangeRateResponse(BaseModel):
+    """Serialized foreign exchange rate payload."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
     from_currency: str = Field(..., alias="from")
     to_currency: str = Field(..., alias="to")
     rate: float
     updated_at: datetime
 
-    class Config:
-        populate_by_name = True # Allows using "from_currency" in code
-        
+
 class UserRead(BaseModel):
+    """Serialized user profile returned to API clients."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     uid: str
-    email: Optional[str]
+    email: str | None = None
     role: models.UserRole
     created_at: datetime
-    last_login_at: Optional[datetime]
+    last_login_at: datetime | None = None
     has_seen_friend_code_prompt: bool
 
-    class Config:
-        orm_mode = True
 
 class UserRoleUpdate(BaseModel):
+    """Admin payload for updating a user's RBAC role."""
+
     role: models.UserRole
 
 
 class FriendCodeRedeem(BaseModel):
+    """Payload for redeeming a friend invite code."""
+
     code: str = Field(..., description="The friend code to redeem")
 
 
 class FriendCodeRead(BaseModel):
+    """Serialized friend code record with optional redeemer details."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     code: str
     is_used: bool
-    used_at: Optional[datetime]
+    used_at: datetime | None = None
     created_at: datetime
-    
-    # Include user info if the code has been used
-    used_by_user: Optional[UserRead] = None
-
-    class Config:
-        orm_mode = True
+    used_by_user: UserRead | None = None
 
 
 class FriendCodeCreate(BaseModel):
+    """Admin payload for generating a batch of friend invite codes."""
+
     count: int = Field(1, gt=0, le=20, description="Number of codes to generate")
+
+
+class ApiTokenCreate(BaseModel):
+    """Request payload for minting a Personal API Token."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+    scopes: list[str] = Field(default_factory=lambda: list(ALL_SCOPES))
+    expires_at: datetime | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_and_validate_name(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("Token name must not be blank")
+            return stripped
+        return value
+
+    @field_validator("scopes")
+    @classmethod
+    def _validate_scopes(cls, scopes: list[str]) -> list[str]:
+        invalid = [scope for scope in scopes if scope not in ALL_SCOPES]
+        if invalid:
+            raise ValueError(f"Unsupported scopes: {', '.join(invalid)}")
+        if not scopes:
+            raise ValueError("At least one scope must be selected")
+        return list(dict.fromkeys(scopes))
+
+    @field_validator("expires_at")
+    @classmethod
+    def _normalize_and_validate_expires_at(
+        cls, value: datetime | None
+    ) -> datetime | None:
+        if value is None:
+            return None
+        normalized = normalize_utc_naive(value)
+        if normalized <= utcnow_naive():
+            raise ValueError("expires_at must be in the future")
+        return normalized
+
+
+class ApiTokenResponse(BaseModel):
+    """Serialized Personal API Token metadata (never exposes token_hash)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    token_prefix: str
+    scopes: list[str]
+    last_used_at: datetime | None = None
+    expires_at: datetime | None = None
+    revoked_at: datetime | None = None
+    created_at: datetime
+
+
+class ApiTokenCreatedResponse(ApiTokenResponse):
+    """Returned once on token creation; plaintext_token cannot be retrieved again."""
+
+    plaintext_token: str
