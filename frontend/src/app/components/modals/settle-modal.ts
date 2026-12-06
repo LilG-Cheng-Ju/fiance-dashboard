@@ -35,6 +35,8 @@ export class SettleModalComponent {
   readonly selectedTargetId = signal<number | null>(null);
   readonly isSubmitting = signal(false);
   readonly errorMsg = signal<string | null>(null);
+  readonly hasCreatedLinkedTx = signal(false);
+  private linkedTxCreatedForId: number | null = null;
 
   readonly tx = computed(() => this.data().transaction);
   readonly pendingAsset = computed(() => this.data().asset);
@@ -73,7 +75,7 @@ export class SettleModalComponent {
     const targetId = this.selectedTargetId();
     const originalTx = this.tx();
 
-    if (targetId) {
+    if (targetId && this.linkedTxCreatedForId !== originalTx.id) {
       const created = await this.transactionStore.addTransaction(
         this.buildCashFlowPayload(targetId, originalTx),
       );
@@ -83,6 +85,8 @@ export class SettleModalComponent {
         this.toastService.error('結清失敗，請稍後再試');
         return;
       }
+      this.linkedTxCreatedForId = originalTx.id;
+      this.hasCreatedLinkedTx.set(true);
     }
 
     const deleted = await this.transactionStore.deleteTransaction(originalTx.id);

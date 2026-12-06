@@ -20,7 +20,10 @@ describe('ToastService', () => {
     TestBed.resetTestingModule();
   });
 
-  it('mounts info toast with role="status", supports Undo action, and auto-dismisses', () => {
+  it('mounts persistent live regions and supports info toast with Undo and auto-dismiss', () => {
+    expect(document.querySelector('[role="status"]')).not.toBeNull();
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
     const undoSpy = vi.fn();
     const id = service.info('已封存項目', {
       actionLabel: '復原',

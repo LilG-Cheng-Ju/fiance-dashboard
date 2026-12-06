@@ -61,6 +61,7 @@ export class InfoTooltipComponent {
   private readonly triggerButton = viewChild<ElementRef<HTMLButtonElement>>('triggerBtn');
   private readonly platformId = inject(PLATFORM_ID);
   private isTouch = false;
+  private justOpenedOnFocus = false;
 
   readonly activePlacement = computed(() => {
     const mobilePlace = this.mobilePlacement();
@@ -88,9 +89,19 @@ export class InfoTooltipComponent {
     }
   }
 
-  @HostListener('document:keydown.escape')
-  onDocumentEscape(): void {
+  @HostListener('document:keydown.escape', ['$event'])
+  onDocumentEscape(event: Event): void {
     if (this.isOpen()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.close();
+    }
+  }
+
+  onEscape(event: Event): void {
+    if (this.isOpen()) {
+      event.preventDefault();
+      event.stopPropagation();
       this.close();
     }
   }
@@ -112,15 +123,27 @@ export class InfoTooltipComponent {
   }
 
   onFocus(): void {
-    this.isOpen.set(true);
+    if (!this.isOpen()) {
+      this.isOpen.set(true);
+      this.justOpenedOnFocus = true;
+      setTimeout(() => {
+        this.justOpenedOnFocus = false;
+      }, 150);
+    }
   }
 
   onBlur(): void {
+    this.justOpenedOnFocus = false;
     this.isOpen.set(false);
   }
 
   onClick(event: Event): void {
     event.stopPropagation();
+    if (this.justOpenedOnFocus) {
+      this.justOpenedOnFocus = false;
+      this.isOpen.set(true);
+      return;
+    }
     this.isOpen.update((v) => !v);
   }
 
@@ -133,6 +156,7 @@ export class InfoTooltipComponent {
   }
 
   close(): void {
+    this.justOpenedOnFocus = false;
     this.isOpen.set(false);
   }
 }

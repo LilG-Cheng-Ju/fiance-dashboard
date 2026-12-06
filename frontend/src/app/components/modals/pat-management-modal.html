@@ -19,85 +19,131 @@
 
       <div class="ai-tabs" role="tablist" aria-label="AI 整合方式">
         <button
+          #mcpTabBtn
+          id="ai-tab-mcp"
           type="button"
           role="tab"
           class="ai-tab"
           [class.active]="aiSurfaceTab() === 'mcp'"
           [attr.aria-selected]="aiSurfaceTab() === 'mcp'"
+          aria-controls="ai-panel-mcp"
+          [attr.tabindex]="aiSurfaceTab() === 'mcp' ? 0 : -1"
           (click)="aiSurfaceTab.set('mcp')"
+          (keydown)="onTabKeydown($event, 'mcp')"
         >
           MCP 桌面工具
         </button>
         <button
+          #chatgptTabBtn
+          id="ai-tab-chatgpt"
           type="button"
           role="tab"
           class="ai-tab"
           [class.active]="aiSurfaceTab() === 'chatgpt'"
           [attr.aria-selected]="aiSurfaceTab() === 'chatgpt'"
+          aria-controls="ai-panel-chatgpt"
+          [attr.tabindex]="aiSurfaceTab() === 'chatgpt' ? 0 : -1"
           (click)="aiSurfaceTab.set('chatgpt')"
+          (keydown)="onTabKeydown($event, 'chatgpt')"
         >
           ChatGPT 助理
         </button>
       </div>
 
       @if (aiSurfaceTab() === 'mcp') {
-        <p class="section-desc">
-          支援 Antigravity、Gemini CLI、Claude Desktop、Cursor 與 Codex，貼上設定或提示詞即可自動載入指南與工具。
-        </p>
+        <div
+          id="ai-panel-mcp"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="ai-tab-mcp"
+          tabindex="0"
+        >
+          <p class="section-desc">
+            支援 Antigravity、Gemini CLI、Claude Desktop、Cursor 與 Codex，貼上設定或提示詞即可自動載入指南與工具。
+          </p>
 
-        <div class="endpoint-card">
-          <div class="endpoint-info">
-            <span class="endpoint-label">Remote MCP 端點</span>
-            <code class="endpoint-url">{{ mcpUrl }}</code>
+          <div class="endpoint-card">
+            <div class="endpoint-info">
+              <span class="endpoint-label">Remote MCP 端點</span>
+              <code class="endpoint-url">{{ mcpUrl }}</code>
+            </div>
+            <button
+              type="button"
+              class="btn-ghost compact-btn copy-btn"
+              (click)="copyText('mcp', mcpUrl)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">
+                {{ copiedKey() === 'mcp' ? 'check' : 'content_copy' }}
+              </span>
+              <span>{{ copiedKey() === 'mcp' ? '已複製' : '複製' }}</span>
+            </button>
           </div>
-          <button type="button" class="btn-ghost compact-btn copy-btn" (click)="copyText('mcp', mcpUrl)">
-            <span class="material-symbols-rounded" aria-hidden="true">
-              {{ copiedKey() === 'mcp' ? 'check' : 'content_copy' }}
-            </span>
-            <span>{{ copiedKey() === 'mcp' ? '已複製' : '複製' }}</span>
-          </button>
-        </div>
 
-        <div class="action-row">
-          <button type="button" class="btn-ghost btn-secondary primary-outline" (click)="copyText('mcpJson', mcpConfigJson())">
-            <span class="material-symbols-rounded" aria-hidden="true">
-              {{ copiedKey() === 'mcpJson' ? 'check' : 'data_object' }}
-            </span>
-            <span>{{ copiedKey() === 'mcpJson' ? '已複製 MCP 設定 JSON' : '複製 MCP 設定 JSON' }}</span>
-          </button>
-          <button type="button" class="btn-ghost btn-secondary" (click)="copyText('prompt', quickStartPrompt())">
-            <span class="material-symbols-rounded" aria-hidden="true">
-              {{ copiedKey() === 'prompt' ? 'check' : 'chat' }}
-            </span>
-            <span>{{ copiedKey() === 'prompt' ? '已複製連線提示詞' : '複製連線提示詞' }}</span>
-          </button>
+          <div class="action-row">
+            <button
+              type="button"
+              class="btn-ghost btn-secondary primary-outline"
+              (click)="copyText('mcpJson', mcpConfigJson())"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">
+                {{ copiedKey() === 'mcpJson' ? 'check' : 'data_object' }}
+              </span>
+              <span>{{ copiedKey() === 'mcpJson' ? '已複製 MCP 設定 JSON' : '複製 MCP 設定 JSON' }}</span>
+            </button>
+            <button
+              type="button"
+              class="btn-ghost btn-secondary"
+              (click)="copyText('prompt', quickStartPrompt())"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">
+                {{ copiedKey() === 'prompt' ? 'check' : 'chat' }}
+              </span>
+              <span>{{ copiedKey() === 'prompt' ? '已複製連線提示詞' : '複製連線提示詞' }}</span>
+            </button>
+          </div>
         </div>
       } @else {
-        <div class="endpoint-card">
-          <div class="endpoint-info">
-            <span class="endpoint-label">OpenAPI Schema (/gpt-openapi.json)</span>
-            <code class="endpoint-url">{{ gptOpenApiUrl }}</code>
+        <div
+          id="ai-panel-chatgpt"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="ai-tab-chatgpt"
+          tabindex="0"
+        >
+          <div class="endpoint-card">
+            <div class="endpoint-info">
+              <span class="endpoint-label">OpenAPI Schema (/gpt-openapi.json)</span>
+              <code class="endpoint-url">{{ gptOpenApiUrl }}</code>
+            </div>
+            <button
+              type="button"
+              class="btn-ghost compact-btn copy-btn"
+              (click)="copyText('openapi', gptOpenApiUrl)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">
+                {{ copiedKey() === 'openapi' ? 'check' : 'content_copy' }}
+              </span>
+              <span>{{ copiedKey() === 'openapi' ? '已複製' : '複製' }}</span>
+            </button>
           </div>
-          <button type="button" class="btn-ghost compact-btn copy-btn" (click)="copyText('openapi', gptOpenApiUrl)">
-            <span class="material-symbols-rounded" aria-hidden="true">
-              {{ copiedKey() === 'openapi' ? 'check' : 'content_copy' }}
-            </span>
-            <span>{{ copiedKey() === 'openapi' ? '已複製' : '複製' }}</span>
-          </button>
-        </div>
 
-        <ol class="ai-steps">
-          <li>前往 ChatGPT → Explore GPTs → Create → Actions，匯入上方 OpenAPI Schema URL。</li>
-          <li>Authentication 選擇 API Key（Bearer），並貼上你的 <code>fd_pat_…</code> 個人權杖。</li>
-        </ol>
+          <ol class="ai-steps">
+            <li>前往 ChatGPT → Explore GPTs → Create → Actions，匯入上方 OpenAPI Schema URL。</li>
+            <li>Authentication 選擇 API Key（Bearer），並貼上你的 <code>fd_pat_…</code> 個人權杖。</li>
+          </ol>
 
-        <div class="action-row">
-          <button type="button" class="btn-ghost btn-secondary primary-outline" (click)="copyText('gptPrompt', customGptInstructions())">
-            <span class="material-symbols-rounded" aria-hidden="true">
-              {{ copiedKey() === 'gptPrompt' ? 'check' : 'assignment' }}
-            </span>
-            <span>{{ copiedKey() === 'gptPrompt' ? '已複製 GPT 指令範本' : '複製 GPT 指令範本' }}</span>
-          </button>
+          <div class="action-row">
+            <button
+              type="button"
+              class="btn-ghost btn-secondary primary-outline"
+              (click)="copyText('gptPrompt', customGptInstructions())"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">
+                {{ copiedKey() === 'gptPrompt' ? 'check' : 'assignment' }}
+              </span>
+              <span>{{ copiedKey() === 'gptPrompt' ? '已複製 GPT 指令範本' : '複製 GPT 指令範本' }}</span>
+            </button>
+          </div>
         </div>
       }
 
@@ -203,7 +249,8 @@
       }
 
       @if (loading() && activeTokens().length === 0) {
-        <div class="token-list" aria-busy="true" aria-label="載入中…">
+        <div class="token-list" role="status" aria-busy="true">
+          <span class="sr-only">載入個人存取權杖中…</span>
           @for (item of [1, 2]; track item) {
             <div class="token-row">
               <div class="token-info">
@@ -239,35 +286,15 @@
                 </span>
               </div>
 
-              @if (confirmingRevokeId() === tok.id) {
-                <div class="revoke-confirm-group">
-                  <button
-                    type="button"
-                    class="btn-danger compact-btn revoke-confirm-btn"
-                    [disabled]="revokingId() === tok.id"
-                    (click)="confirmRevoke(tok)"
-                  >
-                    {{ revokingId() === tok.id ? '撤銷中…' : '確認撤銷' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-ghost compact-btn cancel-btn"
-                    [disabled]="revokingId() === tok.id"
-                    (click)="cancelRevoke()"
-                  >
-                    取消
-                  </button>
-                </div>
-              } @else {
-                <button
-                  type="button"
-                  class="btn-ghost compact-btn revoke-btn"
-                  [disabled]="revokingId() === tok.id"
-                  (click)="requestRevoke(tok)"
-                >
-                  撤銷
-                </button>
-              }
+              <button
+                type="button"
+                class="btn-ghost compact-btn revoke-btn"
+                [disabled]="revokingId() === tok.id"
+                [attr.aria-label]="'撤銷權杖 ' + tok.name"
+                (click)="requestRevoke(tok)"
+              >
+                {{ revokingId() === tok.id ? '撤銷中…' : '撤銷' }}
+              </button>
             </div>
           }
         </div>

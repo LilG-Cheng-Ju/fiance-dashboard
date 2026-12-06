@@ -43,7 +43,7 @@
           id="settle-target-select"
           class="field-input"
           [(ngModel)]="selectedTargetId"
-          [disabled]="isSubmitting()"
+          [disabled]="isSubmitting() || hasCreatedLinkedTx()"
         >
           <option [ngValue]="null">不連動（僅刪除紀錄）</option>
           @for (asset of availableTargets(); track asset.id) {

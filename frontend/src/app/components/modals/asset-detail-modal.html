@@ -12,7 +12,7 @@
           [formControl]="nameControl"
           class="name-input"
           (keydown.enter)="onRenameEnter($event)"
-          (keydown.escape)="cancelEditName()"
+          (keydown.escape)="cancelEditName($event)"
           (blur)="saveName()"
         />
       } @else {

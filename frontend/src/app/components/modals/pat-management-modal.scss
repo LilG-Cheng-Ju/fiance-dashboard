@@ -126,6 +126,12 @@
   font-weight: 600;
 }
 
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .ai-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

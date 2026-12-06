@@ -4,6 +4,7 @@ import { AssetType, TransactionType } from '../../core/models/asset.model';
 import { Transaction } from '../../core/models/transaction.model';
 import { SettingsStore } from '../../core/store/settings.store';
 import { formatCurrencyAmount, getPolaritySymbol } from '../../core/utils/format.utils';
+import { getTransactionTypeLabel } from '../forms/transaction-form.utils';
 
 @Component({
   selector: 'app-transaction-item',
@@ -19,7 +20,7 @@ export class TransactionItemComponent {
   readonly assetType = input.required<AssetType>();
 
   readonly settle = output<Transaction>();
-  readonly deleteTransaction = output<number>();
+  readonly deleteTransaction = output<Transaction>();
 
   readonly settingsStore = inject(SettingsStore);
 
@@ -32,39 +33,13 @@ export class TransactionItemComponent {
     () => this.assetType() === AssetType.PENDING && this.transaction().amount !== 0,
   );
 
-  readonly typeLabel = computed(() => {
-    const type = this.transaction().transaction_type;
-    const assetType = this.assetType();
+  readonly typeLabel = computed(() =>
+    getTransactionTypeLabel(this.transaction().transaction_type, this.assetType()),
+  );
 
-    if (assetType === AssetType.CREDIT_CARD) {
-      if (type === TransactionType.WITHDRAW) return '消費';
-      if (type === TransactionType.DEPOSIT) return '繳款';
-    }
-
-    switch (type) {
-      case TransactionType.BUY:
-        return '買入';
-      case TransactionType.SELL:
-        return '賣出';
-      case TransactionType.DEPOSIT:
-        return '存入';
-      case TransactionType.WITHDRAW:
-        return '提領';
-      case TransactionType.DIVIDEND:
-        return '股息';
-      case TransactionType.INITIAL:
-        return '初始';
-      case TransactionType.TRANSFER_IN:
-        return '轉入';
-      case TransactionType.TRANSFER_OUT:
-        return '轉出';
-      case TransactionType.ADJUSTMENT:
-        return '調整';
-      case TransactionType.INTEREST:
-        return '利息';
-      default:
-        return '其他';
-    }
+  readonly rowActionContext = computed(() => {
+    const dateStr = this.transaction().transaction_date.slice(0, 10);
+    return `${dateStr} ${this.typeLabel()}交易`;
   });
 
   readonly isAccentType = computed(() => {

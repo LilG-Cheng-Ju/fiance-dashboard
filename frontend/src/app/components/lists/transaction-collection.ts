@@ -25,7 +25,7 @@ export class TransactionCollectionComponent {
 
   readonly actionSelected = output<string>();
   readonly settleTransaction = output<Transaction>();
-  readonly deleteTransaction = output<number>();
+  readonly deleteTransaction = output<Transaction>();
 
   readonly buttons = computed<ActionButton[]>(() => {
     switch (this.asset().asset_type) {
@@ -81,7 +81,7 @@ export class TransactionCollectionComponent {
     this.settleTransaction.emit(tx);
   }
 
-  handleDelete(id: number): void {
-    this.deleteTransaction.emit(id);
+  handleDelete(tx: Transaction): void {
+    this.deleteTransaction.emit(tx);
   }
 }

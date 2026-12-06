@@ -3,6 +3,7 @@ import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { ApiTokenCreated, ApiTokenItem } from '../../core/models/api-token.model';
 import { ApiTokenService } from '../../core/services/api-token.service';
+import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { ModalService } from '../../core/services/modal.service';
 import { PatManagementModalComponent } from './pat-management-modal';
 
@@ -25,6 +26,9 @@ describe('PatManagementModalComponent', () => {
   };
   let modalServiceMock: {
     close: ReturnType<typeof vi.fn>;
+  };
+  let confirmDialogMock: {
+    openConfirm: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -49,12 +53,16 @@ describe('PatManagementModalComponent', () => {
     modalServiceMock = {
       close: vi.fn(),
     };
+    confirmDialogMock = {
+      openConfirm: vi.fn().mockResolvedValue(true),
+    };
 
     TestBed.configureTestingModule({
       imports: [PatManagementModalComponent],
       providers: [
         { provide: ApiTokenService, useValue: apiTokenServiceMock },
         { provide: ModalService, useValue: modalServiceMock },
+        { provide: ConfirmDialogService, useValue: confirmDialogMock },
       ],
     });
   });
@@ -116,8 +124,7 @@ describe('PatManagementModalComponent', () => {
     });
   });
 
-  it('uses inline two-step confirmation for token revocation without window.confirm', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm');
+  it('uses named ConfirmDialogService for token revocation without window.confirm', async () => {
     const fixture = TestBed.createComponent(PatManagementModalComponent);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -126,15 +133,23 @@ describe('PatManagementModalComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     const revokeBtn = host.querySelector<HTMLButtonElement>('.revoke-btn');
     expect(revokeBtn).not.toBeNull();
+
+    confirmDialogMock.openConfirm.mockResolvedValueOnce(false);
     revokeBtn?.click();
+    await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(confirmDialogMock.openConfirm).toHaveBeenCalledTimes(1);
+    expect(confirmDialogMock.openConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tone: 'danger',
+        message: expect.stringContaining('Desktop Reader'),
+      }),
+    );
     expect(apiTokenServiceMock.revokeToken).not.toHaveBeenCalled();
 
-    const confirmBtn = host.querySelector<HTMLButtonElement>('.revoke-confirm-btn');
-    expect(confirmBtn).not.toBeNull();
-    confirmBtn?.click();
+    confirmDialogMock.openConfirm.mockResolvedValueOnce(true);
+    revokeBtn?.click();
     await fixture.whenStable();
     fixture.detectChanges();
 

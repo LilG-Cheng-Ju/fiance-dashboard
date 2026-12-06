@@ -1,6 +1,15 @@
 import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { ComponentPortal } from '@angular/cdk/portal';
-import { ComponentRef, DestroyRef, Injectable, Injector, inject, signal } from '@angular/core';
+import {
+  ComponentRef,
+  DestroyRef,
+  InjectionToken,
+  Injectable,
+  Injector,
+  Signal,
+  inject,
+  signal,
+} from '@angular/core';
 import { ToastContainerComponent } from '../../components/widgets/toast-container';
 
 export type ToastTone = 'info' | 'success' | 'error';
@@ -20,6 +29,14 @@ export interface ToastItem {
   actionLabel?: string;
   onAction?: () => void;
 }
+
+export interface ToastBridge {
+  readonly toasts: Signal<ToastItem[]>;
+  triggerAction(id: string): void;
+  dismiss(id: string): void;
+}
+
+export const TOAST_BRIDGE = new InjectionToken<ToastBridge>('TOAST_BRIDGE');
 
 const DEFAULT_INFO_DURATION_MS = 4000;
 const DEFAULT_ACTION_DURATION_MS = 6000;
@@ -42,6 +59,8 @@ export class ToastService {
   readonly toasts = this.itemsSignal.asReadonly();
 
   constructor() {
+    // Keep live regions permanently mounted so screen readers reliably announce updates.
+    this.ensureOverlayMounted();
     this.destroyRef.onDestroy(() => {
       this.clearAllTimers();
       this.disposeOverlay();
@@ -121,15 +140,12 @@ export class ToastService {
 
     this.itemsSignal.update((list) => list.filter((item) => item.id !== id));
     this.containerRef?.changeDetectorRef.markForCheck();
-    if (this.itemsSignal().length === 0) {
-      this.disposeOverlay();
-    }
   }
 
   clear(): void {
     this.clearAllTimers();
     this.itemsSignal.set([]);
-    this.disposeOverlay();
+    this.containerRef?.changeDetectorRef.markForCheck();
   }
 
   private ensureOverlayMounted(): void {
@@ -146,7 +162,23 @@ export class ToastService {
       });
     }
 
-    const portal = new ComponentPortal(ToastContainerComponent, null, this.injector);
+    // Use a bridge token instead of injecting ToastService inside ToastContainerComponent
+    // so synchronous mounting in the constructor never triggers NG0200 circular DI.
+    const bridgeInjector = Injector.create({
+      providers: [
+        {
+          provide: TOAST_BRIDGE,
+          useValue: {
+            toasts: this.toasts,
+            triggerAction: (id: string) => this.triggerAction(id),
+            dismiss: (id: string) => this.dismiss(id),
+          } satisfies ToastBridge,
+        },
+      ],
+      parent: this.injector,
+    });
+
+    const portal = new ComponentPortal(ToastContainerComponent, null, bridgeInjector);
     this.containerRef = this.overlayRef.attach(portal);
   }
 

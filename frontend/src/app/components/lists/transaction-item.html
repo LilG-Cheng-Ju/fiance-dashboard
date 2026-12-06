@@ -8,8 +8,9 @@
     <div class="tx-header">
       <span class="tx-type" [class.is-accent]="isAccentType()">{{ typeLabel() }}</span>
       @if (transaction().related_transaction_id) {
-        <span class="linked-badge" title="連動帳戶交易" aria-label="連動帳戶交易">
+        <span class="linked-badge" title="連動帳戶交易">
           <span class="material-symbols-rounded" aria-hidden="true">link</span>
+          <span class="sr-only">連動帳戶交易</span>
         </span>
       }
     </div>
@@ -50,13 +51,19 @@
 
   <div class="tx-actions">
     @if (showSettleBtn()) {
-      <button type="button" class="settle-btn" (click)="settle.emit(transaction())">
+      <button
+        type="button"
+        class="settle-btn"
+        [attr.aria-label]="'結清 ' + rowActionContext()"
+        (click)="settle.emit(transaction())"
+      >
         結清
       </button>
       <button
         type="button"
         class="delete-btn-text"
-        (click)="deleteTransaction.emit(transaction().id)"
+        [attr.aria-label]="'刪除 ' + rowActionContext()"
+        (click)="deleteTransaction.emit(transaction())"
       >
         刪除
       </button>
@@ -64,9 +71,9 @@
       <button
         type="button"
         class="icon-btn icon-btn-delete"
-        (click)="deleteTransaction.emit(transaction().id)"
-        title="刪除交易"
-        aria-label="刪除交易"
+        (click)="deleteTransaction.emit(transaction())"
+        [title]="'刪除 ' + rowActionContext()"
+        [attr.aria-label]="'刪除 ' + rowActionContext()"
       >
         <span class="material-symbols-rounded" aria-hidden="true">delete</span>
       </button>

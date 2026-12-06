@@ -1,38 +1,56 @@
 <div class="toast-stack">
-  @for (toast of toastService.toasts(); track toast.id) {
-    <div
-      class="toast-item"
-      [class.is-error]="toast.tone === 'error'"
-      [class.is-success]="toast.tone === 'success'"
-      [attr.role]="toast.tone === 'error' ? 'alert' : 'status'"
-      [attr.aria-live]="toast.tone === 'error' ? 'assertive' : 'polite'"
-      aria-atomic="true"
-    >
-      <span class="material-symbols-rounded toast-icon" aria-hidden="true">
-        {{ getIcon(toast.tone) }}
-      </span>
+  <div class="toast-region" role="status" aria-live="polite" aria-atomic="true">
+    @for (toast of politeToasts(); track toast.id) {
+      <div class="toast-item" [class.is-success]="toast.tone === 'success'">
+        <span class="material-symbols-rounded toast-icon" aria-hidden="true">
+          {{ getIcon(toast.tone) }}
+        </span>
 
-      <span class="toast-message">{{ toast.message }}</span>
+        <span class="toast-message">{{ toast.message }}</span>
 
-      <div class="toast-actions">
-        @if (toast.actionLabel) {
+        <div class="toast-actions">
+          @if (toast.actionLabel) {
+            <button
+              type="button"
+              class="toast-action-btn"
+              (click)="bridge.triggerAction(toast.id)"
+            >
+              {{ toast.actionLabel }}
+            </button>
+          }
           <button
             type="button"
-            class="toast-action-btn"
-            (click)="toastService.triggerAction(toast.id)"
+            class="toast-close-btn"
+            aria-label="關閉通知"
+            (click)="bridge.dismiss(toast.id)"
           >
-            {{ toast.actionLabel }}
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
           </button>
-        }
-        <button
-          type="button"
-          class="toast-close-btn"
-          aria-label="關閉通知"
-          (click)="toastService.dismiss(toast.id)"
-        >
-          <span class="material-symbols-rounded" aria-hidden="true">close</span>
-        </button>
+        </div>
       </div>
-    </div>
-  }
+    }
+  </div>
+
+  <div class="toast-region" role="alert" aria-live="assertive" aria-atomic="true">
+    @for (toast of errorToasts(); track toast.id) {
+      <div class="toast-item is-error">
+        <span class="material-symbols-rounded toast-icon" aria-hidden="true">
+          {{ getIcon(toast.tone) }}
+        </span>
+
+        <span class="toast-message">{{ toast.message }}</span>
+
+        <div class="toast-actions">
+          <button
+            type="button"
+            class="toast-close-btn"
+            aria-label="關閉錯誤通知"
+            (click)="bridge.dismiss(toast.id)"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </div>
+    }
+  </div>
 </div>

@@ -21,8 +21,9 @@ import { ToastService } from '../../core/services/toast.service';
 import { AssetStore } from '../../core/store/asset.store';
 import { SettingsStore } from '../../core/store/settings.store';
 import { TransactionStore } from '../../core/store/transaction.store';
-import { getAssetTypeLabel } from '../../core/utils/format.utils';
+import { formatCurrencyAmount, getAssetTypeLabel } from '../../core/utils/format.utils';
 import { isImeComposing } from '../../core/utils/ime.utils';
+import { getTransactionTypeLabel } from '../forms/transaction-form.utils';
 import { TransactionFormComponent, TransactionFormData } from '../forms/transaction-form';
 import { TransactionCollectionComponent } from '../lists/transaction-collection';
 import { AssetSummaryComponent } from '../widgets/asset-summary';
@@ -131,7 +132,9 @@ export class AssetDetailModalComponent implements OnInit, OnDestroy {
     });
   }
 
-  cancelEditName(): void {
+  cancelEditName(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
     this.isEditingName.set(false);
     setTimeout(() => {
       this.editBtn()?.nativeElement.focus();
@@ -164,10 +167,15 @@ export class AssetDetailModalComponent implements OnInit, OnDestroy {
     });
   }
 
-  async onDeleteTransaction(id: number): Promise<void> {
+  async onDeleteTransaction(tx: Transaction): Promise<void> {
+    const asset = this.asset();
+    const typeLabel = getTransactionTypeLabel(tx.transaction_type, asset.asset_type);
+    const dateLabel = tx.transaction_date.slice(0, 10);
+    const amountLabel = formatCurrencyAmount(tx.amount, asset.currency, { showSign: true });
+
     const accepted = await this.confirmDialog.openConfirm({
       title: '刪除交易紀錄',
-      message: '確定要刪除這筆交易嗎？相關的資產餘額與成本將會回滾，且無法復原。',
+      message: `確定要刪除「${dateLabel} ${typeLabel}（${amountLabel}）」這筆交易嗎？相關的資產餘額與成本將會回滾，且無法復原。`,
       confirmText: '確認刪除',
       cancelText: '取消',
       tone: 'danger',
@@ -177,7 +185,7 @@ export class AssetDetailModalComponent implements OnInit, OnDestroy {
       return;
     }
 
-    void this.transactionStore.deleteTransaction(id);
+    void this.transactionStore.deleteTransaction(tx.id);
   }
 
   async onDeleteAsset(): Promise<void> {

@@ -1,6 +1,39 @@
 import { Asset, AssetType, AssetView, TransactionType } from '../../core/models/asset.model';
 import { TransactionCreate } from '../../core/models/transaction.model';
 
+/** Map a backend TransactionType + AssetType to a localized Traditional Chinese label. */
+export function getTransactionTypeLabel(type: TransactionType, assetType?: AssetType): string {
+  if (assetType === AssetType.CREDIT_CARD) {
+    if (type === TransactionType.WITHDRAW) return '消費';
+    if (type === TransactionType.DEPOSIT) return '繳款';
+  }
+
+  switch (type) {
+    case TransactionType.BUY:
+      return '買入';
+    case TransactionType.SELL:
+      return '賣出';
+    case TransactionType.DEPOSIT:
+      return '存入';
+    case TransactionType.WITHDRAW:
+      return '提領';
+    case TransactionType.DIVIDEND:
+      return '股息';
+    case TransactionType.INITIAL:
+      return '初始';
+    case TransactionType.TRANSFER_IN:
+      return '轉入';
+    case TransactionType.TRANSFER_OUT:
+      return '轉出';
+    case TransactionType.ADJUSTMENT:
+      return '調整';
+    case TransactionType.INTEREST:
+      return '利息';
+    default:
+      return '其他';
+  }
+}
+
 export interface TransactionUiConfig {
   title: string;
   label: string;

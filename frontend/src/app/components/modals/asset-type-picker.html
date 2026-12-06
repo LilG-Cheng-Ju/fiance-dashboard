@@ -21,6 +21,9 @@
         </span>
 
         <span class="label">{{ item.label }}</span>
+        @if (isLocked(item.type)) {
+          <span class="sr-only">（需解鎖）</span>
+        }
       </button>
     }
   </div>

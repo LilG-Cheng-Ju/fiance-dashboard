@@ -206,8 +206,8 @@
                       type="button"
                       class="btn-icon-xs save"
                       (click)="saveRole(user.uid, user.email, roleSelect)"
-                      title="儲存角色"
-                      aria-label="儲存角色"
+                      [title]="'儲存 ' + user.email + ' 的角色'"
+                      [attr.aria-label]="'儲存 ' + user.email + ' 的角色'"
                     >
                       <span class="material-symbols-rounded" aria-hidden="true">check</span>
                     </button>
@@ -215,8 +215,8 @@
                       type="button"
                       class="btn-icon-xs cancel"
                       (click)="cancelEdit()"
-                      title="取消編輯"
-                      aria-label="取消編輯"
+                      [title]="'取消編輯 ' + user.email + ' 的角色'"
+                      [attr.aria-label]="'取消編輯 ' + user.email + ' 的角色'"
                     >
                       <span class="material-symbols-rounded" aria-hidden="true">close</span>
                     </button>
@@ -230,8 +230,8 @@
                         type="button"
                         class="btn-icon-xs edit"
                         (click)="startEdit(user.uid)"
-                        title="編輯角色"
-                        aria-label="編輯角色"
+                        [title]="'編輯 ' + user.email + ' 的角色'"
+                        [attr.aria-label]="'編輯 ' + user.email + ' 的角色'"
                       >
                         <span class="material-symbols-rounded" aria-hidden="true">edit</span>
                       </button>
@@ -260,8 +260,8 @@
                       type="button"
                       class="btn-icon-xs delete"
                       (click)="onDeleteUser(user.uid, user.email)"
-                      title="刪除使用者"
-                      aria-label="刪除使用者"
+                      [title]="'刪除使用者 ' + user.email"
+                      [attr.aria-label]="'刪除使用者 ' + user.email"
                     >
                       <span class="material-symbols-rounded" aria-hidden="true">delete</span>
                     </button>

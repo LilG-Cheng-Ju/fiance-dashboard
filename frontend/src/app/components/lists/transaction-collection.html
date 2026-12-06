@@ -15,7 +15,8 @@
 
   <div class="list-container">
     @if (loading()) {
-      <div class="skeleton-list" aria-busy="true" aria-label="載入交易紀錄中…">
+      <div class="skeleton-list" role="status" aria-busy="true">
+        <span class="sr-only">載入交易紀錄中…</span>
         @for (row of [1, 2, 3, 4]; track row) {
           <div class="skeleton-row">
             <div class="skeleton skeleton-date"></div>

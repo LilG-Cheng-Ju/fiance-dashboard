@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnInit,
   computed,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import {
   FormControl,
@@ -20,6 +22,7 @@ import {
   ApiTokenItem,
 } from '../../core/models/api-token.model';
 import { ApiTokenService } from '../../core/services/api-token.service';
+import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { ModalService } from '../../core/services/modal.service';
 import { extractErrorMessage } from '../../core/utils/error.utils';
 import { isImeComposing } from '../../core/utils/ime.utils';
@@ -54,7 +57,11 @@ export class PatManagementModalComponent implements OnInit {
   readonly data = input<unknown>(null);
 
   private readonly modalService = inject(ModalService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly apiTokenService = inject(ApiTokenService);
+
+  private readonly mcpTabBtn = viewChild<ElementRef<HTMLButtonElement>>('mcpTabBtn');
+  private readonly chatgptTabBtn = viewChild<ElementRef<HTMLButtonElement>>('chatgptTabBtn');
 
   private readonly origin =
     typeof window !== 'undefined' ? window.location.origin : '';
@@ -75,7 +82,6 @@ export class PatManagementModalComponent implements OnInit {
   readonly createdToken = signal<ApiTokenCreated | null>(null);
   readonly loading = signal(false);
   readonly creating = signal(false);
-  readonly confirmingRevokeId = signal<string | null>(null);
   readonly revokingId = signal<string | null>(null);
   readonly errorMsg = signal<string | null>(null);
   readonly nameError = signal<string | null>(null);
@@ -100,6 +106,26 @@ export class PatManagementModalComponent implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  onTabKeydown(event: KeyboardEvent, current: AiSurfaceTab): void {
+    let next: AiSurfaceTab | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      next = current === 'mcp' ? 'chatgpt' : 'mcp';
+    } else if (event.key === 'Home') {
+      next = 'mcp';
+    } else if (event.key === 'End') {
+      next = 'chatgpt';
+    }
+
+    if (!next) {
+      return;
+    }
+
+    event.preventDefault();
+    this.aiSurfaceTab.set(next);
+    const targetBtn = next === 'mcp' ? this.mcpTabBtn() : this.chatgptTabBtn();
+    targetBtn?.nativeElement.focus();
   }
 
   onNameEnter(event: Event): void {
@@ -151,19 +177,19 @@ export class PatManagementModalComponent implements OnInit {
     }
   }
 
-  requestRevoke(tok: ApiTokenItem): void {
+  async requestRevoke(tok: ApiTokenItem): Promise<void> {
     if (this.revokingId() !== null) {
       return;
     }
-    this.confirmingRevokeId.set(tok.id);
-  }
 
-  cancelRevoke(): void {
-    this.confirmingRevokeId.set(null);
-  }
-
-  async confirmRevoke(tok: ApiTokenItem): Promise<void> {
-    if (this.revokingId() !== null) {
+    const accepted = await this.confirmDialog.openConfirm({
+      title: '撤銷個人存取權杖',
+      message: `確定要撤銷「${tok.name}」嗎？撤銷後使用此權杖的整合服務將立即失效且無法復原。`,
+      confirmText: '確認撤銷',
+      cancelText: '取消',
+      tone: 'danger',
+    });
+    if (!accepted) {
       return;
     }
 
@@ -175,7 +201,6 @@ export class PatManagementModalComponent implements OnInit {
       if (this.createdToken()?.id === tok.id) {
         this.createdToken.set(null);
       }
-      this.confirmingRevokeId.set(null);
     } catch (err: unknown) {
       this.errorMsg.set(extractErrorMessage(err, '撤銷權杖失敗'));
     } finally {

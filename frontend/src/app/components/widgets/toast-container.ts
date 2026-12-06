@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { ToastService } from '../../core/services/toast.service';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { TOAST_BRIDGE } from '../../core/services/toast.service';
 
 @Component({
   selector: 'app-toast-container',
@@ -9,7 +9,14 @@ import { ToastService } from '../../core/services/toast.service';
   styleUrls: ['./toast-container.scss'],
 })
 export class ToastContainerComponent {
-  readonly toastService = inject(ToastService);
+  readonly bridge = inject(TOAST_BRIDGE);
+
+  readonly politeToasts = computed(() =>
+    this.bridge.toasts().filter((item) => item.tone !== 'error'),
+  );
+  readonly errorToasts = computed(() =>
+    this.bridge.toasts().filter((item) => item.tone === 'error'),
+  );
 
   getIcon(tone: string): string {
     switch (tone) {
