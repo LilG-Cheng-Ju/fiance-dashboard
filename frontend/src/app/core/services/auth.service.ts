@@ -1,27 +1,50 @@
-import { inject, Injectable } from '@angular/core';
+import { DestroyRef, InjectionToken, inject, Injectable } from '@angular/core';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   Auth,
   GoogleAuthProvider,
   User,
-  authState,
   createUserWithEmailAndPassword,
+  getAuth,
+  onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   updateProfile,
-} from '@angular/fire/auth';
-import { map, Observable } from 'rxjs';
+} from 'firebase/auth';
+import { Observable, ReplaySubject, map } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { UserProfile } from '../models/user.model';
+
+export const FIREBASE_AUTH = new InjectionToken<Auth>('FIREBASE_AUTH', {
+  providedIn: 'root',
+  factory: () => {
+    const app = getApps().length > 0 ? getApp() : initializeApp(environment.firebaseConfig);
+    return getAuth(app);
+  },
+});
 
 @Injectable({
   providedIn: 'root',
 })
 export class AuthService {
-  private auth = inject(Auth);
+  private readonly auth = inject(FIREBASE_AUTH);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly firebaseUser$ = new ReplaySubject<User | null>(1);
 
-  readonly user$: Observable<UserProfile | null> = authState(this.auth).pipe(
+  readonly user$: Observable<UserProfile | null> = this.firebaseUser$.pipe(
     map((user) => this.mapFirebaseUser(user)),
   );
+
+  constructor() {
+    const unsubscribe = onAuthStateChanged(this.auth, (user) => {
+      this.firebaseUser$.next(user);
+    });
+    this.destroyRef.onDestroy(() => {
+      unsubscribe();
+      this.firebaseUser$.complete();
+    });
+  }
 
   async loginWithGoogle(): Promise<void> {
     const provider = new GoogleAuthProvider();
@@ -39,6 +62,7 @@ export class AuthService {
       // Firebase email signup does not populate displayName automatically.
       if (credential.user) {
         await updateProfile(credential.user, { displayName: name });
+        this.firebaseUser$.next(credential.user);
       }
     } catch (error: unknown) {
       console.error('Email registration failed', error);
@@ -60,8 +84,17 @@ export class AuthService {
   }
 
   async getIdToken(): Promise<string | null> {
+    await this.auth.authStateReady();
     const user = this.auth.currentUser;
-    return user ? user.getIdToken() : null;
+    if (!user) {
+      return null;
+    }
+    try {
+      return await user.getIdToken();
+    } catch (error: unknown) {
+      console.error('Failed to retrieve Firebase ID token', error);
+      return null;
+    }
   }
 
   private mapFirebaseUser(user: User | null): UserProfile | null {

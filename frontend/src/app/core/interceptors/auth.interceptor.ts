@@ -1,7 +1,8 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Auth, idToken } from '@angular/fire/auth';
-import { switchMap, take } from 'rxjs/operators';
+import { from } from 'rxjs';
+import { switchMap } from 'rxjs/operators';
+import { AuthService } from '../services/auth.service';
 
 const PUBLIC_ENDPOINTS = ['/market/stock', '/market/rate'];
 
@@ -10,11 +11,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     return next(req);
   }
 
-  const auth = inject(Auth);
+  const authService = inject(AuthService);
 
-  // Take a single emission so HTTP requests complete instead of staying subscribed to token rotations.
-  return idToken(auth).pipe(
-    take(1),
+  return from(authService.getIdToken()).pipe(
     switchMap((token) => {
       if (token) {
         const authReq = req.clone({
