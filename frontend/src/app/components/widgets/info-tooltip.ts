@@ -1,4 +1,10 @@
 import {
+  CdkConnectedOverlay,
+  CdkOverlayOrigin,
+  ConnectedPosition,
+} from '@angular/cdk/overlay';
+import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   HostListener,
@@ -7,8 +13,14 @@ import {
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import {
+  TOOLTIP_OVERLAY_POSITIONS,
+  injectMenuCloseScrollStrategy,
+  isClickInsideElement,
+} from '../../core/utils/overlay-positions.utils';
 
 export type TooltipPlacement =
   | 'top'
@@ -18,31 +30,49 @@ export type TooltipPlacement =
   | 'top-left'
   | 'bottom-left';
 
+let nextTooltipId = 0;
+
+const BOTTOM_FIRST_POSITIONS: ConnectedPosition[] = [
+  TOOLTIP_OVERLAY_POSITIONS[1],
+  TOOLTIP_OVERLAY_POSITIONS[0],
+  TOOLTIP_OVERLAY_POSITIONS[2],
+  TOOLTIP_OVERLAY_POSITIONS[3],
+];
+
 @Component({
   selector: 'app-info-tooltip',
   standalone: true,
-  imports: [],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CdkOverlayOrigin, CdkConnectedOverlay],
   templateUrl: './info-tooltip.html',
   styleUrls: ['./info-tooltip.scss'],
 })
 export class InfoTooltipComponent {
-  text = input.required<string>();
-  placement = input<TooltipPlacement>('top');
-  mobilePlacement = input<TooltipPlacement | undefined>(undefined);
+  readonly text = input.required<string>();
+  readonly placement = input<TooltipPlacement>('top');
+  readonly mobilePlacement = input<TooltipPlacement | undefined>(undefined);
+  readonly ariaLabel = input<string>('說明資訊');
 
-  isOpen = signal(false);
-  isMobile = signal(false);
+  readonly isOpen = signal(false);
+  readonly isMobile = signal(false);
+  readonly tooltipId = `info-tooltip-${++nextTooltipId}`;
+  readonly scrollStrategy = injectMenuCloseScrollStrategy();
 
-  private el = inject(ElementRef);
-  private platformId = inject(PLATFORM_ID);
+  private readonly triggerButton = viewChild<ElementRef<HTMLButtonElement>>('triggerBtn');
+  private readonly platformId = inject(PLATFORM_ID);
   private isTouch = false;
 
-  activePlacement = computed(() => {
+  readonly activePlacement = computed(() => {
     const mobilePlace = this.mobilePlacement();
     if (this.isMobile() && mobilePlace) {
       return mobilePlace;
     }
     return this.placement();
+  });
+
+  readonly positions = computed<ConnectedPosition[]>(() => {
+    const place = this.activePlacement();
+    return place.startsWith('bottom') ? BOTTOM_FIRST_POSITIONS : TOOLTIP_OVERLAY_POSITIONS;
   });
 
   constructor() {
@@ -55,6 +85,13 @@ export class InfoTooltipComponent {
   onResize(): void {
     if (isPlatformBrowser(this.platformId)) {
       this.isMobile.set(window.innerWidth <= 768);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onDocumentEscape(): void {
+    if (this.isOpen()) {
+      this.close();
     }
   }
 
@@ -74,22 +111,28 @@ export class InfoTooltipComponent {
     }
   }
 
-  onClick(event: Event): void {
-    event.stopPropagation();
-
-    if (this.isTouch) {
-      this.isOpen.update((v) => !v);
-    } else {
-      this.isOpen.set(true);
-    }
+  onFocus(): void {
+    this.isOpen.set(true);
   }
 
-  @HostListener('document:touchstart', ['$event'])
-  @HostListener('document:click', ['$event'])
-  onDocumentClick(event: Event): void {
-    if (!this.el.nativeElement.contains(event.target)) {
-      this.isOpen.set(false);
-      this.isTouch = false;
+  onBlur(): void {
+    this.isOpen.set(false);
+  }
+
+  onClick(event: Event): void {
+    event.stopPropagation();
+    this.isOpen.update((v) => !v);
+  }
+
+  onOutsideClick(event: MouseEvent): void {
+    if (isClickInsideElement(event, this.triggerButton()?.nativeElement)) {
+      return;
     }
+    this.isOpen.set(false);
+    this.isTouch = false;
+  }
+
+  close(): void {
+    this.isOpen.set(false);
   }
 }

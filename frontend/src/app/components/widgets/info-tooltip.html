@@ -1,15 +1,33 @@
-<span 
-  class="icon-wrapper" 
+<button
+  #triggerBtn
+  type="button"
+  class="tooltip-trigger"
+  cdkOverlayOrigin
+  #trigger="cdkOverlayOrigin"
+  [attr.aria-label]="ariaLabel()"
+  [attr.aria-describedby]="isOpen() ? tooltipId : null"
+  [attr.aria-expanded]="isOpen()"
   (touchstart)="onTouchStart()"
-  (mouseenter)="onMouseEnter()" 
+  (mouseenter)="onMouseEnter()"
   (mouseleave)="onMouseLeave()"
+  (focus)="onFocus()"
+  (blur)="onBlur()"
   (click)="onClick($event)"
+  (keydown.escape)="close()"
 >
-  <span class="material-symbols-rounded">info</span>
-</span>
+  <span class="material-symbols-rounded" aria-hidden="true">info</span>
+</button>
 
-@if (isOpen()) {
-  <div [class]="'tooltip-box ' + activePlacement()">
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="trigger"
+  [cdkConnectedOverlayOpen]="isOpen()"
+  [cdkConnectedOverlayPositions]="positions()"
+  [cdkConnectedOverlayScrollStrategy]="scrollStrategy"
+  (overlayOutsideClick)="onOutsideClick($event)"
+  (detach)="close()"
+>
+  <div [id]="tooltipId" role="tooltip" class="tooltip-box">
     {{ text() }}
   </div>
-}
+</ng-template>

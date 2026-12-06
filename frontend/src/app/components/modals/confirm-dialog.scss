@@ -1,0 +1,109 @@
+:host {
+  display: block;
+  width: min(92vw, 420px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-float);
+  animation: confirm-enter 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.confirm-card {
+  padding: var(--space-5);
+  padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.confirm-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.tone-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent-ink);
+
+  &.danger {
+    background-color: var(--color-danger-soft);
+    color: var(--color-danger-ink);
+  }
+
+  .material-symbols-rounded {
+    font-size: 20px;
+  }
+}
+
+.header-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.confirm-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--color-text-primary);
+  text-wrap: balance;
+}
+
+.confirm-message {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+
+  .action-btn {
+    min-width: 88px;
+  }
+}
+
+@media (max-width: 480px) {
+  .confirm-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+
+    .action-btn {
+      width: 100%;
+    }
+  }
+}
+
+@keyframes confirm-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    animation: none;
+  }
+}

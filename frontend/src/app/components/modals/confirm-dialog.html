@@ -1,0 +1,33 @@
+<div class="confirm-card" [class.is-danger]="tone === 'danger'">
+  <div class="confirm-header">
+    <div class="tone-badge" [class.danger]="tone === 'danger'" aria-hidden="true">
+      <span class="material-symbols-rounded">
+        {{ tone === 'danger' ? 'warning' : 'help' }}
+      </span>
+    </div>
+    <div class="header-copy">
+      <h3 id="confirm-dialog-title" class="confirm-title">{{ options.title }}</h3>
+      <p id="confirm-dialog-message" class="confirm-message">{{ options.message }}</p>
+    </div>
+  </div>
+
+  <div class="confirm-actions">
+    <button
+      type="button"
+      class="btn-ghost action-btn"
+      cdkFocusInitial
+      (click)="cancel()"
+    >
+      {{ cancelText }}
+    </button>
+    <button
+      type="button"
+      class="action-btn"
+      [class.btn-danger]="tone === 'danger'"
+      [class.btn-primary]="tone !== 'danger'"
+      (click)="accept()"
+    >
+      {{ confirmText }}
+    </button>
+  </div>
+</div>
