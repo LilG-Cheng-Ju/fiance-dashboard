@@ -1,5 +1,7 @@
 """Offline characterization tests locking TransactionService accounting rules."""
 
+from datetime import UTC, datetime
+
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -509,3 +511,62 @@ def test_delete_zero_quantity_dividend_preserves_market_cost_basis(
     db_session.refresh(stock)
     assert stock.book_value == 1000.0
     assert stock.average_cost == 100.0
+
+
+def test_explicit_transaction_date_persists_on_tx_and_linked_transfer(
+    db_session: Session,
+) -> None:
+    cash = _create_asset(
+        db_session,
+        name="Settlement Cash",
+        asset_type=models.AssetType.CASH,
+        currency="TWD",
+        symbol=None,
+        initial_quantity=10000.0,
+        initial_total_cost=10000.0,
+    )
+    stock = _create_asset(
+        db_session,
+        name="TSMC",
+        asset_type=models.AssetType.STOCK,
+        currency="TWD",
+        symbol="2330",
+        initial_quantity=10.0,
+        initial_total_cost=1000.0,
+    )
+
+    custom_date = datetime(2026, 2, 14, 0, 0, 0)
+    buy_tx = TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=stock.id,
+            transaction_type=models.TransactionType.BUY,
+            amount=-500.0,
+            quantity_change=5.0,
+            transaction_date=custom_date,
+            source_asset_id=cash.id,
+            source_amount=500.0,
+        ),
+        "user-1",
+    )
+    assert buy_tx.transaction_date == custom_date
+    assert buy_tx.related_transaction_id is not None
+    linked_tx = (
+        db_session.query(models.Transaction)
+        .filter(models.Transaction.id == buy_tx.related_transaction_id)
+        .one()
+    )
+    assert linked_tx.transaction_date == custom_date
+
+    tz_aware_sell = TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=stock.id,
+            transaction_type=models.TransactionType.SELL,
+            amount=300.0,
+            quantity_change=-2.0,
+            transaction_date=datetime(2026, 2, 15, 1, 30, tzinfo=UTC),
+        ),
+        "user-1",
+    )
+    assert tz_aware_sell.transaction_date == datetime(2026, 2, 15, 1, 30, 0)

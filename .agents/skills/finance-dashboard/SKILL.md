@@ -35,7 +35,7 @@ PATs are blocked (`403`) on interactive human/admin endpoints (`/api/tokens`, `/
   - Metadata (`meta_data`): optional `region` (`US`, `TW`, `JP`, `FUND_TW`) for ticker lookup and `note`.
 - **Transaction (`TransactionType`)**:
   - `INITIAL`, `DEPOSIT`, `WITHDRAW`, `BUY`, `SELL`, `DIVIDEND`, `TRANSFER_OUT`, `TRANSFER_IN`, `ADJUSTMENT`, `INTEREST`.
-  - Pass `source_asset_id` (and optional `source_amount`) on `create_asset` or `add_transaction` to deduct funds from an owned account and auto-link a `TRANSFER_OUT` entry.
+  - Pass `source_asset_id` (and optional `source_amount`) on `create_asset` or `add_transaction`: deducts (`TRANSFER_OUT`) on `BUY`/`DEPOSIT`/`INITIAL` and credits (`TRANSFER_IN`) on `SELL`/`WITHDRAW`.
 - **Daily Snapshot (`AssetSnapshot`)**:
   - Unique per `(user_id, snapshot_date)`. `total_net_worth` sums only `include_in_net_worth=True` active assets in `TWD`; `breakdown` retains included assets plus `LIABILITY`/`CREDIT_CARD` debt categories.
 
@@ -56,7 +56,7 @@ PATs are blocked (`403`) on interactive human/admin endpoints (`/api/tokens`, `/
 5. `list_snapshots(start_date=None, end_date=None, limit=90)` [`snapshots:read`]
 6. `capture_snapshot(snapshot_date=None)` [`assets:write`]
 7. `list_asset_transactions(asset_id, limit=50)` [`transactions:read`]
-8. `add_transaction(asset_id, transaction_type, amount, quantity_change=0.0, price_at_transaction=None, exchange_rate=1.0, source_asset_id=None, source_amount=None, source_currency=None, note=None)` [`transactions:write`]
+8. `add_transaction(asset_id, transaction_type, amount, quantity_change=0.0, price_at_transaction=None, exchange_rate=1.0, source_asset_id=None, source_amount=None, source_currency=None, note=None, transaction_date=None)` [`transactions:write`]
 
 ## Equivalent REST Endpoints
 

@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from src import models, schemas
@@ -341,15 +341,22 @@ async def add_transaction(
     source_amount: float | None = None,
     source_currency: str | None = None,
     note: str | None = None,
+    transaction_date: str | None = None,
 ) -> str:
     """Record a transaction on an owned asset and update cost basis/balances."""
     async with tool_session("transactions:write") as ctx:
+        parsed_tx_date = (
+            datetime.fromisoformat(transaction_date.strip())
+            if transaction_date is not None and transaction_date.strip()
+            else None
+        )
         payload = schemas.TransactionCreate(
             asset_id=asset_id,
             transaction_type=models.TransactionType(transaction_type),
             amount=amount,
             quantity_change=quantity_change,
             price_at_transaction=price_at_transaction,
+            transaction_date=parsed_tx_date,
             exchange_rate=exchange_rate,
             source_asset_id=source_asset_id,
             source_amount=source_amount,

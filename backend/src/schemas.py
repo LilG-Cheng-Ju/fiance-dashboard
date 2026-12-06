@@ -9,6 +9,12 @@ from src import models
 from src.dependencies.auth import ALL_SCOPES, normalize_utc_naive, utcnow_naive
 
 
+def _normalize_optional_datetime(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is not None:
+        return normalize_utc_naive(value)
+    return value
+
+
 class TransactionCreate(BaseModel):
     """Request payload for recording a new asset transaction."""
 
@@ -21,6 +27,10 @@ class TransactionCreate(BaseModel):
         0.0, description="Quantity change (positive for buy, negative for sell)"
     )
     price_at_transaction: float | None = None
+    transaction_date: datetime | None = Field(
+        default=None,
+        description="Optional override timestamp for the transaction.",
+    )
     exchange_rate: float = Field(1.0, description="Exchange rate at transaction")
     source_amount: float | None = Field(
         None,
@@ -39,6 +49,11 @@ class TransactionCreate(BaseModel):
     )
     note: str | None = None
     related_transaction_id: int | None = None
+
+    @field_validator("transaction_date")
+    @classmethod
+    def _normalize_transaction_date(cls, value: datetime | None) -> datetime | None:
+        return _normalize_optional_datetime(value)
 
 
 class TransactionResponse(BaseModel):
@@ -97,6 +112,11 @@ class AssetCreate(BaseModel):
         if value is None:
             return {}
         return value
+
+    @field_validator("transaction_time")
+    @classmethod
+    def _normalize_transaction_time(cls, value: datetime | None) -> datetime | None:
+        return _normalize_optional_datetime(value)
 
 
 class AssetUpdate(BaseModel):

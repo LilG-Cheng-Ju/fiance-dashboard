@@ -658,11 +658,13 @@ def test_remote_mcp_lifecycle_tools_scopes_and_idor(
                 "source_amount": 6000.0,
                 "source_currency": "TWD",
                 "note": "DCA buy",
+                "transaction_date": "2026-02-10",
             },
             req_id=8,
         )
         assert not err
         assert buy_tx["balance_after"] == 400.0
+        assert buy_tx["transaction_date"].startswith("2026-02-10")
 
         sell_tx, err = _mcp_tool_call(
             client,

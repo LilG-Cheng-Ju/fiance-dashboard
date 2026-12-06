@@ -60,7 +60,7 @@ Available MCP tools (8 total):
 5. `list_snapshots(start_date=None, end_date=None, limit=90)` [`snapshots:read`] — Fetch daily net-worth trend snapshots (`YYYY-MM-DD`).
 6. `capture_snapshot(snapshot_date=None)` [`assets:write`] — Compute and upsert the user's daily net-worth snapshot (defaults to today).
 7. `list_asset_transactions(asset_id, limit=50)` [`transactions:read`] — List recent ledger entries for an owned asset.
-8. `add_transaction(asset_id, transaction_type, amount, quantity_change=0.0, price_at_transaction=None, exchange_rate=1.0, source_asset_id=None, source_amount=None, source_currency=None, note=None)` [`transactions:write`] — Record a ledger mutation and optional funding deduction.
+8. `add_transaction(asset_id, transaction_type, amount, quantity_change=0.0, price_at_transaction=None, exchange_rate=1.0, source_asset_id=None, source_amount=None, source_currency=None, note=None, transaction_date=None)` [`transactions:write`] — Record a ledger mutation and optional linked transfer.
 
 ## 3. Option B — REST API (`/api`)
 Base URL: `{base}/api`
@@ -85,6 +85,6 @@ Key endpoints:
 - **Simple assets (`CASH`, `PENDING`, `LIABILITY`, `CREDIT_CARD`)**: `book_value` and `quantity` both store the native balance.
   - `LIABILITY` and `CREDIT_CARD` represent debt with **negative** balances (e.g. `-1500.0`); new charges use negative `amount` (`WITHDRAW`) and repayments use positive `amount` (`DEPOSIT`).
   - Foreign-currency `CASH` tracks weighted-average FX cost basis in `average_cost` (base currency TWD per 1 unit of foreign currency); pass `source_amount` (in base currency) and `exchange_rate` on `DEPOSIT` / `INITIAL`.
-- **Funding deductions**: passing `source_asset_id` (and optional `source_amount`) automatically deducts funds from the source asset and links a `TRANSFER_OUT` transaction.
+- **Linked transfers (`source_asset_id`)**: passing `source_asset_id` (and optional `source_amount`) deducts funds (`TRANSFER_OUT`) on `BUY`/`DEPOSIT`/`INITIAL` and credits proceeds (`TRANSFER_IN`) on `SELL`/`WITHDRAW`.
 - **Net worth**: `total_net_worth` sums only active assets where `include_in_net_worth=True`, converted into the target currency (`TWD` for persisted daily snapshots).
 """

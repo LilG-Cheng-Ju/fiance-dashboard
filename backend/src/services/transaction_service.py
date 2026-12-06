@@ -76,7 +76,7 @@ class TransactionService:
             raise HTTPException(status_code=404, detail="Asset not found")
 
         try:
-            tx_date = datetime.now()
+            tx_date = tx_in.transaction_date or datetime.now()
             related_tx_id = tx_in.related_transaction_id
 
             if tx_in.source_asset_id:
