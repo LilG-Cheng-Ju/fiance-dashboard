@@ -36,7 +36,7 @@
     "@ngrx/signals": "^21.0.1",
     "echarts": "^6.0.0",
     "firebase": "^12.9.0",
-    "ngx-echarts": "^21.0.0",
+    "ngx-echarts": "^22.0.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
