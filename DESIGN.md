@@ -255,33 +255,3 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
 10. **禁止 `::ng-deep` 與 `!important`**：透過 `@angular/cdk/overlay` 與乾淨的 CSS Token／層級結構徹底消滅樣式覆寫駭客。
 11. **禁止其他 AI-Slop 反模式**：禁止使用 Emoji 當 UI 圖示（如 `📈`）、禁止 `4px` 厚彩色左邊框條、禁止字重 `>= 700`、禁止將 `<div (click)>` 充當按鈕、禁止停用按鈕上掛 Tooltip。
 
----
-
-## 7. 現況盤點基準（`frontend/` Audit Baseline on `main`）
-
-以下為建立本規範時對 `frontend/`（基於 `main` commit `a4bf3d1`）實際盤點所得之技術債務清單，作為後續實作階段逐項歸零的驗收基準：
-
-### 7.1 技術棧現況
-- 框架：`@angular/core ^21.1.4` Standalone Components + `@ngrx/signals ^21.0.1` + `echarts ^6.0.0` / `ngx-echarts ^21.0.0`。
-- UI / A11y 套件：未使用 `@angular/material`，**尚未安裝 `@angular/cdk`**。
-- 全域樣式：`frontend/src/styles.scss` 與 `frontend/src/assets/styles/_theme.scss` 混用 SCSS 變數（`$radius: 24px`）與舊語意 CSS 變數（`--bg-main`、`--indigo`、`--role-paid-bg`）。
-- 設定 Store：`SettingsStore`（`core/store/settings.store.ts`）已預留 `theme: 'light' | 'dark'` 欄位但 UI 尚標記 `coming soon` 且未啟用；尚未定義市場漲跌慣例（`tw` / `us`）。
-
-### 7.2 違反清單與對應檔案位置
-
-| 盤點項目 | 數量／現況 | 主要位置 |
-|---|---|---|
-| **假 Sparkline SVG** | `1` 處 | `components/cards/total-wealth-card.html:53-74` |
-| **假資料更新時間** | `2` 處 | `pages/dashboard/dashboard.ts:56, 166-169`、`components/cards/total-wealth-card.ts:17` |
-| **硬編寫死 `$`／缺幣別格式** | `1` 處 `$` + 缺格式 | `components/widgets/allocation-pie.ts:157`（Tooltip 寫死 `$`）、`trend-chart.ts:36-39`（未帶幣別且未支援隱私遮罩） |
-| **圖表／分類色與漲跌紅綠衝突** | 硬編碼色票 | `core/config/asset.config.ts`（`CASH` 綠、`LIABILITY` 紅、`CREDIT_CARD` 紫）、`allocation-pie.ts:13-22`、`trend-chart.ts:27-57`（含 `fontSize: 10`）、`snapshot-chart.utils.ts:107`、`dashboard.ts:139-145` |
-| **未翻譯全大寫枚舉** | `3+` 處 | `asset-card.html:15`、`asset-detail-modal.html:8`、`widget-collection.ts:81` |
-| **交易動作誤用漲跌紅綠** | `1` 組 | `components/lists/transaction-item.scss:69-72`（`type-buy` 紅、`type-sell` / `type-deposit` 綠） |
-| **靛紫漸層／靛紫色** | `18` 處引用 / `7` 處 `linear-gradient` | `_theme.scss:17,45,68,71`、`asset-type-picker.scss`、`pat-management-modal.scss`、`release-notes-modal.scss`、`update-toast.scss`（含 4px 左邊框條）、`user-menu.scss`、`widget-collection.scss`、`friend-code-prompt.scss`、`desktop-header.scss`、`login.scss` |
-| **毛玻璃 `backdrop-filter`** | `5` 處 | `desktop-header.scss:11-12`、`mobile-nav.scss:14`、`modal-container.scss:13`、`widget-card.scss:52` |
-| **`24px` 大圓角** | `_theme.scss` + `15+` 處元件 | `_theme.scss:112`（`$radius: 24px`）及各卡片／Modal／表單 SCSS（`asset-card.scss:10` 為 `20px`） |
-| **原生 `confirm()` / `alert()`** | `9` 處呼叫 | `asset-detail-modal.ts:101,118,125`、`asset-type-picker.ts:60`、`settle-modal.ts:66,74`、`dashboard.ts:185`、`user-management.ts:61,68` |
-| **`transition: all`** | `42` 處 | 遍布卡片、表單、清單、Modal 與 Widget SCSS |
-| **`::ng-deep` 與 `!important`** | `1` 處 / `20` 處 | `mobile-nav.scss:64`（`::ng-deep` + `!important`）、`simple-asset-form.scss`（`!important`）、`allocation-pie.scss`（`!important`） |
-| **字重 `>= 700` / 缺 `tabular-nums`** | `52` 處 / `0` 處 | 全站元件廣泛使用 `700`/`bold`，且零處設定 `tabular-nums` |
-| **A11y 與微體驗缺口** | 多項 `0` 處 | `:focus-visible` `0` 處、`prefers-reduced-motion` `0` 處、`@angular/cdk` `0` 處、`modal-container.ts` 無焦點陷阱與 `Escape` 關閉、`asset-collection.html:30` 點擊式 `<div>`、`asset-detail-modal.html:17` 缺 IME guard、`asset-detail-modal.html:63` 含 `📈` Emoji、`index.html:2` `lang="en"` |
