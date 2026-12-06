@@ -77,10 +77,9 @@ export function computeAssetPerformance(
   let avgExchangeRate: number | undefined;
 
   if (isCashLike) {
-    // Cash/liability assets store average cost basis FX rate in average_cost.
-    const avgRate = asset.average_cost || 1.0;
-
-    if (!isBaseCurrency) {
+    // Only CASH tracks weighted FX cost basis in average_cost on the backend.
+    if (asset.asset_type === AssetType.CASH && !isBaseCurrency) {
+      const avgRate = asset.average_cost || 1.0;
       unrealizedPnl = (rateToBase - avgRate) * asset.quantity;
       returnRate = avgRate !== 0 ? ((rateToBase - avgRate) / avgRate) * 100 : 0;
       avgExchangeRate = avgRate;

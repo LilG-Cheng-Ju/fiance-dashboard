@@ -37,14 +37,16 @@ export class AssetSummaryComponent {
 
   avgCostLabel = computed(() => {
     if (this.isCashLike()) {
-      return this.isForeign() ? '平均匯率' : null;
+      return this.asset().asset_type === AssetType.CASH && this.isForeign()
+        ? '平均匯率'
+        : null;
     }
     return '平均成本';
   });
 
   showPnl = computed(() => {
     if (this.isCashLike()) {
-      return this.isForeign();
+      return this.asset().asset_type === AssetType.CASH && this.isForeign();
     }
     return true;
   });

@@ -29,12 +29,14 @@
       </div>
     }
 
-    @if (isForeign() && (asset().avgExchangeRate || asset().average_cost)) {
+    @if (isForeign() && asset().avgExchangeRate) {
       <div class="stat-item">
         <div class="stat-label">成本匯率</div>
-        <div class="stat-val">{{ (asset().avgExchangeRate || asset().average_cost) | number:'1.2-2' }}</div>
+        <div class="stat-val">{{ asset().avgExchangeRate | number:'1.2-2' }}</div>
       </div>
+    }
 
+    @if (isForeign()) {
       <div class="stat-item">
         <div class="stat-label">目前匯率</div>
         <div class="stat-val">{{ asset().exchangeRate | number:'1.2-2' }}</div>

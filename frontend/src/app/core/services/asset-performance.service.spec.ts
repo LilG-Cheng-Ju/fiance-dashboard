@@ -228,4 +228,24 @@ describe('AssetPerformanceService', () => {
     expect(view.returnRate).toBe(0);
     expect(view.displayAmount).toBe(-12500);
   });
+
+  it('does not compute FX PnL for foreign credit cards, liabilities, or pending assets', () => {
+    for (const type of [AssetType.CREDIT_CARD, AssetType.LIABILITY, AssetType.PENDING]) {
+      const foreignItem = makeAsset({
+        asset_type: type,
+        currency: 'USD',
+        quantity: -1000,
+        book_value: -1000,
+        average_cost: 1,
+      });
+
+      const view = service.computePerformance(foreignItem, 0, 32);
+
+      expect(view.baseMarketValue).toBe(-32000);
+      expect(view.unrealizedPnl).toBe(0);
+      expect(view.returnRate).toBe(0);
+      expect(view.totalPnl).toBe(0);
+      expect(view.avgExchangeRate).toBeUndefined();
+    }
+  });
 });

@@ -159,4 +159,25 @@ describe('asset-performance.utils', () => {
     expect(view.totalReturnRate).toBe(Infinity);
     expect(view.avgExchangeRate).toBeUndefined();
   });
+
+  it('converts foreign liabilities, credit cards, and pending assets at live FX with zero FX PnL', () => {
+    for (const type of [AssetType.CREDIT_CARD, AssetType.LIABILITY, AssetType.PENDING]) {
+      const debtOrPending = makeAsset({
+        asset_type: type,
+        currency: 'USD',
+        quantity: -1000,
+        book_value: -1000,
+        average_cost: 1,
+      });
+
+      const view = computeAssetPerformance(debtOrPending, 0, 32, 'TWD', false);
+
+      expect(view.nativeMarketValue).toBe(-1000);
+      expect(view.baseMarketValue).toBe(-32000);
+      expect(view.unrealizedPnl).toBe(0);
+      expect(view.returnRate).toBe(0);
+      expect(view.totalPnl).toBe(0);
+      expect(view.avgExchangeRate).toBeUndefined();
+    }
+  });
 });
