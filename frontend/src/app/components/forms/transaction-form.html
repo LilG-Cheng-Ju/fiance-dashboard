@@ -1,126 +1,224 @@
 <div class="form-card">
   <div class="header">
     <h3>{{ uiConfig().title }}</h3>
-    <button class="close-btn" (click)="close()">
-      <span class="material-symbols-rounded">close</span>
+    <button type="button" class="icon-btn close-btn" (click)="close()" aria-label="關閉">
+      <span class="material-symbols-rounded" aria-hidden="true">close</span>
     </button>
   </div>
 
-  <div class="form-body" [formGroup]="form">
+  <form class="form-body" [formGroup]="form" (ngSubmit)="submit()">
+    @if (submitError(); as err) {
+      <div class="error-banner" role="alert">{{ err }}</div>
+    } @else if (submitted() && hasValidationErrors()) {
+      <div class="error-banner" role="alert">請檢查並修正下方標記欄位後再送出。</div>
+    }
+
     <div class="field">
-      <label>交易日期</label>
-      <input type="date" formControlName="date">
+      <label class="field-label" for="tx-date">交易日期</label>
+      <input
+        id="tx-date"
+        type="date"
+        class="field-input tabular-nums"
+        formControlName="date"
+        [attr.aria-invalid]="getError('date') ? 'true' : null"
+        [attr.aria-describedby]="getError('date') ? 'tx-date-error' : null"
+        (blur)="onFieldBlur('date', form.controls.date.value)"
+      />
+      @if (getError('date'); as err) {
+        <p id="tx-date-error" class="field-error">{{ err }}</p>
+      }
     </div>
 
     @if (isMarketAsset()) {
       <div class="row">
-        <div class="field" style="flex: 1">
-          <label>單價 ({{ currentCurrency() }})</label>
-          <input type="number" formControlName="price" (input)="onPriceOrQtyChange()" placeholder="0.00">
+        <div class="field row-col">
+          <label class="field-label" for="tx-price">單價（{{ currentCurrency() }}）</label>
+          <input
+            id="tx-price"
+            type="text"
+            inputmode="decimal"
+            class="field-input tabular-nums"
+            formControlName="price"
+            (input)="onPriceOrQtyChange()"
+            (blur)="onNumericBlur('price')"
+            (keydown.enter)="onInputEnter($event)"
+            [attr.aria-invalid]="getError('price') ? 'true' : null"
+            [attr.aria-describedby]="getError('price') ? 'tx-price-error' : null"
+            placeholder="0.00"
+          />
+          @if (getError('price'); as err) {
+            <p id="tx-price-error" class="field-error">{{ err }}</p>
+          }
         </div>
-        <div class="field" style="flex: 1">
-          <label>數量</label>
-          <input type="number" formControlName="quantity" (input)="onPriceOrQtyChange()" placeholder="0">
+        <div class="field row-col">
+          <label class="field-label" for="tx-quantity">數量</label>
+          <input
+            id="tx-quantity"
+            type="text"
+            inputmode="decimal"
+            class="field-input tabular-nums"
+            formControlName="quantity"
+            (input)="onPriceOrQtyChange()"
+            (blur)="onNumericBlur('quantity')"
+            (keydown.enter)="onInputEnter($event)"
+            [attr.aria-invalid]="getError('quantity') ? 'true' : null"
+            [attr.aria-describedby]="getError('quantity') ? 'tx-quantity-error' : null"
+            placeholder="0"
+          />
           @if (maxSellQty()) {
-            <span class="hint">持有: {{ maxSellQty() | number }}</span>
+            <span class="hint tabular-nums">持有：{{ formattedMaxSellQty() }}</span>
+          }
+          @if (getError('quantity'); as err) {
+            <p id="tx-quantity-error" class="field-error">{{ err }}</p>
           }
         </div>
       </div>
     }
 
     <div class="field">
-      <label>{{ uiConfig().label }} ({{ currentCurrency() }})</label>
+      <label class="field-label" for="tx-amount">{{ uiConfig().label }}（{{ currentCurrency() }}）</label>
       <div class="amount-row">
-        <input type="number" 
-               formControlName="amount" 
-               (input)="onAmountChange()"
-               [class.text-success]="action() === 'ADD_ITEM' ? pendingDirection() === 'RECEIVABLE' : isPositiveAction()"
-               [class.text-danger]="action() === 'ADD_ITEM' ? pendingDirection() === 'PAYABLE' : !isPositiveAction()"
-               placeholder="0.00">
+        <input
+          id="tx-amount"
+          type="text"
+          inputmode="decimal"
+          class="field-input amount-input tabular-nums"
+          formControlName="amount"
+          (input)="onAmountChange()"
+          (blur)="onNumericBlur('amount')"
+          (keydown.enter)="onInputEnter($event)"
+          [attr.aria-invalid]="getError('amount') ? 'true' : null"
+          [attr.aria-describedby]="getError('amount') ? 'tx-amount-error' : null"
+          placeholder="0.00"
+        />
 
         @if (action() === 'PAY_BILL') {
-          <button type="button" class="btn-action-sm" (click)="fillMaxAmount()" title="自動填入目前欠款金額">
+          <button
+            type="button"
+            class="btn-action-sm"
+            (click)="fillMaxAmount()"
+            title="自動填入目前欠款金額"
+          >
             繳全額
           </button>
         }
 
         @if (asset().asset_type === 'PENDING') {
-          <div class="segmented-control">
-            <button type="button" [class.active]="pendingDirection() === 'RECEIVABLE'" (click)="setPendingDirection('RECEIVABLE')">應收</button>
-            <button type="button" [class.active]="pendingDirection() === 'PAYABLE'" (click)="setPendingDirection('PAYABLE')">應付</button>
+          <div class="segmented-control" role="group" aria-label="款項方向">
+            <button
+              type="button"
+              [class.active]="pendingDirection() === 'RECEIVABLE'"
+              [attr.aria-pressed]="pendingDirection() === 'RECEIVABLE'"
+              (click)="setPendingDirection('RECEIVABLE')"
+            >
+              應收
+            </button>
+            <button
+              type="button"
+              [class.active]="pendingDirection() === 'PAYABLE'"
+              [attr.aria-pressed]="pendingDirection() === 'PAYABLE'"
+              (click)="setPendingDirection('PAYABLE')"
+            >
+              應付
+            </button>
           </div>
         }
       </div>
-      @if (exceedsSellQty()) {
-        <span class="error-msg">賣出數量超過持有庫存</span>
+      @if (getError('amount'); as err) {
+        <p id="tx-amount-error" class="field-error">{{ err }}</p>
       }
     </div>
 
     @if (showExchangeRate()) {
-      <div class="highlight-bg" style="margin-bottom: 12px;">
+      <div class="highlight-bg">
         <div class="field">
-          <label>估值匯率 (to {{ settingsStore.baseCurrency() }})</label>
+          <label class="field-label" for="tx-exchange-rate">
+            估值匯率（換算為 {{ settingsStore.baseCurrency() }}）
+          </label>
           <div class="input-suffix">
-            <input 
-              type="number" 
-              formControlName="exchange_rate" 
-              step="0.01" 
+            <input
+              id="tx-exchange-rate"
+              type="text"
+              inputmode="decimal"
+              class="field-input tabular-nums"
+              formControlName="exchange_rate"
               (focus)="onRateFocus()"
-              [placeholder]="referenceRate() ? '參考: ' + referenceRate() : '請輸入匯率'">
-            <span>{{ settingsStore.baseCurrency() }}</span>
+              (blur)="onNumericBlur('exchange_rate')"
+              (keydown.enter)="onInputEnter($event)"
+              [attr.aria-invalid]="getError('exchange_rate') ? 'true' : null"
+              [attr.aria-describedby]="getError('exchange_rate') ? 'tx-rate-error' : null"
+              [placeholder]="referenceRate() ? '參考：' + referenceRate() : '請輸入匯率'"
+            />
+            <span class="suffix-code">{{ settingsStore.baseCurrency() }}</span>
           </div>
-          <span class="hint">
-            成本預估: {{ estimatedCost() | number:'1.0-0' }} {{ settingsStore.baseCurrency() }}
-          </span>
+          @if (getError('exchange_rate'); as err) {
+            <p id="tx-rate-error" class="field-error">{{ err }}</p>
+          }
+          <span class="hint tabular-nums">成本預估：{{ formattedEstimatedCost() }}</span>
         </div>
       </div>
     }
 
     @if (asset().asset_type !== 'PENDING' && action() !== 'ADD_EXPENSE') {
-      <div class="highlight-bg">
+      <div class="highlight-bg source-section">
         <div class="field">
-          <label>{{ isPositiveAction() ? '扣款帳戶 (來源)' : '入帳帳戶 (去向)' }}</label>
-          <div class="input-combined">
-            <select formControlName="source_asset_id">
-              <option [ngValue]="null">-- 不指定 (外部資金) --</option>
-              @for (source of fundingSources(); track source.id) {
-                @if (source.id !== asset().id) {
-                  <option [ngValue]="source.id">
-                    {{ source.name }} ({{ source.currency }})
-                  </option>
-                }
+          <label class="field-label" for="tx-source-asset">
+            {{ isPositiveAction() ? '扣款帳戶（來源）' : '入帳帳戶（去向）' }}
+          </label>
+          <select id="tx-source-asset" class="field-input" formControlName="source_asset_id">
+            <option [ngValue]="null">不指定（外部資金）</option>
+            @for (source of fundingSources(); track source.id) {
+              @if (source.id !== asset().id) {
+                <option [ngValue]="source.id">{{ source.name }}（{{ source.currency }}）</option>
               }
-            </select>
-          </div>
+            }
+          </select>
         </div>
 
         @if (selectedSourceId()) {
-          <div class="field" style="margin-top: 12px;">
-            <label>實際{{ isPositiveAction() ? '扣款' : '入帳' }}金額</label>
+          <div class="field source-amount-field">
+            <label class="field-label" for="tx-source-amount">
+              實際{{ isPositiveAction() ? '扣款' : '入帳' }}金額
+            </label>
             <div class="input-suffix">
-              <input type="number" formControlName="source_amount">
-              <span>
-                {{ selectedSourceCurrency() }}
-              </span>
+              <input
+                id="tx-source-amount"
+                type="text"
+                inputmode="decimal"
+                class="field-input tabular-nums"
+                formControlName="source_amount"
+                (blur)="onNumericBlur('source_amount')"
+                (keydown.enter)="onInputEnter($event)"
+                [attr.aria-invalid]="getError('source_amount') ? 'true' : null"
+                [attr.aria-describedby]="getError('source_amount') ? 'tx-source-amount-error' : null"
+              />
+              <span class="suffix-code">{{ selectedSourceCurrency() }}</span>
             </div>
+            @if (getError('source_amount'); as err) {
+              <p id="tx-source-amount-error" class="field-error">{{ err }}</p>
+            }
           </div>
         }
       </div>
     }
 
     <div class="field">
-      <label>備註</label>
-      <input type="text" formControlName="note" placeholder="選填...">
+      <label class="field-label" for="tx-note">備註（選填）</label>
+      <input
+        id="tx-note"
+        type="text"
+        class="field-input"
+        formControlName="note"
+        (keydown.enter)="onInputEnter($event)"
+        placeholder="輸入交易備註…"
+      />
     </div>
 
     <div class="actions">
-      <button class="btn-cancel" (click)="close()">取消</button>
-      <button class="btn-submit" 
-              [style.background-color]="isPositiveAction() ? '#10b981' : '#ef4444'"
-              (click)="submit()"
-              [disabled]="form.invalid || exceedsSellQty()">
-        {{ uiConfig().btn }}
+      <button type="button" class="btn-ghost action-btn" (click)="close()">取消</button>
+      <button type="submit" class="btn-primary action-btn" [disabled]="isSubmitting()">
+        {{ isSubmitting() ? '送出中…' : uiConfig().btn }}
       </button>
     </div>
-  </div>
+  </form>
 </div>

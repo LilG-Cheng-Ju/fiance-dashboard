@@ -5,6 +5,8 @@ import {
   getCurrencyForStockRegion,
   getSimpleAssetFormConfig,
   isMarketCurrencyLocked,
+  parseNormalizedNumber,
+  validateNumericField,
 } from './asset-form.utils';
 
 function makeCashAsset(overrides: Partial<Asset> = {}): Asset {
@@ -23,6 +25,33 @@ function makeCashAsset(overrides: Partial<Asset> = {}): Asset {
 }
 
 describe('asset-form.utils', () => {
+  it('normalizes whitespace and grouping commas in numeric input', () => {
+    expect(parseNormalizedNumber(' 1,234.50 ')).toEqual({
+      empty: false,
+      valid: true,
+      value: 1234.5,
+    });
+    expect(parseNormalizedNumber('   ')).toEqual({
+      empty: true,
+      valid: true,
+      value: null,
+    });
+    expect(parseNormalizedNumber('120abc')).toEqual({
+      empty: false,
+      valid: false,
+      value: null,
+    });
+  });
+
+  it('validates numeric fields against required and bound constraints', () => {
+    expect(validateNumericField('', { required: true, label: '金額' })).toBe('請輸入金額');
+    expect(validateNumericField('', { required: false, label: '單價' })).toBeNull();
+    expect(validateNumericField('0', { min: 0, minExclusive: true, label: '數量' })).toBe(
+      '數量必須大於 0',
+    );
+    expect(validateNumericField('1,500', { required: true, min: 0, label: '金額' })).toBeNull();
+  });
+
   it('resolves stock region currencies and lock states', () => {
     expect(getCurrencyForStockRegion('TW')).toBe('TWD');
     expect(getCurrencyForStockRegion('FUND_TW')).toBe('TWD');

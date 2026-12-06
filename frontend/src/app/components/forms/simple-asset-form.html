@@ -1,22 +1,39 @@
 <div class="form-card">
-  
-  <header class="header" [style.background-color]="'rgba(' + themeColor() + ', 0.1)'">
-    <h3 [style.color]="'rgb(' + themeColor() + ')'">{{ config().title }}</h3>
-    <button class="close-btn" (click)="close()">
-      <span class="material-symbols-rounded">close</span>
+  <header class="header">
+    <h3>{{ config().title }}</h3>
+    <button type="button" class="icon-btn close-btn" (click)="close()" aria-label="關閉">
+      <span class="material-symbols-rounded" aria-hidden="true">close</span>
     </button>
   </header>
 
   <form [formGroup]="form" (ngSubmit)="submit()" class="form-body">
-    
+    @if (submitError(); as err) {
+      <div class="error-banner" role="alert">{{ err }}</div>
+    } @else if (submitted() && hasValidationErrors()) {
+      <div class="error-banner" role="alert">請檢查並修正下方標記欄位後再送出。</div>
+    }
+
     <div class="row">
       <div class="field group-name">
-        <label>名稱</label>
-        <input type="text" formControlName="name" [placeholder]="'e.g. ' + config().nameExample">
+        <label class="field-label" for="simple-name">名稱</label>
+        <input
+          id="simple-name"
+          type="text"
+          class="field-input"
+          formControlName="name"
+          [placeholder]="'例如：' + config().nameExample"
+          [attr.aria-invalid]="getError('name') ? 'true' : null"
+          [attr.aria-describedby]="getError('name') ? 'simple-name-error' : null"
+          (blur)="onFieldBlur('name', form.controls.name.value)"
+          (keydown.enter)="onInputEnter($event)"
+        />
+        @if (getError('name'); as err) {
+          <p id="simple-name-error" class="field-error">{{ err }}</p>
+        }
       </div>
       <div class="field group-currency">
-        <label>幣別</label>
-        <select formControlName="currency">
+        <label class="field-label" for="simple-currency">幣別</label>
+        <select id="simple-currency" class="field-input" formControlName="currency">
           @for (c of rateStore.currencies(); track c) {
             <option [value]="c">{{ c }}</option>
           }
@@ -25,116 +42,175 @@
     </div>
 
     <div class="field">
-      <label>{{ config().amountLabel }}</label>
+      <label class="field-label" for="simple-amount">{{ config().amountLabel }}</label>
       <div class="amount-row">
-        <input 
-          type="number" formControlName="amount" placeholder="0.00"
-          [class.text-danger]="config().isLiability" [class.text-success]="!config().isLiability">
+        <input
+          id="simple-amount"
+          type="text"
+          inputmode="decimal"
+          class="field-input amount-input tabular-nums"
+          formControlName="amount"
+          placeholder="0.00"
+          [attr.aria-invalid]="getError('amount') ? 'true' : null"
+          [attr.aria-describedby]="getError('amount') ? 'simple-amount-error' : null"
+          (blur)="onNumericBlur('amount')"
+          (keydown.enter)="onInputEnter($event)"
+        />
         @if (assetType() === 'PENDING') {
-          <div class="segmented-control">
-            <button type="button" [class.active]="pendingDirection() === 'RECEIVABLE'" (click)="setPendingDirection('RECEIVABLE')">應收</button>
-            <button type="button" [class.active]="pendingDirection() === 'PAYABLE'" (click)="setPendingDirection('PAYABLE')">應付</button>
+          <div class="segmented-control" role="group" aria-label="款項方向">
+            <button
+              type="button"
+              [class.active]="pendingDirection() === 'RECEIVABLE'"
+              [attr.aria-pressed]="pendingDirection() === 'RECEIVABLE'"
+              (click)="setPendingDirection('RECEIVABLE')"
+            >
+              應收
+            </button>
+            <button
+              type="button"
+              [class.active]="pendingDirection() === 'PAYABLE'"
+              [attr.aria-pressed]="pendingDirection() === 'PAYABLE'"
+              (click)="setPendingDirection('PAYABLE')"
+            >
+              應付
+            </button>
           </div>
         }
       </div>
+      @if (getError('amount'); as err) {
+        <p id="simple-amount-error" class="field-error">{{ err }}</p>
+      }
       @if (config().isLiability && assetType() !== 'PENDING') {
         <span class="hint">請輸入正數金額，系統將自動記錄為負債。</span>
       }
     </div>
 
     @if (!config().isLiability && assetType() !== 'PENDING') {
-        <div class="field group-source">
-            <label>
-              資金來源 (扣款帳戶)
-              <app-info-tooltip 
-                text="購買此資產的扣款來源。系統會自動扣除該帳戶餘額，並作為計算報酬率的基準。"
-                placement="top">
-              </app-info-tooltip>
-            </label>
-            <select formControlName="source_asset_id">
-                <option [ngValue]="null">-- 無 (獨立新增) --</option>
-                @for (source of fundingSources(); track source.id) {
-                    <option [ngValue]="source.id">{{ source.name }} ({{ source.currency }})</option>
-                }
-            </select>
-        </div>
+      <div class="field group-source">
+        <label class="field-label" for="simple-source-asset">
+          <span>資金來源（扣款帳戶）</span>
+          <app-info-tooltip
+            text="購買此資產的扣款來源。系統會自動扣除該帳戶餘額，並作為計算報酬率的基準。"
+            placement="top"
+          >
+          </app-info-tooltip>
+        </label>
+        <select id="simple-source-asset" class="field-input" formControlName="source_asset_id">
+          <option [ngValue]="null">無（獨立新增）</option>
+          @for (source of fundingSources(); track source.id) {
+            <option [ngValue]="source.id">{{ source.name }}（{{ source.currency }}）</option>
+          }
+        </select>
+      </div>
     }
 
     @if (showExchangeRate()) {
       <div class="field highlight-bg">
-        <label>估值匯率 (to {{ settingsStore.baseCurrency() }})</label>
-        
+        <label class="field-label" for="simple-exchange-rate">
+          估值匯率（換算為 {{ settingsStore.baseCurrency() }}）
+        </label>
+
         <div class="input-suffix">
-          <input 
-            type="number" 
-            formControlName="exchange_rate" 
-            step="0.01" 
+          <input
+            id="simple-exchange-rate"
+            type="text"
+            inputmode="decimal"
+            class="field-input tabular-nums"
+            formControlName="exchange_rate"
             (focus)="onRateFocus()"
-            [placeholder]="referenceRate() ? '參考: ' + referenceRate() : '請輸入匯率'">
-          <span>{{ settingsStore.baseCurrency() }}</span>
+            (blur)="onNumericBlur('exchange_rate')"
+            (keydown.enter)="onInputEnter($event)"
+            [attr.aria-invalid]="getError('exchange_rate') ? 'true' : null"
+            [attr.aria-describedby]="getError('exchange_rate') ? 'simple-rate-error' : null"
+            [placeholder]="referenceRate() ? '參考：' + referenceRate() : '請輸入匯率'"
+          />
+          <span class="suffix-code">{{ settingsStore.baseCurrency() }}</span>
         </div>
+        @if (getError('exchange_rate'); as err) {
+          <p id="simple-rate-error" class="field-error">{{ err }}</p>
+        }
 
         <div class="calc-result">
-            <span class="label">成本預估 $</span>
-            <span class="value">
-              {{ estimatedCost() | number:'1.0-0' }} 
-              <small>{{ settingsStore.baseCurrency() }}</small>
-            </span>
+          <span class="label">成本預估</span>
+          <span class="value tabular-nums">{{ formattedEstimatedCost() }}</span>
         </div>
       </div>
     }
 
     @if (selectedSourceId()) {
       <div class="field highlight-bg">
-        <label>實際扣款金額 (含手續費)</label>
+        <label class="field-label" for="simple-source-amount">實際扣款金額（含手續費）</label>
         <div class="input-suffix">
-          <input type="number" formControlName="source_amount">
-          <span>{{ selectedSourceCurrency() }}</span>
+          <input
+            id="simple-source-amount"
+            type="text"
+            inputmode="decimal"
+            class="field-input tabular-nums"
+            formControlName="source_amount"
+            [attr.aria-invalid]="getError('source_amount') ? 'true' : null"
+            [attr.aria-describedby]="getError('source_amount') ? 'simple-source-amount-error' : null"
+            (blur)="onNumericBlur('source_amount')"
+            (keydown.enter)="onInputEnter($event)"
+          />
+          <span class="suffix-code">{{ selectedSourceCurrency() }}</span>
         </div>
+        @if (getError('source_amount'); as err) {
+          <p id="simple-source-amount-error" class="field-error">{{ err }}</p>
+        }
 
         @if (impliedExchangeRate()) {
-            <div class="calc-result">
-                <span class="label">銀行換匯成本</span>
-                <span class="value">
-                  {{ impliedExchangeRate() | number:'1.2-4' }}
-                  <small>{{ selectedSourceCurrency() }}</small>
-                </span>
-            </div>
+          <div class="calc-result">
+            <span class="label">隱含換匯成本</span>
+            <span class="value tabular-nums">
+              {{ impliedExchangeRate() | number: '1.2-4' }}
+              <small>{{ selectedSourceCurrency() }}</small>
+            </span>
+          </div>
         }
       </div>
     }
 
     <div class="row">
-      <div class="field">
-        <label>日期</label>
-        <input type="date" formControlName="date">
+      <div class="field group-col">
+        <label class="field-label" for="simple-date">日期</label>
+        <input id="simple-date" type="date" class="field-input tabular-nums" formControlName="date" />
       </div>
-      <div class="field toggle-field">
-        <label>
-          計入總資產
-          <app-info-tooltip 
+      <div class="field group-col toggle-field">
+        <label class="field-label" for="simple-include-net-worth">
+          <span>計入總資產</span>
+          <app-info-tooltip
             text="如果啟用，此資產將被計入總資產淨值中。"
             placement="top"
-            mobilePlacement="top-left">
+            mobilePlacement="top-left"
+          >
           </app-info-tooltip>
         </label>
         <div class="switch-wrapper">
           <label class="switch">
-            <input type="checkbox" formControlName="include_in_net_worth">
-            <span class="slider round" [style.background-color]="form.get('include_in_net_worth')?.value ? 'rgb(' + themeColor() + ')' : 'var(--border-light)'"></span>
+            <input id="simple-include-net-worth" type="checkbox" formControlName="include_in_net_worth" />
+            <span class="slider"></span>
           </label>
         </div>
       </div>
     </div>
 
     <div class="field">
-      <label>備註 (選填)</label>
-      <input type="text" formControlName="note" placeholder="寫點備註...">
+      <label class="field-label" for="simple-note">備註（選填）</label>
+      <input
+        id="simple-note"
+        type="text"
+        class="field-input"
+        formControlName="note"
+        (keydown.enter)="onInputEnter($event)"
+        placeholder="輸入資產備註…"
+      />
     </div>
 
     <div class="actions">
-      <button type="button" class="btn-cancel" (click)="close()">取消</button>
-      <button type="submit" class="btn-submit" [disabled]="form.invalid" [style.background-color]="'rgb(' + themeColor() + ')'">確認新增</button>
+      <button type="button" class="btn-ghost action-btn" (click)="close()">取消</button>
+      <button type="submit" class="btn-primary action-btn" [disabled]="isSubmitting()">
+        {{ isSubmitting() ? '建立中…' : '確認新增' }}
+      </button>
     </div>
   </form>
 </div>

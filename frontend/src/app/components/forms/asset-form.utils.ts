@@ -36,6 +36,20 @@ export interface SimpleAssetFormValue {
   source_amount: number | null;
 }
 
+export interface ParsedNumericInput {
+  empty: boolean;
+  valid: boolean;
+  value: number | null;
+}
+
+export interface NumericFieldValidationOptions {
+  label: string;
+  required?: boolean;
+  min?: number;
+  minExclusive?: boolean;
+  max?: number;
+}
+
 const REGION_CURRENCY_MAP: Record<string, string> = {
   TW: 'TWD',
   FUND_TW: 'TWD',
@@ -75,6 +89,61 @@ const SIMPLE_FORM_CONFIG_MAP: Record<string, SimpleAssetFormConfig> = {
     isLiability: true,
   },
 };
+
+/**
+ * Trim whitespace and strip grouping commas before parsing a numeric input string.
+ * Rejects non-numeric suffixes instead of silently truncating via parseFloat.
+ */
+export function parseNormalizedNumber(raw: string | number | null | undefined): ParsedNumericInput {
+  if (raw === null || raw === undefined) {
+    return { empty: true, valid: true, value: null };
+  }
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw)
+      ? { empty: false, valid: true, value: raw }
+      : { empty: false, valid: false, value: null };
+  }
+
+  const normalized = raw.trim().replaceAll(',', '').replace(/\s+/g, '');
+  if (!normalized) {
+    return { empty: true, valid: true, value: null };
+  }
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(normalized)) {
+    return { empty: false, valid: false, value: null };
+  }
+
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) {
+    return { empty: false, valid: false, value: null };
+  }
+  return { empty: false, valid: true, value: parsed };
+}
+
+/** Validate a normalized numeric input against required, min, and max bounds. */
+export function validateNumericField(
+  raw: string | number | null | undefined,
+  options: NumericFieldValidationOptions,
+): string | null {
+  const parsed = parseNormalizedNumber(raw);
+  if (parsed.empty) {
+    return options.required ? `請輸入${options.label}` : null;
+  }
+  if (!parsed.valid || parsed.value === null) {
+    return `${options.label}格式無效，請輸入數字`;
+  }
+  if (options.min !== undefined) {
+    const tooSmall = options.minExclusive ? parsed.value <= options.min : parsed.value < options.min;
+    if (tooSmall) {
+      return options.minExclusive
+        ? `${options.label}必須大於 ${options.min}`
+        : `${options.label}不可小於 ${options.min}`;
+    }
+  }
+  if (options.max !== undefined && parsed.value > options.max) {
+    return `${options.label}不可超過 ${options.max}`;
+  }
+  return null;
+}
 
 export function getCurrencyForStockRegion(region: string): string | null {
   return REGION_CURRENCY_MAP[region] ?? null;

@@ -1,95 +1,144 @@
-import { Component, Signal, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  Signal,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { map, startWith } from 'rxjs/operators';
-import { getAssetRgb } from '../../core/config/asset.config';
 import { getLocalISODate } from '../../core/helpers/date.helper';
 import { AssetType } from '../../core/models/asset.model';
+import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { ModalService } from '../../core/services/modal.service';
 import { AssetStore } from '../../core/store/asset.store';
 import { RateStore } from '../../core/store/exchange-rate.store';
 import { SettingsStore } from '../../core/store/settings.store';
 import { computeImpliedExchangeRate, estimateSourceAmount } from '../../core/utils/currency-fx.utils';
+import { formatCurrencyAmount } from '../../core/utils/format.utils';
+import { isImeComposing } from '../../core/utils/ime.utils';
 import { InfoTooltipComponent } from '../widgets/info-tooltip';
 import {
-  SimpleAssetFormValue,
   buildSimpleAssetPayload,
   getSimpleAssetFormConfig,
+  parseNormalizedNumber,
+  validateNumericField,
 } from './asset-form.utils';
 
 export interface SimpleAssetFormData {
   assetType: string;
 }
 
+interface SimpleAssetFormRawValue {
+  name: string;
+  currency: string;
+  amount: string;
+  exchange_rate: string;
+  date: string;
+  include_in_net_worth: boolean;
+  note: string;
+  source_asset_id: number | null;
+  source_amount: string;
+}
+
 type SimpleAssetFormControls = {
   name: FormControl<string>;
   currency: FormControl<string>;
-  amount: FormControl<number | null>;
-  exchange_rate: FormControl<number | null>;
+  amount: FormControl<string>;
+  exchange_rate: FormControl<string>;
   date: FormControl<string>;
   include_in_net_worth: FormControl<boolean>;
   note: FormControl<string>;
   source_asset_id: FormControl<number | null>;
-  source_amount: FormControl<number | null>;
+  source_amount: FormControl<string>;
 };
 
 @Component({
   selector: 'app-simple-asset-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, InfoTooltipComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DecimalPipe, ReactiveFormsModule, InfoTooltipComponent],
   templateUrl: './simple-asset-form.html',
   styleUrls: ['./simple-asset-form.scss'],
 })
 export class SimpleAssetFormComponent {
-  private fb = inject(FormBuilder);
-  private modalService = inject(ModalService);
-  private assetStore = inject(AssetStore);
+  private readonly fb = inject(FormBuilder);
+  private readonly modalService = inject(ModalService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly assetStore = inject(AssetStore);
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   readonly rateStore = inject(RateStore);
   readonly settingsStore = inject(SettingsStore);
 
-  data = input<SimpleAssetFormData>({ assetType: 'CASH' });
-  assetType: Signal<string> = computed(() => this.data().assetType);
-  pendingDirection = signal<'RECEIVABLE' | 'PAYABLE'>('RECEIVABLE');
-  fundingSources = this.assetStore.cashAssets;
-  themeColor = computed(() => getAssetRgb(this.assetType()));
+  readonly data = input<SimpleAssetFormData>({ assetType: 'CASH' });
+  readonly assetType: Signal<string> = computed(() => this.data().assetType);
+  readonly pendingDirection = signal<'RECEIVABLE' | 'PAYABLE'>('RECEIVABLE');
+  readonly fundingSources = this.assetStore.cashAssets;
 
-  config = computed(() => getSimpleAssetFormConfig(this.assetType(), this.pendingDirection()));
+  readonly config = computed(() =>
+    getSimpleAssetFormConfig(this.assetType(), this.pendingDirection()),
+  );
 
-  form: FormGroup<SimpleAssetFormControls>;
-  formValues: Signal<SimpleAssetFormValue>;
+  readonly submitted = signal(false);
+  readonly isSubmitting = signal(false);
+  readonly submitError = signal<string | null>(null);
+  readonly blurredFields = signal<ReadonlySet<string>>(new Set());
 
-  currentCurrency = computed(() => this.formValues().currency || this.settingsStore.baseCurrency());
-  amountValue = computed(() => this.formValues().amount ?? 0);
-  rateValue = computed(() => this.formValues().exchange_rate);
-  selectedSourceId = computed(() => this.formValues().source_asset_id);
-  sourceAmountValue = computed(() => this.formValues().source_amount);
+  readonly form: FormGroup<SimpleAssetFormControls>;
+  readonly formValues: Signal<SimpleAssetFormRawValue>;
 
-  showExchangeRate = computed(
+  readonly currentCurrency = computed(
+    () => this.formValues().currency || this.settingsStore.baseCurrency(),
+  );
+  readonly amountValue = computed(
+    () => parseNormalizedNumber(this.formValues().amount).value ?? 0,
+  );
+  readonly rateValue = computed(
+    () => parseNormalizedNumber(this.formValues().exchange_rate).value,
+  );
+  readonly selectedSourceId = computed(() => this.formValues().source_asset_id);
+  readonly sourceAmountValue = computed(
+    () => parseNormalizedNumber(this.formValues().source_amount).value,
+  );
+
+  readonly showExchangeRate = computed(
     () => this.currentCurrency() !== this.settingsStore.baseCurrency() && !this.selectedSourceId(),
   );
 
-  selectedSourceCurrency = computed(() => {
+  readonly selectedSourceCurrency = computed(() => {
     const id = this.selectedSourceId();
     if (!id) return null;
     return this.fundingSources().find((a) => a.id === Number(id))?.currency ?? null;
   });
 
-  referenceRate = computed(() => {
+  readonly referenceRate = computed(() => {
     const currency = this.currentCurrency();
     const base = this.settingsStore.baseCurrency();
     if (currency === base) return null;
     return this.rateStore.rateMap()[`${currency}-${base}`] ?? null;
   });
 
-  estimatedCost = computed(() => {
+  readonly estimatedCost = computed(() => {
     const amt = this.amountValue();
     const rate = this.rateValue() ?? 1;
     return Math.round(amt * rate);
   });
 
-  impliedExchangeRate = computed(() =>
+  readonly formattedEstimatedCost = computed(() =>
+    formatCurrencyAmount(this.estimatedCost(), this.settingsStore.baseCurrency()),
+  );
+
+  readonly impliedExchangeRate = computed(() =>
     computeImpliedExchangeRate(
       this.sourceAmountValue(),
       this.amountValue(),
@@ -98,20 +147,47 @@ export class SimpleAssetFormComponent {
     ),
   );
 
+  readonly fieldErrors = computed<Record<string, string | null>>(() => {
+    const val = this.formValues();
+    return {
+      name: val.name.trim() ? null : '請輸入資產名稱',
+      currency: val.currency.trim() ? null : '請選擇幣別',
+      amount: validateNumericField(val.amount, {
+        required: true,
+        min: 0,
+        label: this.config().amountLabel,
+      }),
+      exchange_rate: this.showExchangeRate()
+        ? validateNumericField(val.exchange_rate, {
+            min: 0,
+            minExclusive: true,
+            label: '估值匯率',
+          })
+        : null,
+      source_amount: this.selectedSourceId()
+        ? validateNumericField(val.source_amount, { min: 0, label: '實際扣款金額' })
+        : null,
+    };
+  });
+
+  readonly hasValidationErrors = computed(() =>
+    Object.values(this.fieldErrors()).some((msg) => msg !== null),
+  );
+
   constructor() {
     const today = getLocalISODate();
     const baseCurr = this.settingsStore.baseCurrency();
 
     this.form = this.fb.group({
-      name: this.fb.nonNullable.control('', Validators.required),
-      currency: this.fb.nonNullable.control(baseCurr, Validators.required),
-      amount: this.fb.control<number | null>(null, [Validators.required, Validators.min(0)]),
-      exchange_rate: this.fb.control<number | null>(1.0, [Validators.min(0.000001)]),
+      name: this.fb.nonNullable.control(''),
+      currency: this.fb.nonNullable.control(baseCurr),
+      amount: this.fb.nonNullable.control(''),
+      exchange_rate: this.fb.nonNullable.control('1'),
       date: this.fb.nonNullable.control(today),
       include_in_net_worth: this.fb.nonNullable.control(true),
       note: this.fb.nonNullable.control(''),
       source_asset_id: this.fb.control<number | null>(null),
-      source_amount: this.fb.control<number | null>(null),
+      source_amount: this.fb.nonNullable.control(''),
     });
 
     this.formValues = toSignal(
@@ -127,10 +203,10 @@ export class SimpleAssetFormComponent {
       .subscribe((curr) => {
         const base = this.settingsStore.baseCurrency();
         if (curr && curr !== base) {
-          this.form.patchValue({ exchange_rate: null });
+          this.form.patchValue({ exchange_rate: '' });
           this.rateStore.loadRate({ fromCurr: curr, toCurr: base });
         } else if (curr === base) {
-          this.form.patchValue({ exchange_rate: 1.0 });
+          this.form.patchValue({ exchange_rate: '1' });
         }
       });
 
@@ -140,8 +216,8 @@ export class SimpleAssetFormComponent {
       const refRate = this.referenceRate();
       const currentRate = untracked(() => this.form.controls.exchange_rate.value);
 
-      if (autoFill && showRate && refRate !== null && currentRate === null) {
-        this.form.patchValue({ exchange_rate: refRate });
+      if (autoFill && showRate && refRate !== null && !currentRate.trim()) {
+        this.form.patchValue({ exchange_rate: String(refRate) });
       }
     });
 
@@ -171,8 +247,8 @@ export class SimpleAssetFormComponent {
       const baseCurrency = this.settingsStore.baseCurrency();
 
       if (!sourceId) {
-        if (untracked(() => this.form.controls.source_amount.value) !== null) {
-          this.form.patchValue({ source_amount: null });
+        if (untracked(() => this.form.controls.source_amount.value) !== '') {
+          this.form.patchValue({ source_amount: '' });
         }
         return;
       }
@@ -193,22 +269,80 @@ export class SimpleAssetFormComponent {
 
       if (
         nextSourceAmt !== null &&
-        untracked(() => this.form.controls.source_amount.value) !== nextSourceAmt
+        untracked(() => this.form.controls.source_amount.value) !== String(nextSourceAmt)
       ) {
-        this.form.patchValue({ source_amount: nextSourceAmt });
+        this.form.patchValue({ source_amount: String(nextSourceAmt) });
       }
+    });
+  }
+
+  getError(fieldName: string): string | null {
+    if (!this.submitted() && !this.blurredFields().has(fieldName)) {
+      return null;
+    }
+    return this.fieldErrors()[fieldName] ?? null;
+  }
+
+  onFieldBlur(fieldName: string, rawValue: unknown): void {
+    if (String(rawValue ?? '').trim()) {
+      this.markBlurred(fieldName);
+    }
+  }
+
+  onNumericBlur(fieldName: keyof SimpleAssetFormControls): void {
+    const control = this.form.controls[fieldName];
+    const raw = String(control.value ?? '');
+    if (!raw.trim()) {
+      return;
+    }
+
+    const parsed = parseNormalizedNumber(raw);
+    if (parsed.valid && parsed.value !== null) {
+      const normalizedStr = String(parsed.value);
+      if (normalizedStr !== raw) {
+        this.form.patchValue({ [fieldName]: normalizedStr } as Partial<SimpleAssetFormRawValue>);
+      }
+    }
+
+    this.markBlurred(fieldName);
+  }
+
+  onInputEnter(event: Event): void {
+    if (isImeComposing(event as KeyboardEvent)) {
+      event.preventDefault();
+    }
+  }
+
+  private markBlurred(fieldName: string): void {
+    this.blurredFields.update((set) => {
+      if (set.has(fieldName)) return set;
+      const next = new Set(set);
+      next.add(fieldName);
+      return next;
     });
   }
 
   onRateFocus(): void {
     const currentVal = this.form.controls.exchange_rate.value;
     const ref = this.referenceRate();
-    if (currentVal === null && ref !== null) {
-      this.form.patchValue({ exchange_rate: ref });
+    if (!currentVal.trim() && ref !== null) {
+      this.form.patchValue({ exchange_rate: String(ref) });
     }
   }
 
-  close(): void {
+  async close(): Promise<void> {
+    if (this.form.dirty && !this.isSubmitting()) {
+      const discard = await this.confirmDialog.openConfirm({
+        title: '放棄未儲存的變更？',
+        message: '您尚有未儲存的資產設定，確定要關閉並放棄編輯嗎？',
+        confirmText: '放棄編輯',
+        cancelText: '繼續編輯',
+        tone: 'danger',
+      });
+      if (!discard) {
+        return;
+      }
+    }
     this.modalService.close();
   }
 
@@ -216,12 +350,37 @@ export class SimpleAssetFormComponent {
     this.pendingDirection.set(dir);
   }
 
-  submit(): void {
-    if (this.form.invalid) return;
+  async submit(): Promise<void> {
+    if (this.isSubmitting()) {
+      return;
+    }
 
+    this.submitted.set(true);
+    this.submitError.set(null);
+
+    if (this.hasValidationErrors()) {
+      this.cdr.detectChanges();
+      const firstInvalid = this.hostEl.nativeElement.querySelector(
+        '[aria-invalid="true"]',
+      ) as HTMLElement | null;
+      firstInvalid?.focus();
+      return;
+    }
+
+    const raw = this.form.getRawValue();
     const payload = buildSimpleAssetPayload(
       this.assetType() as AssetType,
-      this.form.getRawValue(),
+      {
+        name: raw.name.trim(),
+        currency: raw.currency,
+        amount: parseNormalizedNumber(raw.amount).value,
+        exchange_rate: parseNormalizedNumber(raw.exchange_rate).value,
+        date: raw.date,
+        include_in_net_worth: raw.include_in_net_worth,
+        note: raw.note.trim(),
+        source_asset_id: raw.source_asset_id,
+        source_amount: parseNormalizedNumber(raw.source_amount).value,
+      },
       this.config().isLiability,
       this.settingsStore.baseCurrency(),
       this.referenceRate(),
@@ -229,7 +388,16 @@ export class SimpleAssetFormComponent {
       this.fundingSources(),
     );
 
-    void this.assetStore.addAsset(payload);
-    this.close();
+    this.isSubmitting.set(true);
+    await this.assetStore.addAsset(payload);
+    this.isSubmitting.set(false);
+
+    const storeErr = this.assetStore.error();
+    if (storeErr) {
+      this.submitError.set(storeErr);
+      return;
+    }
+
+    this.modalService.close();
   }
 }

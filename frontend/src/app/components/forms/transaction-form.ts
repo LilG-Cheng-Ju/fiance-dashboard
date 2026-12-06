@@ -1,18 +1,32 @@
-import { Component, Signal, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  Signal,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map, startWith } from 'rxjs/operators';
 import { getLocalISODate } from '../../core/helpers/date.helper';
 import { AssetView } from '../../core/models/asset.model';
+import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { ModalService } from '../../core/services/modal.service';
 import { AssetStore } from '../../core/store/asset.store';
 import { RateStore } from '../../core/store/exchange-rate.store';
 import { SettingsStore } from '../../core/store/settings.store';
 import { TransactionStore } from '../../core/store/transaction.store';
 import { estimateSourceAmount } from '../../core/utils/currency-fx.utils';
+import { formatCurrencyAmount } from '../../core/utils/format.utils';
+import { isImeComposing } from '../../core/utils/ime.utils';
+import { parseNormalizedNumber, validateNumericField } from './asset-form.utils';
 import {
-  TransactionFormValue,
   buildTransactionPayload,
   computeAmountFromPriceAndQty,
   computePriceFromAmountAndQty,
@@ -26,93 +40,152 @@ export interface TransactionFormData {
   action: string;
 }
 
+interface TransactionFormRawValue {
+  date: string;
+  price: string;
+  quantity: string;
+  amount: string;
+  exchange_rate: string;
+  source_asset_id: number | null;
+  source_amount: string;
+  note: string;
+}
+
 type TransactionFormControls = {
   date: FormControl<string>;
-  price: FormControl<number | null>;
-  quantity: FormControl<number | null>;
-  amount: FormControl<number | null>;
-  exchange_rate: FormControl<number | null>;
+  price: FormControl<string>;
+  quantity: FormControl<string>;
+  amount: FormControl<string>;
+  exchange_rate: FormControl<string>;
   source_asset_id: FormControl<number | null>;
-  source_amount: FormControl<number | null>;
+  source_amount: FormControl<string>;
   note: FormControl<string>;
 };
 
 @Component({
   selector: 'app-transaction-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReactiveFormsModule],
   templateUrl: './transaction-form.html',
   styleUrls: ['./transaction-form.scss'],
 })
 export class TransactionFormComponent {
-  private fb = inject(FormBuilder);
-  private modalService = inject(ModalService);
-  private assetStore = inject(AssetStore);
-  private transactionStore = inject(TransactionStore);
+  private readonly fb = inject(FormBuilder);
+  private readonly modalService = inject(ModalService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly assetStore = inject(AssetStore);
+  private readonly transactionStore = inject(TransactionStore);
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly cdr = inject(ChangeDetectorRef);
   readonly rateStore = inject(RateStore);
   readonly settingsStore = inject(SettingsStore);
 
-  data = input.required<TransactionFormData>();
+  readonly data = input.required<TransactionFormData>();
 
-  asset = computed(() => this.data().asset);
-  action = computed(() => this.data().action);
-  pendingDirection = signal<'RECEIVABLE' | 'PAYABLE'>('RECEIVABLE');
-  fundingSources = this.assetStore.cashAssets;
+  readonly asset = computed(() => this.data().asset);
+  readonly action = computed(() => this.data().action);
+  readonly pendingDirection = signal<'RECEIVABLE' | 'PAYABLE'>('RECEIVABLE');
+  readonly fundingSources = this.assetStore.cashAssets;
 
-  isPositiveAction = computed(() => isPositiveTransactionAction(this.action()));
-  isMarketAsset = computed(() => isMarketAssetType(this.asset().asset_type));
+  readonly isPositiveAction = computed(() => isPositiveTransactionAction(this.action()));
+  readonly isMarketAsset = computed(() => isMarketAssetType(this.asset().asset_type));
 
-  uiConfig = computed(() =>
+  readonly uiConfig = computed(() =>
     getTransactionUiConfig(this.action(), this.asset().name, this.pendingDirection()),
   );
 
-  form: FormGroup<TransactionFormControls>;
-  formValues: Signal<TransactionFormValue>;
+  readonly submitted = signal(false);
+  readonly isSubmitting = signal(false);
+  readonly submitError = signal<string | null>(null);
+  readonly blurredFields = signal<ReadonlySet<string>>(new Set());
 
-  currentCurrency = computed(() => this.asset().currency);
-  selectedSourceId = computed(() => this.formValues().source_asset_id);
+  readonly form: FormGroup<TransactionFormControls>;
+  readonly formValues: Signal<TransactionFormRawValue>;
 
-  showExchangeRate = computed(() => {
+  readonly currentCurrency = computed(() => this.asset().currency);
+  readonly selectedSourceId = computed(() => this.formValues().source_asset_id);
+
+  readonly showExchangeRate = computed(() => {
     const isForeign = this.currentCurrency() !== this.settingsStore.baseCurrency();
     return isForeign && !this.selectedSourceId();
   });
 
-  referenceRate = computed(() => {
+  readonly referenceRate = computed(() => {
     const currency = this.currentCurrency();
     const base = this.settingsStore.baseCurrency();
     if (currency === base) return null;
     return this.rateStore.rateMap()[`${currency}-${base}`] ?? null;
   });
 
-  selectedSourceCurrency = computed(() => {
+  readonly selectedSourceCurrency = computed(() => {
     const id = this.selectedSourceId();
     if (!id) return null;
     return this.fundingSources().find((a) => a.id === Number(id))?.currency ?? null;
   });
 
-  estimatedCost = computed(() => {
-    const amt = this.formValues().amount ?? 0;
-    const rate = this.formValues().exchange_rate ?? 1;
+  readonly estimatedCost = computed(() => {
+    const amt = parseNormalizedNumber(this.formValues().amount).value ?? 0;
+    const rate = parseNormalizedNumber(this.formValues().exchange_rate).value ?? 1;
     return Math.round(amt * rate);
   });
 
-  maxSellQty = computed(() => (this.action() === 'SELL' ? this.asset().quantity : null));
-  exceedsSellQty = computed(() => {
+  readonly formattedEstimatedCost = computed(() =>
+    formatCurrencyAmount(this.estimatedCost(), this.settingsStore.baseCurrency()),
+  );
+
+  readonly maxSellQty = computed(() => (this.action() === 'SELL' ? this.asset().quantity : null));
+
+  readonly formattedMaxSellQty = computed(() => {
     const maxQty = this.maxSellQty();
-    return maxQty !== null && (this.formValues().quantity ?? 0) > maxQty;
+    if (maxQty === null) return '';
+    return new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 6 }).format(maxQty);
   });
+
+  readonly fieldErrors = computed<Record<string, string | null>>(() => {
+    const val = this.formValues();
+    const maxSell = this.maxSellQty();
+    return {
+      date: val.date.trim() ? null : '請選擇交易日期',
+      price: validateNumericField(val.price, { min: 0, label: '單價' }),
+      quantity: validateNumericField(val.quantity, {
+        min: 0,
+        max: maxSell ?? undefined,
+        label: '數量',
+      }),
+      amount: validateNumericField(val.amount, {
+        required: true,
+        min: 0,
+        label: this.uiConfig().label,
+      }),
+      exchange_rate: this.showExchangeRate()
+        ? validateNumericField(val.exchange_rate, {
+            min: 0,
+            minExclusive: true,
+            label: '估值匯率',
+          })
+        : null,
+      source_amount: this.selectedSourceId()
+        ? validateNumericField(val.source_amount, { min: 0, label: '實際帳戶金額' })
+        : null,
+    };
+  });
+
+  readonly hasValidationErrors = computed(() =>
+    Object.values(this.fieldErrors()).some((msg) => msg !== null),
+  );
 
   constructor() {
     const today = getLocalISODate();
 
     this.form = this.fb.group({
-      date: this.fb.nonNullable.control(today, Validators.required),
-      price: this.fb.control<number | null>(null),
-      quantity: this.fb.control<number | null>(null),
-      amount: this.fb.control<number | null>(null, [Validators.required, Validators.min(0)]),
-      exchange_rate: this.fb.control<number | null>(null),
+      date: this.fb.nonNullable.control(today),
+      price: this.fb.nonNullable.control(''),
+      quantity: this.fb.nonNullable.control(''),
+      amount: this.fb.nonNullable.control(''),
+      exchange_rate: this.fb.nonNullable.control(''),
       source_asset_id: this.fb.control<number | null>(null),
-      source_amount: this.fb.control<number | null>(null),
+      source_amount: this.fb.nonNullable.control(''),
       note: this.fb.nonNullable.control(''),
     });
 
@@ -142,19 +215,65 @@ export class TransactionFormComponent {
       const refRate = this.referenceRate();
       const currentRate = untracked(() => this.form.controls.exchange_rate.value);
 
-      if (autoFill && showRate && refRate !== null && currentRate === null) {
-        this.form.patchValue({ exchange_rate: refRate });
+      if (autoFill && showRate && refRate !== null && !currentRate.trim()) {
+        this.form.patchValue({ exchange_rate: String(refRate) });
       }
+    });
+  }
+
+  getError(fieldName: string): string | null {
+    if (!this.submitted() && !this.blurredFields().has(fieldName)) {
+      return null;
+    }
+    return this.fieldErrors()[fieldName] ?? null;
+  }
+
+  onNumericBlur(fieldName: keyof TransactionFormControls): void {
+    const control = this.form.controls[fieldName];
+    const raw = String(control.value ?? '');
+    if (!raw.trim()) {
+      return;
+    }
+
+    const parsed = parseNormalizedNumber(raw);
+    if (parsed.valid && parsed.value !== null) {
+      const normalizedStr = String(parsed.value);
+      if (normalizedStr !== raw) {
+        this.form.patchValue({ [fieldName]: normalizedStr } as Partial<TransactionFormRawValue>);
+      }
+    }
+
+    this.markBlurred(fieldName);
+  }
+
+  onFieldBlur(fieldName: string, rawValue: unknown): void {
+    if (String(rawValue ?? '').trim()) {
+      this.markBlurred(fieldName);
+    }
+  }
+
+  onInputEnter(event: Event): void {
+    if (isImeComposing(event as KeyboardEvent)) {
+      event.preventDefault();
+    }
+  }
+
+  private markBlurred(fieldName: string): void {
+    this.blurredFields.update((set) => {
+      if (set.has(fieldName)) return set;
+      const next = new Set(set);
+      next.add(fieldName);
+      return next;
     });
   }
 
   private updateSourceAmountEstimate(): void {
     const sourceId = this.selectedSourceId();
-    const amount = this.formValues().amount ?? 0;
+    const amount = parseNormalizedNumber(this.formValues().amount).value ?? 0;
 
     if (!sourceId || amount <= 0) {
-      if (untracked(() => this.form.controls.source_amount.value) !== null && !sourceId) {
-        this.form.patchValue({ source_amount: null }, { emitEvent: false });
+      if (untracked(() => this.form.controls.source_amount.value) !== '' && !sourceId) {
+        this.form.patchValue({ source_amount: '' }, { emitEvent: false });
       }
       return;
     }
@@ -172,9 +291,9 @@ export class TransactionFormComponent {
 
     if (
       nextSourceAmt !== null &&
-      untracked(() => this.form.controls.source_amount.value) !== nextSourceAmt
+      untracked(() => this.form.controls.source_amount.value) !== String(nextSourceAmt)
     ) {
-      this.form.patchValue({ source_amount: nextSourceAmt }, { emitEvent: false });
+      this.form.patchValue({ source_amount: String(nextSourceAmt) }, { emitEvent: false });
     }
   }
 
@@ -184,12 +303,11 @@ export class TransactionFormComponent {
       return;
     }
 
-    const calcAmount = computeAmountFromPriceAndQty(
-      this.form.controls.price.value,
-      this.form.controls.quantity.value,
-    );
+    const price = parseNormalizedNumber(this.form.controls.price.value).value;
+    const qty = parseNormalizedNumber(this.form.controls.quantity.value).value;
+    const calcAmount = computeAmountFromPriceAndQty(price, qty);
     if (calcAmount !== null) {
-      this.form.patchValue({ amount: calcAmount }, { emitEvent: false });
+      this.form.patchValue({ amount: String(calcAmount) });
     }
     this.updateSourceAmountEstimate();
   }
@@ -200,12 +318,11 @@ export class TransactionFormComponent {
       return;
     }
 
-    const price = computePriceFromAmountAndQty(
-      this.form.controls.amount.value,
-      this.form.controls.quantity.value,
-    );
+    const amount = parseNormalizedNumber(this.form.controls.amount.value).value;
+    const qty = parseNormalizedNumber(this.form.controls.quantity.value).value;
+    const price = computePriceFromAmountAndQty(amount, qty);
     if (price !== null) {
-      this.form.patchValue({ price }, { emitEvent: false });
+      this.form.patchValue({ price: String(price) });
     }
     this.updateSourceAmountEstimate();
   }
@@ -214,19 +331,31 @@ export class TransactionFormComponent {
     const currentBalance = this.asset().book_value;
     if (currentBalance >= 0) return;
 
-    this.form.patchValue({ amount: Math.abs(currentBalance) });
+    this.form.patchValue({ amount: String(Math.abs(currentBalance)) });
     this.updateSourceAmountEstimate();
   }
 
   onRateFocus(): void {
     const currentVal = this.form.controls.exchange_rate.value;
     const ref = this.referenceRate();
-    if (currentVal === null && ref !== null) {
-      this.form.patchValue({ exchange_rate: ref });
+    if (!currentVal.trim() && ref !== null) {
+      this.form.patchValue({ exchange_rate: String(ref) });
     }
   }
 
-  close(): void {
+  async close(): Promise<void> {
+    if (this.form.dirty && !this.isSubmitting()) {
+      const discard = await this.confirmDialog.openConfirm({
+        title: '放棄未儲存的變更？',
+        message: '您尚有未儲存的交易內容，確定要關閉並放棄編輯嗎？',
+        confirmText: '放棄編輯',
+        cancelText: '繼續編輯',
+        tone: 'danger',
+      });
+      if (!discard) {
+        return;
+      }
+    }
     this.modalService.close();
   }
 
@@ -235,21 +364,51 @@ export class TransactionFormComponent {
   }
 
   async submit(): Promise<void> {
-    if (this.form.invalid || this.exceedsSellQty()) return;
+    if (this.isSubmitting()) {
+      return;
+    }
 
+    this.submitted.set(true);
+    this.submitError.set(null);
+
+    if (this.hasValidationErrors()) {
+      this.cdr.detectChanges();
+      const firstInvalid = this.hostEl.nativeElement.querySelector(
+        '[aria-invalid="true"]',
+      ) as HTMLElement | null;
+      firstInvalid?.focus();
+      return;
+    }
+
+    const raw = this.form.getRawValue();
     const payload = buildTransactionPayload({
       asset: this.asset(),
       action: this.action(),
       pendingDirection: this.pendingDirection(),
       isPositiveAction: this.isPositiveAction(),
       showExchangeRate: this.showExchangeRate(),
-      formValue: this.form.getRawValue(),
+      formValue: {
+        date: raw.date,
+        price: parseNormalizedNumber(raw.price).value,
+        quantity: parseNormalizedNumber(raw.quantity).value,
+        amount: parseNormalizedNumber(raw.amount).value,
+        exchange_rate: parseNormalizedNumber(raw.exchange_rate).value,
+        source_asset_id: raw.source_asset_id,
+        source_amount: parseNormalizedNumber(raw.source_amount).value,
+        note: raw.note.trim(),
+      },
       fundingSources: this.fundingSources(),
     });
 
+    this.isSubmitting.set(true);
     const created = await this.transactionStore.addTransaction(payload);
+    this.isSubmitting.set(false);
+
     if (created) {
-      this.close();
+      this.modalService.close();
+      return;
     }
+
+    this.submitError.set(this.transactionStore.error() || '交易送出失敗，請稍後再試。');
   }
 }
