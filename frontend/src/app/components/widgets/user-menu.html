@@ -38,9 +38,10 @@
     [cdkConnectedOverlayViewportMargin]="12"
     (overlayOutsideClick)="onOutsideClick($event)"
     (overlayKeydown)="onOverlayKeydown($event)"
+    (attach)="onOverlayAttach()"
     (detach)="closeMenu(false)"
   >
-    <div class="dropdown" cdkMenu aria-label="帳號選單">
+    <div class="dropdown" cdkMenu aria-label="帳號選單" (keydown.tab)="closeMenu(false)">
       <div class="menu-header">
         <div class="avatar-lg" aria-hidden="true">
           @if (user()?.photoURL; as photoUrl) {

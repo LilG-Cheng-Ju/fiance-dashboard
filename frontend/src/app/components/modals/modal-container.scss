@@ -9,7 +9,7 @@
   height: 100dvh;
   padding: var(--space-4);
   padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
-  background-color: rgba(11, 19, 32, 0.56);
+  background-color: var(--color-scrim);
   display: flex;
   align-items: center;
   justify-content: center;

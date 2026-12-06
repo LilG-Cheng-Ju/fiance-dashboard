@@ -39,6 +39,7 @@ export class UserMenuComponent {
   private readonly modalService = inject(ModalService);
   private readonly router = inject(Router);
   private readonly avatarBtn = viewChild<ElementRef<HTMLButtonElement>>('avatarBtn');
+  private readonly menuRef = viewChild(CdkMenu);
 
   readonly authStore = inject(AuthStore);
   readonly releaseNotes = inject(ReleaseNotesService);
@@ -85,6 +86,12 @@ export class UserMenuComponent {
     }
   }
 
+  protected onOverlayAttach(): void {
+    queueMicrotask(() => {
+      this.menuRef()?.focusFirstItem('keyboard');
+    });
+  }
+
   protected onOutsideClick(event: MouseEvent): void {
     if (!isClickInsideElement(event, this.avatarBtn()?.nativeElement)) {
       this.closeMenu(false);
@@ -105,12 +112,12 @@ export class UserMenuComponent {
   }
 
   onSettings(): void {
-    this.closeMenu(false);
+    this.focusAvatarAndClose();
     this.modalService.open(SettingsModalComponent, undefined, { ariaLabel: '系統設定' });
   }
 
   onReleaseNotes(): void {
-    this.closeMenu(false);
+    this.focusAvatarAndClose();
     this.modalService.open(ReleaseNotesModalComponent, undefined, { ariaLabel: '版本更新紀錄' });
   }
 
@@ -120,7 +127,15 @@ export class UserMenuComponent {
   }
 
   onRedeemCode(): void {
-    this.closeMenu(false);
+    this.focusAvatarAndClose();
     this.modalService.open(FriendCodePromptComponent, undefined, { ariaLabel: '兌換小G之友序號' });
+  }
+
+  private focusAvatarAndClose(): void {
+    this.closeMenu(false);
+    const btn = this.avatarBtn()?.nativeElement;
+    if (btn && btn.isConnected) {
+      btn.focus();
+    }
   }
 }

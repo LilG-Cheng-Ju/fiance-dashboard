@@ -9,6 +9,7 @@ import { ModalService } from './modal.service';
   standalone: true,
   template: `
     <div class="dummy-dialog">
+      <h3>測試標題</h3>
       <button type="button" class="inner-btn">Inner Action</button>
     </div>
   `,
@@ -51,7 +52,7 @@ describe('ModalService & ModalContainerComponent', () => {
     expect(service.stack()).toEqual([]);
   });
 
-  it('renders dialog ARIA attributes, dismisses on Escape, and restores focus to opener', async () => {
+  it('derives aria-labelledby from heading when ariaLabel is omitted, dismisses on Escape below cdk-overlay z-index, and restores focus', async () => {
     const service = TestBed.inject(ModalService);
     const fixture = TestBed.createComponent(ModalContainerComponent);
 
@@ -61,14 +62,21 @@ describe('ModalService & ModalContainerComponent', () => {
     document.body.appendChild(opener);
     opener.focus();
 
-    service.open(DummyModalComponent, { label: 'test' }, { ariaLabel: '測試對話框' });
+    service.open(DummyModalComponent, { label: 'test' });
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const dialog = (fixture.nativeElement as HTMLElement).querySelector('[role="dialog"]');
+    const hostEl = fixture.nativeElement as HTMLElement;
+    const overlay = hostEl.querySelector<HTMLElement>('.modal-overlay');
+    const dialog = hostEl.querySelector<HTMLElement>('[role="dialog"]');
+    const heading = hostEl.querySelector<HTMLElement>('h3');
+
+    expect(overlay?.style.zIndex).toBe('900');
     expect(dialog).not.toBeNull();
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
-    expect(dialog?.getAttribute('aria-label')).toBe('測試對話框');
+    expect(heading?.id).toBeTruthy();
+    expect(dialog?.getAttribute('aria-labelledby')).toBe(heading?.id);
+    expect(dialog?.getAttribute('aria-label')).toBeNull();
 
     // Escape during IME composition must not close the dialog.
     const imeEscape = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true });
@@ -78,6 +86,7 @@ describe('ModalService & ModalContainerComponent', () => {
 
     const escapeEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
     document.dispatchEvent(escapeEvent);
+    await Promise.resolve();
     fixture.detectChanges();
     expect(service.isOpen()).toBe(false);
 
@@ -85,5 +94,25 @@ describe('ModalService & ModalContainerComponent', () => {
     expect(document.activeElement).toBe(opener);
 
     opener.remove();
+  });
+
+  it('consults close guards on requestClose and keeps modal open when guard returns false', async () => {
+    const service = TestBed.inject(ModalService);
+    let allowClose = false;
+    const guard = vi.fn(async () => allowClose);
+
+    service.open(DummyModalComponent);
+    const unregister = service.registerCloseGuard(guard);
+
+    expect(await service.requestClose()).toBe(false);
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(service.isOpen()).toBe(true);
+
+    allowClose = true;
+    expect(await service.requestClose()).toBe(true);
+    expect(guard).toHaveBeenCalledTimes(2);
+    expect(service.isOpen()).toBe(false);
+
+    unregister();
   });
 });

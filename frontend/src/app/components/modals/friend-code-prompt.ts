@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   inject,
   input,
@@ -27,7 +28,9 @@ export interface FriendCodePromptData {
 export class FriendCodePromptComponent {
   private readonly modalService = inject(ModalService);
   private readonly authStore = inject(AuthStore);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
+  private autoCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly data = input<FriendCodePromptData | null>(null);
 
@@ -39,6 +42,15 @@ export class FriendCodePromptComponent {
   readonly isLoading = signal(false);
   readonly errorMsg = signal<string | null>(null);
   readonly isSuccess = signal(false);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.autoCloseTimer !== null) {
+        clearTimeout(this.autoCloseTimer);
+        this.autoCloseTimer = null;
+      }
+    });
+  }
 
   onCodeInput(): void {
     const trimmed = this.codeControl.value.trim();
@@ -92,7 +104,13 @@ export class FriendCodePromptComponent {
 
     if (result.ok) {
       this.isSuccess.set(true);
-      setTimeout(() => this.close(), 2000);
+      if (this.autoCloseTimer !== null) {
+        clearTimeout(this.autoCloseTimer);
+      }
+      this.autoCloseTimer = setTimeout(() => {
+        this.autoCloseTimer = null;
+        this.close();
+      }, 2000);
     } else {
       this.errorMsg.set(result.error);
     }
