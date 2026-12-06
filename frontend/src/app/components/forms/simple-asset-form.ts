@@ -1,10 +1,11 @@
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   Signal,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -76,7 +77,7 @@ export class SimpleAssetFormComponent {
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly assetStore = inject(AssetStore);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private isConfirmingClose = false;
 
@@ -376,11 +377,15 @@ export class SimpleAssetFormComponent {
     this.submitError.set(null);
 
     if (this.hasValidationErrors()) {
-      this.cdr.detectChanges();
-      const firstInvalid = this.hostEl.nativeElement.querySelector(
-        '[aria-invalid="true"]',
-      ) as HTMLElement | null;
-      firstInvalid?.focus();
+      afterNextRender(
+        () => {
+          const firstInvalid = this.hostEl.nativeElement.querySelector(
+            '[aria-invalid="true"]',
+          ) as HTMLElement | null;
+          firstInvalid?.focus();
+        },
+        { injector: this.injector },
+      );
       return;
     }
 

@@ -6,7 +6,7 @@
     </button>
   </header>
 
-  <form [formGroup]="form" (ngSubmit)="submit()" class="form-body">
+  <form (submit)="submit($event)" class="form-body" novalidate>
     @if (submitError(); as err) {
       <div class="error-banner" role="alert">{{ err }}</div>
     } @else if (submitted() && hasValidationErrors()) {
@@ -20,11 +20,11 @@
           id="market-name"
           type="text"
           class="field-input"
-          formControlName="name"
+          [formField]="assetForm.name"
           [placeholder]="'例如：' + config().nameExample"
           [attr.aria-invalid]="getError('name') ? 'true' : null"
           [attr.aria-describedby]="getError('name') ? 'market-name-error' : null"
-          (blur)="onFieldBlur('name', form.controls.name.value)"
+          (blur)="onFieldBlur('name', model().name)"
           (keydown.enter)="onInputEnter($event)"
         />
         @if (getError('name'); as err) {
@@ -37,7 +37,12 @@
       @if (assetType() === 'STOCK') {
         <div class="field group-region">
           <label class="field-label" for="market-region">市場</label>
-          <select id="market-region" class="field-input" formControlName="region">
+          <select
+            id="market-region"
+            class="field-input"
+            [formField]="assetForm.region"
+            (change)="onRegionChange($event)"
+          >
             <option value="TW">台股 (TW)</option>
             <option value="US">美股 (US)</option>
             <option value="JP">日股 (JP)</option>
@@ -54,7 +59,7 @@
             id="market-symbol"
             type="text"
             class="field-input field-symbol"
-            formControlName="symbol"
+            [formField]="assetForm.symbol"
             (keydown.enter)="onInputEnter($event)"
           />
         </div>
@@ -63,7 +68,7 @@
           <select
             id="market-currency"
             class="field-input"
-            formControlName="currency"
+            [formField]="assetForm.currency"
             [class.is-locked]="isCurrencyLocked()"
             [attr.aria-disabled]="isCurrencyLocked() ? 'true' : null"
             [tabindex]="isCurrencyLocked() ? -1 : 0"
@@ -87,15 +92,20 @@
                 type="text"
                 inputmode="decimal"
                 class="field-input tabular-nums"
-                formControlName="quantity"
+                [formField]="assetForm.quantity"
                 placeholder="0"
                 [attr.aria-invalid]="getError('quantity') ? 'true' : null"
                 [attr.aria-describedby]="getError('quantity') ? 'market-quantity-error' : null"
+                (input)="onQuantityInput($event)"
                 (blur)="onNumericBlur('quantity')"
                 (keydown.enter)="onInputEnter($event)"
               />
               <label class="sr-only" for="market-gold-unit">黃金單位</label>
-              <select id="market-gold-unit" formControlName="gold_unit">
+              <select
+                id="market-gold-unit"
+                [formField]="assetForm.gold_unit"
+                (change)="onGoldUnitChange($event)"
+              >
                 <option value="gram">克</option>
                 <option value="oz">盎司</option>
               </select>
@@ -106,10 +116,11 @@
               type="text"
               inputmode="decimal"
               class="field-input tabular-nums"
-              formControlName="quantity"
+              [formField]="assetForm.quantity"
               placeholder="0"
               [attr.aria-invalid]="getError('quantity') ? 'true' : null"
               [attr.aria-describedby]="getError('quantity') ? 'market-quantity-error' : null"
+              (input)="onQuantityInput($event)"
               (blur)="onNumericBlur('quantity')"
               (keydown.enter)="onInputEnter($event)"
             />
@@ -126,7 +137,8 @@
             type="text"
             inputmode="decimal"
             class="field-input tabular-nums"
-            formControlName="price"
+            [formField]="assetForm.price"
+            (input)="onPriceInput($event)"
             (focus)="onPriceFocus()"
             (blur)="onNumericBlur('price')"
             (keydown.enter)="onInputEnter($event)"
@@ -148,10 +160,11 @@
             type="text"
             inputmode="decimal"
             class="total-native-input tabular-nums"
-            formControlName="total_native_cost"
+            [formField]="assetForm.total_native_cost"
             placeholder="0.00"
             [attr.aria-invalid]="getError('total_native_cost') ? 'true' : null"
             [attr.aria-describedby]="getError('total_native_cost') ? 'market-total-error' : null"
+            (input)="onTotalCostInput($event)"
             (blur)="onNumericBlur('total_native_cost')"
             (keydown.enter)="onInputEnter($event)"
           />
@@ -176,12 +189,12 @@
         <select
           id="market-source-asset"
           class="field-input"
-          formControlName="source_asset_id"
-          (change)="onSourceAssetChange()"
+          [formField]="assetForm.source_asset_id"
+          (change)="onSourceAssetChange($event)"
         >
-          <option [ngValue]="null">無（獨立新增）</option>
+          <option value="">無（獨立新增）</option>
           @for (source of fundingSources(); track source.id) {
-            <option [ngValue]="source.id">{{ source.name }}（{{ source.currency }}）</option>
+            <option [value]="'' + source.id">{{ source.name }}（{{ source.currency }}）</option>
           }
         </select>
       </div>
@@ -195,7 +208,7 @@
               type="text"
               inputmode="decimal"
               class="field-input tabular-nums"
-              formControlName="source_amount"
+              [formField]="assetForm.source_amount"
               [attr.aria-invalid]="getError('source_amount') ? 'true' : null"
               [attr.aria-describedby]="getError('source_amount') ? 'market-source-amount-error' : null"
               (blur)="onNumericBlur('source_amount')"
@@ -223,7 +236,7 @@
     <div class="row">
       <div class="field group-name">
         <label class="field-label" for="market-date">日期</label>
-        <input id="market-date" type="date" class="field-input tabular-nums" formControlName="date" />
+        <input id="market-date" type="date" class="field-input tabular-nums" [formField]="assetForm.date" />
       </div>
       <div class="field group-currency toggle-field">
         <div class="label-row">
@@ -233,7 +246,7 @@
         </div>
         <div class="switch-wrapper">
           <label class="switch">
-            <input id="market-include-net-worth" type="checkbox" formControlName="include_in_net_worth" />
+            <input id="market-include-net-worth" type="checkbox" [formField]="assetForm.include_in_net_worth" />
             <span class="slider"></span>
           </label>
         </div>
@@ -246,7 +259,7 @@
         id="market-note"
         type="text"
         class="field-input"
-        formControlName="note"
+        [formField]="assetForm.note"
         (keydown.enter)="onInputEnter($event)"
         placeholder="輸入資產備註…"
       />

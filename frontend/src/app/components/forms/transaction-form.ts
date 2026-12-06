@@ -1,10 +1,11 @@
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   Signal,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -78,7 +79,7 @@ export class TransactionFormComponent {
   private readonly assetStore = inject(AssetStore);
   private readonly transactionStore = inject(TransactionStore);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   readonly rateStore = inject(RateStore);
   readonly settingsStore = inject(SettingsStore);
@@ -389,11 +390,15 @@ export class TransactionFormComponent {
     this.submitError.set(null);
 
     if (this.hasValidationErrors()) {
-      this.cdr.detectChanges();
-      const firstInvalid = this.hostEl.nativeElement.querySelector(
-        '[aria-invalid="true"]',
-      ) as HTMLElement | null;
-      firstInvalid?.focus();
+      afterNextRender(
+        () => {
+          const firstInvalid = this.hostEl.nativeElement.querySelector(
+            '[aria-invalid="true"]',
+          ) as HTMLElement | null;
+          firstInvalid?.focus();
+        },
+        { injector: this.injector },
+      );
       return;
     }
 

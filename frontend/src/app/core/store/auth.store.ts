@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { tapResponse } from '@ngrx/operators';
 import {
@@ -71,9 +71,8 @@ export const AuthStore = signalStore(
     };
 
     return {
-      _connectUserStream: rxMethod<void>(
+      _syncBackendUser: rxMethod<UserProfile | null>(
         pipe(
-          switchMap(() => authService.user$),
           switchMap((user) => {
             if (!user) {
               resetSessionStores();
@@ -193,7 +192,16 @@ export const AuthStore = signalStore(
 
   withHooks({
     onInit(store) {
-      store._connectUserStream();
+      const authService = inject(AuthService);
+      effect(() => {
+        if (!authService.authResolved()) {
+          return;
+        }
+        const user = authService.user();
+        untracked(() => {
+          store._syncBackendUser(user);
+        });
+      });
     },
   }),
 );

@@ -1,25 +1,25 @@
+import { DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   Signal,
+  afterNextRender,
   computed,
   effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { combineLatest, of } from 'rxjs';
-import { debounceTime, distinctUntilChanged, map, startWith, switchMap } from 'rxjs/operators';
+import { FormField, form } from '@angular/forms/signals';
+import { firstValueFrom } from 'rxjs';
 import { getLocalISODate } from '../../core/helpers/date.helper';
 import { AssetType } from '../../core/models/asset.model';
-import { MarketService } from '../../core/services/market.service';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
+import { MarketService } from '../../core/services/market.service';
 import { ModalService } from '../../core/services/modal.service';
 import { AssetStore } from '../../core/store/asset.store';
 import { RateStore } from '../../core/store/exchange-rate.store';
@@ -41,7 +41,7 @@ interface MarketFormConfig {
   nameExample: string;
 }
 
-interface MarketAssetFormRawValue {
+export interface MarketAssetFormModel {
   name: string;
   symbol: string;
   region: string;
@@ -50,28 +50,14 @@ interface MarketAssetFormRawValue {
   price: string;
   quantity: string;
   total_native_cost: string;
-  source_asset_id: number | null;
+  source_asset_id: string;
   source_amount: string;
   date: string;
   include_in_net_worth: boolean;
   note: string;
 }
 
-type MarketAssetFormControls = {
-  name: FormControl<string>;
-  symbol: FormControl<string>;
-  region: FormControl<string>;
-  currency: FormControl<string>;
-  gold_unit: FormControl<string>;
-  price: FormControl<string>;
-  quantity: FormControl<string>;
-  total_native_cost: FormControl<string>;
-  source_asset_id: FormControl<number | null>;
-  source_amount: FormControl<string>;
-  date: FormControl<string>;
-  include_in_net_worth: FormControl<boolean>;
-  note: FormControl<string>;
-};
+type NumericMarketField = 'price' | 'quantity' | 'total_native_cost' | 'source_amount';
 
 const MARKET_CONFIG_MAP: Record<string, MarketFormConfig> = {
   STOCK: { title: '新增股票 / 基金', nameExample: '台積電' },
@@ -83,18 +69,17 @@ const MARKET_CONFIG_MAP: Record<string, MarketFormConfig> = {
   selector: 'app-market-asset-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, ReactiveFormsModule, InfoTooltipComponent],
+  imports: [DecimalPipe, FormField, InfoTooltipComponent],
   templateUrl: './market-asset-form.html',
   styleUrls: ['./simple-asset-form.scss'],
 })
 export class MarketAssetFormComponent {
-  private readonly fb = inject(FormBuilder);
   private readonly modalService = inject(ModalService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly assetStore = inject(AssetStore);
   private readonly marketService = inject(MarketService);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private isConfirmingClose = false;
 
@@ -107,32 +92,49 @@ export class MarketAssetFormComponent {
 
   readonly config = computed(() => MARKET_CONFIG_MAP[this.assetType()] || MARKET_CONFIG_MAP['STOCK']);
 
+  readonly model = signal<MarketAssetFormModel>({
+    name: '',
+    symbol: '',
+    region: 'TW',
+    currency: 'TWD',
+    gold_unit: 'gram',
+    price: '',
+    quantity: '',
+    total_native_cost: '',
+    source_asset_id: '',
+    source_amount: '',
+    date: getLocalISODate(),
+    include_in_net_worth: true,
+    note: '',
+  });
+  readonly assetForm = form(this.model);
+
   readonly submitted = signal(false);
   readonly isSubmitting = signal(false);
   readonly submitError = signal<string | null>(null);
   readonly blurredFields = signal<ReadonlySet<string>>(new Set());
-
-  readonly form: FormGroup<MarketAssetFormControls>;
-  readonly formValues: Signal<MarketAssetFormRawValue>;
   readonly referencePrice = signal<number | null>(null);
 
-  readonly currentCurrency = computed(() => this.formValues().currency || 'USD');
-  readonly selectedSourceId = computed(() => this.formValues().source_asset_id);
+  readonly currentCurrency = computed(() => this.model().currency || 'USD');
+  readonly selectedSourceId = computed<number | null>(() => {
+    const raw = this.model().source_asset_id;
+    return raw ? Number(raw) : null;
+  });
   readonly sourceAmountValue = computed(
-    () => parseNormalizedNumber(this.formValues().source_amount).value,
+    () => parseNormalizedNumber(this.model().source_amount).value,
   );
   readonly totalNativeCostValue = computed(
-    () => parseNormalizedNumber(this.formValues().total_native_cost).value ?? 0,
+    () => parseNormalizedNumber(this.model().total_native_cost).value ?? 0,
   );
 
   readonly isCurrencyLocked = computed(() =>
-    isMarketCurrencyLocked(this.assetType(), this.formValues().region),
+    isMarketCurrencyLocked(this.assetType(), this.model().region),
   );
 
   readonly selectedSourceCurrency = computed(() => {
     const id = this.selectedSourceId();
     if (!id) return null;
-    return this.fundingSources().find((a) => a.id === Number(id))?.currency ?? null;
+    return this.fundingSources().find((a) => a.id === id)?.currency ?? null;
   });
 
   readonly impliedExchangeRate = computed(() =>
@@ -145,7 +147,7 @@ export class MarketAssetFormComponent {
   );
 
   readonly fieldErrors = computed<Record<string, string | null>>(() => {
-    const val = this.formValues();
+    const val = this.model();
     return {
       name: val.name.trim() ? null : '請輸入資產名稱',
       currency: val.currency.trim() ? null : '請選擇計價幣別',
@@ -172,34 +174,6 @@ export class MarketAssetFormComponent {
   );
 
   constructor() {
-    const today = getLocalISODate();
-
-    this.form = this.fb.group({
-      name: this.fb.nonNullable.control(''),
-      symbol: this.fb.nonNullable.control(''),
-      region: this.fb.nonNullable.control('TW'),
-      currency: this.fb.nonNullable.control('TWD'),
-      gold_unit: this.fb.nonNullable.control('gram'),
-      price: this.fb.nonNullable.control(''),
-      quantity: this.fb.nonNullable.control(''),
-      total_native_cost: this.fb.nonNullable.control(''),
-      source_asset_id: this.fb.control<number | null>(null),
-      source_amount: this.fb.nonNullable.control(''),
-      date: this.fb.nonNullable.control(today),
-      include_in_net_worth: this.fb.nonNullable.control(true),
-      note: this.fb.nonNullable.control(''),
-    });
-
-    this.formValues = toSignal(
-      this.form.valueChanges.pipe(
-        startWith(this.form.getRawValue()),
-        map(() => this.form.getRawValue()),
-      ),
-      { initialValue: this.form.getRawValue() },
-    );
-
-    this.setupFormSubscriptions();
-
     effect(() => {
       const curr = this.currentCurrency();
       const base = this.settingsStore.baseCurrency();
@@ -212,11 +186,42 @@ export class MarketAssetFormComponent {
       const sourceId = this.selectedSourceId();
       const base = this.settingsStore.baseCurrency();
       if (sourceId) {
-        const sourceAsset = this.fundingSources().find((a) => a.id === Number(sourceId));
+        const sourceAsset = this.fundingSources().find((a) => a.id === sourceId);
         if (sourceAsset && sourceAsset.currency !== base) {
           this.rateStore.loadRate({ fromCurr: sourceAsset.currency, toCurr: base });
         }
       }
+    });
+
+    effect((onCleanup) => {
+      const type = this.assetType();
+      const sym = this.model().symbol.trim();
+      const region = this.model().region;
+
+      if (type !== 'STOCK' || !sym || !['TW', 'US', 'JP'].includes(region)) {
+        this.referencePrice.set(null);
+        return;
+      }
+
+      let cancelled = false;
+      const timer = setTimeout(() => {
+        void firstValueFrom(this.marketService.fetchBatchPrices([{ ticker: sym, region }]))
+          .then((res) => {
+            if (!cancelled) {
+              this.referencePrice.set(res[sym]?.price ?? null);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) {
+              this.referencePrice.set(null);
+            }
+          });
+      }, 500);
+
+      onCleanup(() => {
+        cancelled = true;
+        clearTimeout(timer);
+      });
     });
 
     const unregisterGuard = this.modalService.registerCloseGuard(() =>
@@ -238,9 +243,8 @@ export class MarketAssetFormComponent {
     }
   }
 
-  onNumericBlur(fieldName: keyof MarketAssetFormControls): void {
-    const control = this.form.controls[fieldName];
-    const raw = String(control.value ?? '');
+  onNumericBlur(fieldName: NumericMarketField): void {
+    const raw = String(this.model()[fieldName] ?? '');
     if (!raw.trim()) {
       return;
     }
@@ -249,7 +253,7 @@ export class MarketAssetFormComponent {
     if (parsed.valid && parsed.value !== null) {
       const normalizedStr = String(parsed.value);
       if (normalizedStr !== raw) {
-        this.form.patchValue({ [fieldName]: normalizedStr } as Partial<MarketAssetFormRawValue>);
+        this.model.update((m) => ({ ...m, [fieldName]: normalizedStr }));
       }
     }
 
@@ -262,155 +266,81 @@ export class MarketAssetFormComponent {
     }
   }
 
-  private markBlurred(fieldName: string): void {
-    this.blurredFields.update((set) => {
-      if (set.has(fieldName)) return set;
-      const next = new Set(set);
-      next.add(fieldName);
-      return next;
-    });
+  onRegionChange(event: Event): void {
+    const region = (event.target as HTMLSelectElement).value;
+    const nextCurrency = getCurrencyForStockRegion(region);
+    if (nextCurrency) {
+      this.model.update((m) => ({ ...m, region, currency: nextCurrency }));
+      this.updateSourceAmountEstimate();
+    }
   }
 
-  private setupFormSubscriptions(): void {
-    this.form.controls.region.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((region) => {
-        const nextCurrency = getCurrencyForStockRegion(region);
-        if (nextCurrency) {
-          this.form.patchValue({ currency: nextCurrency });
-        }
-      });
-
-    this.form.controls.gold_unit.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((unit) => {
-        if (unit === 'gram') this.form.patchValue({ currency: 'TWD' });
-        else if (unit === 'oz') this.form.patchValue({ currency: 'USD' });
-      });
-
-    this.form.controls.price.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((priceRaw) => {
-        const price = parseNormalizedNumber(priceRaw).value;
-        const qty = parseNormalizedNumber(this.form.controls.quantity.value).value;
-        if (price !== null && qty !== null) {
-          this.form.patchValue(
-            { total_native_cost: String(parseFloat((price * qty).toFixed(2))) },
-            { emitEvent: false },
-          );
-          this.updateSourceAmountEstimate();
-        }
-      });
-
-    this.form.controls.quantity.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((qtyRaw) => {
-        const qty = parseNormalizedNumber(qtyRaw).value;
-        const price = parseNormalizedNumber(this.form.controls.price.value).value;
-        if (price !== null && qty !== null) {
-          this.form.patchValue(
-            { total_native_cost: String(parseFloat((price * qty).toFixed(2))) },
-            { emitEvent: false },
-          );
-          this.updateSourceAmountEstimate();
-        } else if (qty !== null && price === null) {
-          const total = parseNormalizedNumber(this.form.controls.total_native_cost.value).value;
-          if (total !== null && qty > 0) {
-            this.form.patchValue({ price: String(total / qty) }, { emitEvent: false });
-            this.updateSourceAmountEstimate();
-          }
-        }
-      });
-
-    this.form.controls.total_native_cost.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((totalRaw) => {
-        const total = parseNormalizedNumber(totalRaw).value;
-        const qty = parseNormalizedNumber(this.form.controls.quantity.value).value;
-        if (total !== null && qty !== null && qty > 0) {
-          this.form.patchValue({ price: String(total / qty) }, { emitEvent: false });
-          this.updateSourceAmountEstimate();
-        }
-      });
-
-    combineLatest([
-      this.form.controls.symbol.valueChanges.pipe(startWith(this.form.controls.symbol.value)),
-      this.form.controls.region.valueChanges.pipe(startWith(this.form.controls.region.value)),
-    ])
-      .pipe(
-        debounceTime(500),
-        distinctUntilChanged((prev, curr) => prev[0] === curr[0] && prev[1] === curr[1]),
-        switchMap(([symbol, region]) => {
-          if (this.assetType() === 'STOCK' && symbol && ['TW', 'US', 'JP'].includes(region)) {
-            return this.marketService.fetchBatchPrices([{ ticker: symbol, region }]);
-          }
-          return of(null);
-        }),
-        takeUntilDestroyed(),
-      )
-      .subscribe((res) => {
-        const sym = this.form.controls.symbol.value;
-        this.referencePrice.set(res && res[sym] ? res[sym].price : null);
-      });
+  onGoldUnitChange(event: Event): void {
+    const unit = (event.target as HTMLSelectElement).value;
+    const nextCurrency = unit === 'gram' ? 'TWD' : unit === 'oz' ? 'USD' : null;
+    if (nextCurrency) {
+      this.model.update((m) => ({ ...m, gold_unit: unit, currency: nextCurrency }));
+      this.updateSourceAmountEstimate();
+    }
   }
 
-  private updateSourceAmountEstimate(): void {
-    const sourceId = this.form.controls.source_asset_id.value;
-    const nativeCost = parseNormalizedNumber(this.form.controls.total_native_cost.value).value ?? 0;
+  onPriceInput(event: Event): void {
+    const priceRaw = (event.target as HTMLInputElement).value;
+    const price = parseNormalizedNumber(priceRaw).value;
+    const qty = parseNormalizedNumber(this.model().quantity).value;
+    if (price !== null && qty !== null) {
+      const total = String(parseFloat((price * qty).toFixed(2)));
+      this.model.update((m) => ({ ...m, price: priceRaw, total_native_cost: total }));
+      this.updateSourceAmountEstimate();
+    }
+  }
 
-    if (!sourceId || nativeCost <= 0) {
-      if (!sourceId && this.form.controls.source_amount.value !== '') {
-        this.form.patchValue({ source_amount: '' });
+  onQuantityInput(event: Event): void {
+    const qtyRaw = (event.target as HTMLInputElement).value;
+    const qty = parseNormalizedNumber(qtyRaw).value;
+    const current = this.model();
+    const price = parseNormalizedNumber(current.price).value;
+
+    if (price !== null && qty !== null) {
+      const total = String(parseFloat((price * qty).toFixed(2)));
+      this.model.update((m) => ({ ...m, quantity: qtyRaw, total_native_cost: total }));
+      this.updateSourceAmountEstimate();
+    } else if (qty !== null && qty > 0 && price === null) {
+      const total = parseNormalizedNumber(current.total_native_cost).value;
+      if (total !== null) {
+        this.model.update((m) => ({ ...m, quantity: qtyRaw, price: String(total / qty) }));
+        this.updateSourceAmountEstimate();
       }
-      return;
-    }
-
-    const sourceAsset = this.fundingSources().find((a) => a.id === Number(sourceId));
-    if (!sourceAsset) return;
-
-    const nextSourceAmt = estimateSourceAmount(
-      nativeCost,
-      this.form.controls.currency.value,
-      sourceAsset.currency,
-      this.settingsStore.baseCurrency(),
-      this.rateStore.rateMap(),
-    );
-
-    if (nextSourceAmt !== null && this.form.controls.source_amount.value !== String(nextSourceAmt)) {
-      this.form.patchValue({ source_amount: String(nextSourceAmt) });
     }
   }
 
-  onSourceAssetChange(): void {
+  onTotalCostInput(event: Event): void {
+    const totalRaw = (event.target as HTMLInputElement).value;
+    const total = parseNormalizedNumber(totalRaw).value;
+    const qty = parseNormalizedNumber(this.model().quantity).value;
+    if (total !== null && qty !== null && qty > 0) {
+      this.model.update((m) => ({ ...m, total_native_cost: totalRaw, price: String(total / qty) }));
+      this.updateSourceAmountEstimate();
+    }
+  }
+
+  onSourceAssetChange(event: Event): void {
+    const sourceAssetId = (event.target as HTMLSelectElement).value;
+    this.model.update((m) => ({ ...m, source_asset_id: sourceAssetId }));
     this.updateSourceAmountEstimate();
   }
 
   onPriceFocus(): void {
-    const currentVal = this.form.controls.price.value;
+    const currentVal = this.model().price;
     const ref = this.referencePrice();
     if (!currentVal.trim() && ref !== null) {
-      this.form.patchValue({ price: String(ref) });
-    }
-  }
-
-  private async confirmDiscardIfDirty(): Promise<boolean> {
-    if (!this.form.dirty || this.isSubmitting()) {
-      return true;
-    }
-    if (this.isConfirmingClose) {
-      return false;
-    }
-    this.isConfirmingClose = true;
-    try {
-      return await this.confirmDialog.openConfirm({
-        title: '放棄未儲存的變更？',
-        message: '您尚有未儲存的資產設定，確定要關閉並放棄編輯嗎？',
-        confirmText: '放棄編輯',
-        cancelText: '繼續編輯',
-        tone: 'danger',
-      });
-    } finally {
-      this.isConfirmingClose = false;
+      this.model.update((m) => ({ ...m, price: String(ref) }));
+      const qty = parseNormalizedNumber(this.model().quantity).value;
+      if (qty !== null) {
+        const total = String(parseFloat((ref * qty).toFixed(2)));
+        this.model.update((m) => ({ ...m, total_native_cost: total }));
+        this.updateSourceAmountEstimate();
+      }
     }
   }
 
@@ -418,7 +348,8 @@ export class MarketAssetFormComponent {
     void this.modalService.requestClose();
   }
 
-  async submit(): Promise<void> {
+  async submit(event?: Event): Promise<void> {
+    event?.preventDefault();
     if (this.isSubmitting()) {
       return;
     }
@@ -427,15 +358,19 @@ export class MarketAssetFormComponent {
     this.submitError.set(null);
 
     if (this.hasValidationErrors()) {
-      this.cdr.detectChanges();
-      const firstInvalid = this.hostEl.nativeElement.querySelector(
-        '[aria-invalid="true"]',
-      ) as HTMLElement | null;
-      firstInvalid?.focus();
+      afterNextRender(
+        () => {
+          const firstInvalid = this.hostEl.nativeElement.querySelector(
+            '[aria-invalid="true"]',
+          ) as HTMLElement | null;
+          firstInvalid?.focus();
+        },
+        { injector: this.injector },
+      );
       return;
     }
 
-    const raw = this.form.getRawValue();
+    const raw = this.model();
     const payload = buildMarketAssetPayload(
       this.assetType() as AssetType,
       {
@@ -447,7 +382,7 @@ export class MarketAssetFormComponent {
         price: parseNormalizedNumber(raw.price).value,
         quantity: parseNormalizedNumber(raw.quantity).value,
         total_native_cost: parseNormalizedNumber(raw.total_native_cost).value,
-        source_asset_id: raw.source_asset_id,
+        source_asset_id: raw.source_asset_id ? Number(raw.source_asset_id) : null,
         source_amount: parseNormalizedNumber(raw.source_amount).value,
         date: raw.date,
         include_in_net_worth: raw.include_in_net_worth,
@@ -467,5 +402,63 @@ export class MarketAssetFormComponent {
     }
 
     this.modalService.close();
+  }
+
+  private markBlurred(fieldName: string): void {
+    this.blurredFields.update((set) => {
+      if (set.has(fieldName)) return set;
+      const next = new Set(set);
+      next.add(fieldName);
+      return next;
+    });
+  }
+
+  private updateSourceAmountEstimate(): void {
+    const current = untracked(() => this.model());
+    const sourceId = current.source_asset_id ? Number(current.source_asset_id) : null;
+    const nativeCost = parseNormalizedNumber(current.total_native_cost).value ?? 0;
+
+    if (!sourceId || nativeCost <= 0) {
+      if (!sourceId && current.source_amount !== '') {
+        this.model.update((m) => ({ ...m, source_amount: '' }));
+      }
+      return;
+    }
+
+    const sourceAsset = this.fundingSources().find((a) => a.id === sourceId);
+    if (!sourceAsset) return;
+
+    const nextSourceAmt = estimateSourceAmount(
+      nativeCost,
+      current.currency,
+      sourceAsset.currency,
+      this.settingsStore.baseCurrency(),
+      this.rateStore.rateMap(),
+    );
+
+    if (nextSourceAmt !== null && current.source_amount !== String(nextSourceAmt)) {
+      this.model.update((m) => ({ ...m, source_amount: String(nextSourceAmt) }));
+    }
+  }
+
+  private async confirmDiscardIfDirty(): Promise<boolean> {
+    if (!this.assetForm().dirty() || this.isSubmitting()) {
+      return true;
+    }
+    if (this.isConfirmingClose) {
+      return false;
+    }
+    this.isConfirmingClose = true;
+    try {
+      return await this.confirmDialog.openConfirm({
+        title: '放棄未儲存的變更？',
+        message: '您尚有未儲存的資產設定，確定要關閉並放棄編輯嗎？',
+        confirmText: '放棄編輯',
+        cancelText: '繼續編輯',
+        tone: 'danger',
+      });
+    } finally {
+      this.isConfirmingClose = false;
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { DestroyRef, InjectionToken, inject, Injectable } from '@angular/core';
+import { DestroyRef, InjectionToken, inject, Injectable, signal } from '@angular/core';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   Auth,
@@ -12,7 +12,6 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { Observable, ReplaySubject, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { UserProfile } from '../models/user.model';
 
@@ -30,20 +29,31 @@ export const FIREBASE_AUTH = new InjectionToken<Auth>('FIREBASE_AUTH', {
 export class AuthService {
   private readonly auth = inject(FIREBASE_AUTH);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly firebaseUser$ = new ReplaySubject<User | null>(1);
 
-  readonly user$: Observable<UserProfile | null> = this.firebaseUser$.pipe(
-    map((user) => this.mapFirebaseUser(user)),
-  );
+  private readonly userSignal = signal<UserProfile | null>(null);
+  private readonly authResolvedSignal = signal(false);
+
+  readonly user = this.userSignal.asReadonly();
+  readonly authResolved = this.authResolvedSignal.asReadonly();
 
   constructor() {
     const unsubscribe = onAuthStateChanged(this.auth, (user) => {
-      this.firebaseUser$.next(user);
+      this.userSignal.set(this.mapFirebaseUser(user));
+      this.authResolvedSignal.set(true);
     });
     this.destroyRef.onDestroy(() => {
       unsubscribe();
-      this.firebaseUser$.complete();
     });
+  }
+
+  /** Wait until Firebase Auth resolves the initial session state and return the profile. */
+  async waitForAuthReady(): Promise<UserProfile | null> {
+    await this.auth.authStateReady();
+    if (!this.authResolvedSignal()) {
+      this.userSignal.set(this.mapFirebaseUser(this.auth.currentUser));
+      this.authResolvedSignal.set(true);
+    }
+    return this.userSignal();
   }
 
   async loginWithGoogle(): Promise<void> {
@@ -62,7 +72,14 @@ export class AuthService {
       // Firebase email signup does not populate displayName automatically.
       if (credential.user) {
         await updateProfile(credential.user, { displayName: name });
-        this.firebaseUser$.next(credential.user);
+        const mapped = this.mapFirebaseUser(credential.user);
+        if (mapped) {
+          this.userSignal.set({
+            ...mapped,
+            displayName: name || mapped.displayName,
+          });
+          this.authResolvedSignal.set(true);
+        }
       }
     } catch (error: unknown) {
       console.error('Email registration failed', error);
