@@ -1,0 +1,87 @@
+import { TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
+import { MarketService } from '../services/market.service';
+import { RateService } from '../services/exchange-rate.service';
+import { MarketStore } from './market.store';
+import { RateStore } from './exchange-rate.store';
+
+describe('MarketStore and RateStore truthful freshness', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it('MarketStore.refreshPricesAsync updates lastSuccessAt only when quotes succeed and preserves it on failure', async () => {
+    let shouldFailEmpty = false;
+    const fakeMarketService = {
+      fetchBatchPrices: () =>
+        shouldFailEmpty
+          ? of({})
+          : of({
+              '2330.TW': {
+                symbol: '2330.TW',
+                price: 1050,
+                currency: 'TWD',
+                change: 10,
+                change_percent: 0.96,
+              },
+            }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: MarketService, useValue: fakeMarketService }],
+    });
+
+    const store = TestBed.inject(MarketStore);
+    expect(store.lastSuccessAt()).toBeNull();
+
+    store.startTracking([{ ticker: '2330.TW', region: 'TW' }]);
+    // Let rxMethod's timer(0, FETCH_INTERVAL_MS) initial emission settle before asserting.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const firstTimestamp = store.lastSuccessAt();
+    expect(firstTimestamp).toBeInstanceOf(Date);
+
+    shouldFailEmpty = true;
+    const failedOk = await store.refreshPricesAsync();
+    expect(failedOk).toBe(false);
+    expect(store.error()).toBe('無法取得市場報價');
+    expect(store.lastSuccessAt()).toBe(firstTimestamp);
+
+    shouldFailEmpty = false;
+    const recoveredOk = await store.refreshPricesAsync();
+    expect(recoveredOk).toBe(true);
+    expect(store.error()).toBeNull();
+    expect(store.lastSuccessAt()).not.toBeNull();
+  });
+
+  it('RateStore.loadRatesAsync updates lastSuccessAt only when all rates succeed and preserves it on partial failure', async () => {
+    const failCurrencies = new Set<string>();
+    const fakeRateService = {
+      getExchangeRate: (fromCurr: string, toCurr: string) => {
+        if (failCurrencies.has(fromCurr)) {
+          return throwError(() => ({ error: { detail: 'Rate unavailable' } }));
+        }
+        return of({ from: fromCurr, to: toCurr, rate: fromCurr === 'USD' ? 32.5 : 0.21 });
+      },
+    };
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: RateService, useValue: fakeRateService }],
+    });
+
+    const store = TestBed.inject(RateStore);
+    expect(store.lastSuccessAt()).toBeNull();
+
+    const ok = await store.loadRatesAsync(['USD'], 'TWD', true);
+    expect(ok).toBe(true);
+    const savedAt = store.lastSuccessAt();
+    expect(savedAt).toBeInstanceOf(Date);
+    expect(store.rateMap()['USD-TWD']).toBe(32.5);
+
+    failCurrencies.add('JPY');
+    const partialOk = await store.loadRatesAsync(['USD', 'JPY'], 'TWD', true);
+    expect(partialOk).toBe(false);
+    expect(store.lastSuccessAt()).toBe(savedAt);
+    expect(store.error()).toBe('Rate unavailable');
+  });
+});

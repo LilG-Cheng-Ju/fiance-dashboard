@@ -2,7 +2,7 @@ import { computed, inject } from '@angular/core';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { EMPTY, pipe } from 'rxjs';
+import { EMPTY, firstValueFrom, pipe } from 'rxjs';
 import { mergeMap } from 'rxjs/operators';
 import { SUPPORTED_CURRENCIES } from '../config/currency.config';
 import { ExchangeRate } from '../models/market.model';
@@ -16,6 +16,7 @@ interface RateState {
   timestamps: Record<string, number>;
   isLoading: boolean;
   error: string | null;
+  lastSuccessAt: Date | null;
 }
 
 const initialState: RateState = {
@@ -23,6 +24,7 @@ const initialState: RateState = {
   timestamps: {},
   isLoading: false,
   error: null,
+  lastSuccessAt: null,
 };
 
 export const RateStore = signalStore(
@@ -61,8 +63,10 @@ export const RateStore = signalStore(
                 const rateKey = `${data.from}-${data.to}`;
                 patchState(store, (state) => ({
                   isLoading: false,
+                  error: null,
                   rates: { ...state.rates, [rateKey]: data.rate },
                   timestamps: { ...state.timestamps, [rateKey]: Date.now() },
+                  lastSuccessAt: new Date(),
                 }));
               },
               error: (err: unknown) =>
@@ -75,5 +79,92 @@ export const RateStore = signalStore(
         }),
       ),
     ),
+
+    /**
+     * Load exchange rates for a list of foreign currencies and confirm whether all succeeded.
+     * Preserves previous lastSuccessAt if any lookup fails.
+     */
+    async loadRatesAsync(
+      fromCurrencies: readonly string[],
+      toCurr: string,
+      force = false,
+    ): Promise<boolean> {
+      const normalizedTarget = toCurr.trim().toUpperCase();
+      const uniqueTargets = Array.from(
+        new Set(
+          fromCurrencies
+            .map((curr) => curr.trim().toUpperCase())
+            .filter((curr) => curr.length > 0 && curr !== normalizedTarget),
+        ),
+      );
+
+      if (uniqueTargets.length === 0) {
+        patchState(store, { isLoading: false, error: null, lastSuccessAt: new Date() });
+        return true;
+      }
+
+      const now = Date.now();
+      const toFetch = uniqueTargets.filter((fromCurr) => {
+        if (force) return true;
+        const key = `${fromCurr}-${normalizedTarget}`;
+        const cachedRate = store.rates()[key];
+        const lastUpdate = store.timestamps()[key];
+        return (
+          cachedRate === undefined ||
+          lastUpdate === undefined ||
+          now - lastUpdate >= RATE_CACHE_DURATION_MS
+        );
+      });
+
+      if (toFetch.length === 0) {
+        patchState(store, { isLoading: false, error: null, lastSuccessAt: new Date() });
+        return true;
+      }
+
+      patchState(store, { isLoading: true, error: null });
+
+      const results = await Promise.allSettled(
+        toFetch.map((fromCurr) => firstValueFrom(rateService.getExchangeRate(fromCurr, normalizedTarget))),
+      );
+
+      const nextRates = { ...store.rates() };
+      const nextTimestamps = { ...store.timestamps() };
+      const fetchedAt = Date.now();
+      let firstError: unknown = null;
+      let failedCount = 0;
+
+      for (const result of results) {
+        if (result.status === 'fulfilled') {
+          const data = result.value;
+          const rateKey = `${data.from}-${data.to}`;
+          nextRates[rateKey] = data.rate;
+          nextTimestamps[rateKey] = fetchedAt;
+        } else {
+          failedCount += 1;
+          if (firstError === null) {
+            firstError = result.reason;
+          }
+        }
+      }
+
+      if (failedCount === 0) {
+        patchState(store, {
+          rates: nextRates,
+          timestamps: nextTimestamps,
+          isLoading: false,
+          error: null,
+          lastSuccessAt: new Date(),
+        });
+        return true;
+      }
+
+      patchState(store, {
+        rates: nextRates,
+        timestamps: nextTimestamps,
+        isLoading: false,
+        error: extractErrorMessage(firstError, '無法更新匯率資料'),
+      });
+      return false;
+    },
   })),
 );

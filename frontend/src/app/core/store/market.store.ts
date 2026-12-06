@@ -2,7 +2,7 @@ import { computed, inject } from '@angular/core';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { of, pipe, timer } from 'rxjs';
+import { firstValueFrom, of, pipe, timer } from 'rxjs';
 import { switchMap, tap } from 'rxjs/operators';
 import { StockPrice } from '../models/market.model';
 import { MarketService } from '../services/market.service';
@@ -13,6 +13,7 @@ interface MarketState {
   trackingSymbols: { ticker: string; region: string }[];
   isLoading: boolean;
   error: string | null;
+  lastSuccessAt: Date | null;
 }
 
 const initialState: MarketState = {
@@ -20,6 +21,7 @@ const initialState: MarketState = {
   trackingSymbols: [],
   isLoading: false,
   error: null,
+  lastSuccessAt: null,
 };
 
 const FETCH_INTERVAL_MS = 120000;
@@ -46,12 +48,23 @@ export const MarketStore = signalStore(
         switchMap(({ symbols, isBackground }) =>
           marketService.fetchBatchPrices(symbols).pipe(
             tapResponse({
-              next: (newPrices) =>
+              next: (newPrices) => {
+                const hasFetchedData = symbols.length === 0 || Object.keys(newPrices).length > 0;
+                if (!hasFetchedData) {
+                  patchState(store, {
+                    isLoading: false,
+                    error: isBackground ? null : '無法取得市場報價',
+                  });
+                  return;
+                }
+
                 patchState(store, (state) => ({
                   prices: { ...state.prices, ...newPrices },
                   isLoading: false,
                   error: null,
-                })),
+                  lastSuccessAt: new Date(),
+                }));
+              },
               error: (err: unknown) =>
                 patchState(store, {
                   isLoading: false,
@@ -90,6 +103,45 @@ export const MarketStore = signalStore(
           }),
         ),
       ),
+
+      /**
+       * Fetch all currently tracked symbols and return whether fresh quotes were confirmed.
+       * Preserves previous lastSuccessAt when all lookups fail.
+       */
+      async refreshPricesAsync(): Promise<boolean> {
+        const symbols = store.trackingSymbols();
+        if (symbols.length === 0) {
+          patchState(store, { isLoading: false, error: null, lastSuccessAt: new Date() });
+          return true;
+        }
+
+        patchState(store, { isLoading: true, error: null });
+
+        try {
+          const newPrices = await firstValueFrom(marketService.fetchBatchPrices(symbols));
+          if (Object.keys(newPrices).length === 0) {
+            patchState(store, {
+              isLoading: false,
+              error: '無法取得市場報價',
+            });
+            return false;
+          }
+
+          patchState(store, (state) => ({
+            prices: { ...state.prices, ...newPrices },
+            isLoading: false,
+            error: null,
+            lastSuccessAt: new Date(),
+          }));
+          return true;
+        } catch (err: unknown) {
+          patchState(store, {
+            isLoading: false,
+            error: extractErrorMessage(err, '無法取得市場報價'),
+          });
+          return false;
+        }
+      },
     };
   }),
 );

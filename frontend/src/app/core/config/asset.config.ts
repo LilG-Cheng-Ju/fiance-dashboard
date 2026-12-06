@@ -1,16 +1,18 @@
+/** Categorical RGB triplets decoupled from market polarity (red/green). */
 export const ASSET_CONFIG = {
-  STOCK: { rgb: '37, 99, 235' },
-  CASH: { rgb: '16, 185, 129' },
-  CRYPTO: { rgb: '245, 158, 11' },
-  GOLD: { rgb: '217, 119, 6' },
+  STOCK: { rgb: '15, 40, 78' },
+  CASH: { rgb: '100, 116, 139' },
+  CRYPTO: { rgb: '124, 106, 158' },
+  GOLD: { rgb: '140, 120, 81' },
   PENDING: { rgb: '100, 116, 139' },
-  LIABILITY: { rgb: '220, 38, 38' },
-  CREDIT_CARD: { rgb: '147, 51, 234' },
+  LIABILITY: { rgb: '154, 91, 37' },
+  CREDIT_CARD: { rgb: '181, 124, 71' },
   DEFAULT: { rgb: '100, 116, 139' },
-};
+} as const;
 
 type AssetKey = keyof typeof ASSET_CONFIG;
 
+/** Resolve the categorical RGB triplet string for a given asset type key. */
 export function getAssetRgb(type: string): string {
   const key = type.toUpperCase();
   if (key in ASSET_CONFIG) {
