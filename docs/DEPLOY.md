@@ -66,7 +66,7 @@
    ```bash
    firebase init hosting:github
    ```
-   或在 **Google Cloud Console -> IAM 與管理 -> 服務帳戶**，選取具備 **Firebase Hosting Admin**（與 **Service Usage Consumer**）權限的帳號下載 JSON 金鑰。
+   或在 **Google Cloud Console -> IAM 與管理 -> 服務帳戶**，選取具備 **Firebase Hosting Admin**、**Cloud Run Viewer**（因為 `firebase.json` 含 `/api/**` 與 `/mcp` 轉發至 Cloud Run）與 **Service Usage Consumer** 權限的帳號下載 JSON 金鑰。
 2. 到 GitHub Repo 頁面 -> **Settings -> Secrets and variables -> Actions -> New repository secret**：
    - **Name**：`FIREBASE_SERVICE_ACCOUNT`
    - **Secret**：貼上整份 JSON 金鑰內容並儲存。
@@ -83,8 +83,8 @@ node scripts/sync-releases.mjs
 node scripts/sync-releases.mjs --check
 
 # 2. 提交並推上 main 後，打上版本標籤並推送
-git tag v2.0.0
-git push origin v2.0.0
+git tag v2.0.1
+git push origin v2.0.1
 ```
 
 推送 `v*` 標籤後，**Cloud Build** 會自動更新後端 Cloud Run，而 **GitHub Actions** 會同步跑 `Release` 與 `Deploy Web to Firebase Hosting`。
@@ -93,11 +93,12 @@ git push origin v2.0.0
 
 ## 附錄：在自己電腦本機啟動測試（不影響正式環境）
 
-若想在自己電腦瀏覽器完整測試（包含 Google 登入、Remote MCP、Release Notes 彈窗），可直接在**本機**拉下分支啟動：
+若想在自己電腦瀏覽器完整測試（包含 Google 登入、Remote MCP、Release Notes 彈窗），可直接在**本機**拉下最新主分支啟動：
 
 ```bash
 git fetch origin
-git checkout refactor/modernize-v2
+git checkout main
+git pull origin main
 ```
 
 ### 終端機 1（後端 FastAPI，預設 `http://127.0.0.1:8000`）

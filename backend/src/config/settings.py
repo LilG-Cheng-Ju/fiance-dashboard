@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Finance Dashboard API"
-    app_version: str = "2.0.0"
+    app_version: str = "2.0.1"
     app_env: Literal["DEV", "PROD"] = "PROD"
 
     database_url: str = "sqlite:///./assets.db"
@@ -38,8 +38,9 @@ class Settings(BaseSettings):
     @field_validator("app_env", mode="before")
     @classmethod
     def _blank_app_env_defaults_to_prod(cls, value: Any) -> Any:
-        if isinstance(value, str) and not value.strip():
-            return "PROD"
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped.upper() if stripped else "PROD"
         return value
 
     @field_validator(
