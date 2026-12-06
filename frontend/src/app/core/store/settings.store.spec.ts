@@ -1,0 +1,54 @@
+import { TestBed } from '@angular/core/testing';
+import { SettingsStore } from './settings.store';
+
+describe('SettingsStore', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    delete document.documentElement.dataset['theme'];
+    delete document.documentElement.dataset['market'];
+    document.documentElement.classList.remove('theme-switching');
+    TestBed.resetTestingModule();
+  });
+
+  it('defaults to light theme and tw market convention and syncs document dataset', () => {
+    const store = TestBed.inject(SettingsStore);
+
+    expect(store.theme()).toBe('light');
+    expect(store.marketConvention()).toBe('tw');
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(document.documentElement.dataset['market']).toBe('tw');
+  });
+
+  it('updates theme and market convention and persists changes', () => {
+    const store = TestBed.inject(SettingsStore);
+
+    store.setTheme('dark');
+    expect(store.theme()).toBe('dark');
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(document.documentElement.classList.contains('theme-switching')).toBe(true);
+
+    store.setMarketConvention('us');
+    expect(store.marketConvention()).toBe('us');
+    expect(document.documentElement.dataset['market']).toBe('us');
+
+    const stored = JSON.parse(localStorage.getItem('app_settings') ?? '{}') as Record<
+      string,
+      unknown
+    >;
+    expect(stored['theme']).toBe('dark');
+    expect(stored['marketConvention']).toBe('us');
+  });
+
+  it('sanitizes invalid persisted theme or marketConvention values on init', () => {
+    localStorage.setItem(
+      'app_settings',
+      JSON.stringify({ theme: 'neon', marketConvention: 'eu', baseCurrency: 'USD' }),
+    );
+
+    const store = TestBed.inject(SettingsStore);
+
+    expect(store.baseCurrency()).toBe('USD');
+    expect(store.theme()).toBe('light');
+    expect(store.marketConvention()).toBe('tw');
+  });
+});
