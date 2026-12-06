@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { AssetCollectionComponent } from '../../components/cards/asset-collection';
 import { TotalWealthCard } from '../../components/cards/total-wealth-card';
@@ -25,6 +25,7 @@ import { extractForeignCurrencies, extractTrackedSymbols } from '../../core/util
 @Component({
   selector: 'app-dashboard',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CommonModule,
     TotalWealthCard,

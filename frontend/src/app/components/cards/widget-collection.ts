@@ -1,5 +1,6 @@
 import { CdkMenu, CdkMenuItemCheckbox } from '@angular/cdk/menu';
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   HostListener,
@@ -73,6 +74,7 @@ function buildTopHoldingSlices(
 @Component({
   selector: 'app-widget-collection',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, CdkMenu, CdkMenuItemCheckbox, WidgetCardComponent, AllocationPieComponent],
   templateUrl: './widget-collection.html',
   styleUrls: ['./widget-collection.scss'],

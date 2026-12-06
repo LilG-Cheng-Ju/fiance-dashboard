@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, input, output, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Asset, AssetType } from '../../core/models/asset.model';
 import { getAssetTypeLabel } from '../../core/utils/format.utils';
@@ -11,6 +11,7 @@ export interface AssetFilterState {
 @Component({
   selector: 'app-asset-filter',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule],
   templateUrl: './asset-filter.html',
   styleUrls: ['./asset-filter.scss'],

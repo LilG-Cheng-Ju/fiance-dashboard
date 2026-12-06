@@ -1,8 +1,8 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { EChartsOption, PieSeriesOption } from 'echarts';
 import { TopLevelFormatterParams } from 'echarts/types/dist/shared';
-import { NgxEchartsModule } from 'ngx-echarts';
+import { NgxEchartsDirective } from 'ngx-echarts';
 import { SettingsStore } from '../../core/store/settings.store';
 import {
   ChartTokens,
@@ -37,7 +37,8 @@ function escapeHtml(text: string): string {
 @Component({
   selector: 'app-allocation-pie',
   standalone: true,
-  imports: [CommonModule, NgxEchartsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CommonModule, NgxEchartsDirective],
   templateUrl: './allocation-pie.html',
   styleUrls: ['./allocation-pie.scss'],
 })

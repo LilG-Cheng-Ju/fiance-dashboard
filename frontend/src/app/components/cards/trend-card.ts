@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SettingsStore } from '../../core/store/settings.store';
 import { readChartTokens, resolveChartSeriesColor } from '../../core/utils/chart-tokens.utils';
@@ -25,6 +25,7 @@ interface SeriesChipButton extends ChipButton<ChartSeriesType> {
 @Component({
   selector: 'app-trend-card',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, TrendChartComponent],
   templateUrl: './trend-card.html',
   styleUrls: ['./trend-card.scss'],

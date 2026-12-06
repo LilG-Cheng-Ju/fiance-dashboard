@@ -1,7 +1,7 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { EChartsOption } from 'echarts';
-import { NgxEchartsModule } from 'ngx-echarts';
+import { NgxEchartsDirective } from 'ngx-echarts';
 import { SettingsStore } from '../../core/store/settings.store';
 import {
   readChartTokens,
@@ -38,7 +38,8 @@ function formatCompactCurrency(value: number, currency: string): string {
 @Component({
   selector: 'app-trend-chart',
   standalone: true,
-  imports: [CommonModule, NgxEchartsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CommonModule, NgxEchartsDirective],
   templateUrl: './trend-chart.html',
   styleUrls: ['./trend-chart.scss'],
 })

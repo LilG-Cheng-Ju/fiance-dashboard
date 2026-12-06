@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { AssetType, AssetView } from '../../core/models/asset.model';
 import {
@@ -105,6 +105,7 @@ export function computeWealthAllocationSlices(
 @Component({
   selector: 'app-total-wealth-card',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, DatePipe],
   templateUrl: './total-wealth-card.html',
   styleUrls: ['./total-wealth-card.scss'],

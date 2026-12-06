@@ -247,8 +247,8 @@ export function buildSimpleAssetPayload(
   const isBaseCurrency = formValue.currency === baseCurrency;
   const multiplier = isLiability ? -1 : 1;
 
-  let finalTotalCost = 0;
-  let finalRate = 1.0;
+  let finalTotalCost: number;
+  let finalRate: number;
   let sourceCurrency: string | null = null;
 
   const sourceId =

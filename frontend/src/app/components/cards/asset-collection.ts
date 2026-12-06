@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   computed,
@@ -17,6 +18,7 @@ import { AssetCard } from './asset-card';
 @Component({
   selector: 'app-asset-collection',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, AssetCard, AssetFilterComponent],
   templateUrl: './asset-collection.html',
   styleUrls: ['./asset-collection.scss'],

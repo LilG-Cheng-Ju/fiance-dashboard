@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { AssetView } from '../../core/models/asset.model';
 import {
@@ -11,6 +11,7 @@ import {
 @Component({
   selector: 'app-asset-card',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, DecimalPipe],
   templateUrl: './asset-card.html',
   styleUrls: ['./asset-card.scss'],
