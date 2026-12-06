@@ -48,8 +48,8 @@ export interface TrendSeriesItem {
 
 const SERIES_LINE_STYLE_MAP: Record<ChartSeriesType, TrendLineStyleType> = {
   NET_WORTH: 'solid',
-  STOCK: 'solid',
-  CASH: 'dashed',
+  STOCK: 'dashed',
+  CASH: 'dotted',
   CRYPTO: 'dotted',
   GOLD: 'dashed',
   LIABILITY: 'dashed',

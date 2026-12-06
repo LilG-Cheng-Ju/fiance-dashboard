@@ -20,7 +20,6 @@ export interface ChartTokens {
   liability: string;
   creditCard: string;
   other: string;
-  gold: string;
 }
 
 const LIGHT_FALLBACKS: ChartTokens = {
@@ -42,7 +41,6 @@ const LIGHT_FALLBACKS: ChartTokens = {
   liability: '#9A5B25',
   creditCard: '#B57C47',
   other: '#7C6A9E',
-  gold: '#8C7851',
 };
 
 const DARK_FALLBACKS: ChartTokens = {
@@ -64,7 +62,6 @@ const DARK_FALLBACKS: ChartTokens = {
   liability: '#D99B5E',
   creditCard: '#E2B07E',
   other: '#B2A1D1',
-  gold: '#C2AD7E',
 };
 
 /**
@@ -105,23 +102,24 @@ export function readChartTokens(root?: HTMLElement | null): ChartTokens {
     liability: token('--color-chart-liability', fallbacks.liability),
     creditCard: token('--color-chart-credit-card', fallbacks.creditCard),
     other: token('--color-chart-other', fallbacks.other),
-    gold: token('--color-chart-gold', fallbacks.gold),
   };
 }
 
-/** Resolve the categorical chart color for a trend series type. */
+/**
+ * Resolve the categorical chart color for a trend series type.
+ * STOCK uses stock2 (#1D5FA7 / #60A5FA) so it remains visually distinct from NET_WORTH (#0F284E).
+ */
 export function resolveChartSeriesColor(type: ChartSeriesType, tokens: ChartTokens): string {
   switch (type) {
     case 'NET_WORTH':
       return tokens.netWorth;
     case 'STOCK':
-      return tokens.stock1;
+      return tokens.stock2;
     case 'CASH':
       return tokens.cash;
     case 'CRYPTO':
-      return tokens.other;
     case 'GOLD':
-      return tokens.gold;
+      return tokens.other;
     case 'LIABILITY':
       return tokens.liability;
     case 'CREDIT_CARD':
@@ -141,7 +139,6 @@ export function resolveAssetCategoryColor(assetType: string, tokens: ChartTokens
     case 'CREDIT_CARD':
       return tokens.creditCard;
     case 'GOLD':
-      return tokens.gold;
     case 'CRYPTO':
     case 'PENDING':
     default:

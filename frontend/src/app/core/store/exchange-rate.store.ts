@@ -82,7 +82,7 @@ export const RateStore = signalStore(
 
     /**
      * Load exchange rates for a list of foreign currencies and confirm whether all succeeded.
-     * Preserves previous lastSuccessAt if any lookup fails.
+     * Preserves previous lastSuccessAt on cache hits or partial/full failures.
      */
     async loadRatesAsync(
       fromCurrencies: readonly string[],
@@ -99,7 +99,7 @@ export const RateStore = signalStore(
       );
 
       if (uniqueTargets.length === 0) {
-        patchState(store, { isLoading: false, error: null, lastSuccessAt: new Date() });
+        patchState(store, { isLoading: false, error: null });
         return true;
       }
 
@@ -117,14 +117,16 @@ export const RateStore = signalStore(
       });
 
       if (toFetch.length === 0) {
-        patchState(store, { isLoading: false, error: null, lastSuccessAt: new Date() });
+        patchState(store, { isLoading: false, error: null });
         return true;
       }
 
       patchState(store, { isLoading: true, error: null });
 
       const results = await Promise.allSettled(
-        toFetch.map((fromCurr) => firstValueFrom(rateService.getExchangeRate(fromCurr, normalizedTarget))),
+        toFetch.map((fromCurr) =>
+          firstValueFrom(rateService.getExchangeRate(fromCurr, normalizedTarget)),
+        ),
       );
 
       const nextRates = { ...store.rates() };

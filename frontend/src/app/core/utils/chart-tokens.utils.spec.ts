@@ -12,6 +12,7 @@ describe('chart-tokens.utils', () => {
     el.style.setProperty('--color-text-secondary', '#123456');
     el.style.setProperty('--color-chart-net-worth', '#0F284E');
     el.style.setProperty('--color-chart-stock-2', '#1D5FA7');
+    el.style.setProperty('--color-chart-other', '#7C6A9E');
     document.body.appendChild(el);
 
     try {
@@ -19,6 +20,7 @@ describe('chart-tokens.utils', () => {
       expect(tokens.text).toBe('#123456');
       expect(tokens.netWorth).toBe('#0F284E');
       expect(tokens.stock2).toBe('#1D5FA7');
+      expect(tokens.other).toBe('#7C6A9E');
     } finally {
       el.remove();
     }
@@ -32,14 +34,21 @@ describe('chart-tokens.utils', () => {
     expect(tokens.netWorth).toBe('#E2EBF6');
     expect(tokens.surface).toBe('#171E29');
     expect(tokens.liability).toBe('#D99B5E');
+    expect(tokens.other).toBe('#B2A1D1');
   });
 
-  it('resolves categorical colors decoupled from polarity hues', () => {
+  it('resolves categorical colors distinct from NET_WORTH and decoupled from polarity hues', () => {
     const tokens = readChartTokens(document.createElement('div'));
     expect(resolveChartSeriesColor('NET_WORTH', tokens)).toBe(tokens.netWorth);
+    expect(resolveChartSeriesColor('STOCK', tokens)).toBe(tokens.stock2);
+    expect(resolveChartSeriesColor('STOCK', tokens)).not.toBe(
+      resolveChartSeriesColor('NET_WORTH', tokens),
+    );
     expect(resolveChartSeriesColor('CASH', tokens)).toBe(tokens.cash);
+    expect(resolveChartSeriesColor('GOLD', tokens)).toBe(tokens.other);
     expect(resolveChartSeriesColor('LIABILITY', tokens)).toBe(tokens.liability);
     expect(resolveAssetCategoryColor('STOCK', tokens)).toBe(tokens.stock1);
+    expect(resolveAssetCategoryColor('GOLD', tokens)).toBe(tokens.other);
     expect(resolveAssetCategoryColor('CREDIT_CARD', tokens)).toBe(tokens.creditCard);
     expect(getStockPaletteSteps(tokens)).toEqual([
       tokens.stock1,

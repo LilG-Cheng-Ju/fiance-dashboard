@@ -10,7 +10,7 @@ describe('MarketStore and RateStore truthful freshness', () => {
     TestBed.resetTestingModule();
   });
 
-  it('MarketStore.refreshPricesAsync updates lastSuccessAt only when quotes succeed and preserves it on failure', async () => {
+  it('MarketStore.refreshPricesAsync updates lastSuccessAt only when quotes succeed and preserves it on failure or empty tracking', async () => {
     let shouldFailEmpty = false;
     const fakeMarketService = {
       fetchBatchPrices: () =>
@@ -34,6 +34,11 @@ describe('MarketStore and RateStore truthful freshness', () => {
     const store = TestBed.inject(MarketStore);
     expect(store.lastSuccessAt()).toBeNull();
 
+    // No tracked symbols should not fabricate a fresh timestamp.
+    const emptyOk = await store.refreshPricesAsync();
+    expect(emptyOk).toBe(true);
+    expect(store.lastSuccessAt()).toBeNull();
+
     store.startTracking([{ ticker: '2330.TW', region: 'TW' }]);
     // Let rxMethod's timer(0, FETCH_INTERVAL_MS) initial emission settle before asserting.
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -54,7 +59,7 @@ describe('MarketStore and RateStore truthful freshness', () => {
     expect(store.lastSuccessAt()).not.toBeNull();
   });
 
-  it('RateStore.loadRatesAsync updates lastSuccessAt only when all rates succeed and preserves it on partial failure', async () => {
+  it('RateStore.loadRatesAsync updates lastSuccessAt only on fresh fetch and preserves it on cache hit or partial failure', async () => {
     const failCurrencies = new Set<string>();
     const fakeRateService = {
       getExchangeRate: (fromCurr: string, toCurr: string) => {
@@ -77,6 +82,11 @@ describe('MarketStore and RateStore truthful freshness', () => {
     const savedAt = store.lastSuccessAt();
     expect(savedAt).toBeInstanceOf(Date);
     expect(store.rateMap()['USD-TWD']).toBe(32.5);
+
+    // Cache hit (force=false) must preserve the previous lastSuccessAt instead of fabricating a new one.
+    const cacheHitOk = await store.loadRatesAsync(['USD'], 'TWD', false);
+    expect(cacheHitOk).toBe(true);
+    expect(store.lastSuccessAt()).toBe(savedAt);
 
     failCurrencies.add('JPY');
     const partialOk = await store.loadRatesAsync(['USD', 'JPY'], 'TWD', true);

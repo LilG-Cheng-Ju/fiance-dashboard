@@ -49,8 +49,12 @@ export const MarketStore = signalStore(
           marketService.fetchBatchPrices(symbols).pipe(
             tapResponse({
               next: (newPrices) => {
-                const hasFetchedData = symbols.length === 0 || Object.keys(newPrices).length > 0;
-                if (!hasFetchedData) {
+                if (symbols.length === 0) {
+                  patchState(store, { isLoading: false, error: null });
+                  return;
+                }
+
+                if (Object.keys(newPrices).length === 0) {
                   patchState(store, {
                     isLoading: false,
                     error: isBackground ? null : '無法取得市場報價',
@@ -106,12 +110,12 @@ export const MarketStore = signalStore(
 
       /**
        * Fetch all currently tracked symbols and return whether fresh quotes were confirmed.
-       * Preserves previous lastSuccessAt when all lookups fail.
+       * Preserves previous lastSuccessAt when no symbols are tracked or all lookups fail.
        */
       async refreshPricesAsync(): Promise<boolean> {
         const symbols = store.trackingSymbols();
         if (symbols.length === 0) {
-          patchState(store, { isLoading: false, error: null, lastSuccessAt: new Date() });
+          patchState(store, { isLoading: false, error: null });
           return true;
         }
 

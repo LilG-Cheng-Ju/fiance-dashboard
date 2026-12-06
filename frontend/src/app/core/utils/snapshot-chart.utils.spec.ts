@@ -55,7 +55,7 @@ describe('snapshot-chart.utils', () => {
     expect(selectSmartTimeRange(151)).toBe('1Y');
   });
 
-  it('builds typed ECharts line series with stroke patterns, dual Y-axis for debt, and NET_WORTH area', () => {
+  it('builds typed ECharts line series with distinct stroke patterns, dual Y-axis for debt, and NET_WORTH area', () => {
     const snapshots = [
       makeSnapshot('2026-03-01', 1000, 600, 400, 200),
       makeSnapshot('2026-03-02', 1200, 750, 450, 180),
@@ -76,12 +76,13 @@ describe('snapshot-chart.utils', () => {
     expect(series[0].areaStyle).toBeDefined();
 
     expect(series[1].name).toBe('股票');
-    expect(series[1].lineStyle).toEqual({ width: 2, type: 'solid' });
+    expect(series[1].lineStyle).toEqual({ width: 2, type: 'dashed' });
+    expect(series[1].itemStyle.color).not.toBe(series[0].itemStyle.color);
     expect(series[1].yAxisIndex).toBe(0);
     expect(series[1].areaStyle).toBeUndefined();
 
     expect(series[2].name).toBe('現金');
-    expect(series[2].lineStyle).toEqual({ width: 2, type: 'dashed' });
+    expect(series[2].lineStyle).toEqual({ width: 2, type: 'dotted' });
 
     expect(series[3].name).toBe('負債');
     expect(series[3].yAxisIndex).toBe(1);
