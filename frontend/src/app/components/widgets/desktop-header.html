@@ -1,16 +1,15 @@
 <header class="desktop-header">
   <div class="logo-area">
-    <span class="material-symbols-rounded logo-icon">account_balance_wallet</span>
+    <span class="material-symbols-rounded logo-icon" aria-hidden="true">account_balance_wallet</span>
     <h1>MyWealth</h1>
   </div>
 
   <div class="actions-area">
-    <button class="btn-primary" (click)="onAddClick()">
-      <span class="material-symbols-rounded">add</span>
-      Add Asset
+    <button type="button" class="btn-primary add-asset-btn" (click)="onAddClick()">
+      <span class="material-symbols-rounded btn-icon" aria-hidden="true">add</span>
+      <span>新增資產</span>
     </button>
 
-    <app-user-menu [user]="user()" (logout)="logout.emit()">
-    </app-user-menu>
+    <app-user-menu [user]="user()" (logout)="logout.emit()" />
   </div>
 </header>

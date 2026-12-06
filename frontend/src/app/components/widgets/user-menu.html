@@ -1,67 +1,112 @@
 <div class="user-menu-container">
-  <button type="button" class="avatar-btn" (click)="toggleMenu()">
-    @if (user()?.photoURL) {
-      <img [src]="user()?.photoURL" alt="User Avatar" />
+  <button
+    #avatarBtn
+    cdkOverlayOrigin
+    #accountOrigin="cdkOverlayOrigin"
+    type="button"
+    class="avatar-btn"
+    [class.open]="isOpen()"
+    aria-label="帳號選單"
+    aria-haspopup="menu"
+    [attr.aria-expanded]="isOpen()"
+    (click)="toggleMenu($event)"
+  >
+    @if (user()?.photoURL; as photoUrl) {
+      <img
+        [src]="photoUrl"
+        alt=""
+        width="36"
+        height="36"
+        class="avatar-img"
+        referrerpolicy="no-referrer"
+      />
     } @else {
-      <div class="fallback-avatar">
-        {{ userInitial() }}
-      </div>
+      <span class="fallback-avatar" aria-hidden="true">{{ userInitial() }}</span>
     }
     @if (releaseNotes.hasUnseenRelease()) {
       <span class="unread-dot" aria-hidden="true"></span>
     }
   </button>
 
-  @if (isOpen()) {
-    <div class="dropdown">
+  <ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="accountOrigin"
+    [cdkConnectedOverlayOpen]="isOpen()"
+    [cdkConnectedOverlayPositions]="overlayPositions"
+    [cdkConnectedOverlayScrollStrategy]="scrollStrategy"
+    [cdkConnectedOverlayPush]="true"
+    [cdkConnectedOverlayViewportMargin]="12"
+    (overlayOutsideClick)="onOutsideClick($event)"
+    (overlayKeydown)="onOverlayKeydown($event)"
+    (detach)="closeMenu(false)"
+  >
+    <div class="dropdown" cdkMenu aria-label="帳號選單">
       <div class="menu-header">
-        <div class="name-row">
-          <span class="name">{{ user()?.displayName || 'User' }}</span>
-          <span class="role-badge" [attr.data-role]="authStore.role()">{{ roleLabel() }}</span>
+        <div class="avatar-lg" aria-hidden="true">
+          @if (user()?.photoURL; as photoUrl) {
+            <img [src]="photoUrl" alt="" width="38" height="38" referrerpolicy="no-referrer" />
+          } @else {
+            <span>{{ userInitial() }}</span>
+          }
         </div>
-        <span class="email">{{ user()?.email }}</span>
+
+        <div class="identity">
+          <div class="name-row">
+            <span class="name">{{ user()?.displayName || '使用者' }}</span>
+            <span class="role-badge" [attr.data-role]="authStore.role()">{{ roleLabel() }}</span>
+          </div>
+          @if (user()?.email; as email) {
+            <span class="email">{{ email }}</span>
+          }
+        </div>
       </div>
 
-      <div class="divider"></div>
+      <div class="divider" role="separator"></div>
 
       @if (authStore.isAdmin()) {
-        <button type="button" class="menu-item admin-btn" (click)="onAdminPanel()">
-          <span class="material-symbols-rounded icon">admin_panel_settings</span>
-          <span>Admin Panel</span>
+        <button type="button" class="menu-item" cdkMenuItem (click)="onAdminPanel()">
+          <span class="material-symbols-rounded icon" aria-hidden="true">admin_panel_settings</span>
+          <span>管理後台</span>
         </button>
       }
 
       @if (authStore.backendUser()?.role === 'USER') {
-        <button type="button" class="menu-item redeem-btn" (click)="onRedeemCode()">
-          <span class="material-symbols-rounded icon">card_membership</span>
+        <button type="button" class="menu-item accent" cdkMenuItem (click)="onRedeemCode()">
+          <span class="material-symbols-rounded icon" aria-hidden="true">card_membership</span>
           <span>兌換小G之友序號</span>
         </button>
       }
 
-      <button type="button" class="menu-item" (click)="onSettings()">
-        <span class="material-symbols-rounded icon">settings</span>
-        <span>Settings</span>
+      <button type="button" class="menu-item" cdkMenuItem (click)="onSettings()">
+        <span class="material-symbols-rounded icon" aria-hidden="true">settings</span>
+        <span>系統設定</span>
       </button>
 
-      <button type="button" class="menu-item logout" (click)="onLogout()">
-        <span class="material-symbols-rounded icon">logout</span>
-        <span>Logout</span>
+      <button type="button" class="menu-item danger" cdkMenuItem (click)="onLogout()">
+        <span class="material-symbols-rounded icon" aria-hidden="true">logout</span>
+        <span>登出</span>
       </button>
 
-      <button type="button" class="version-footer" (click)="onReleaseNotes()">
-        <span class="ver-num">v{{ displayVersion() }}</span>
+      <div class="divider" role="separator"></div>
 
-        @if (versionLabel()) {
-          <span class="ver-badge">{{ versionLabel() }}</span>
-        }
-
-        @if (releaseNotes.hasUnseenRelease()) {
-          <span class="menu-dot" aria-hidden="true"></span>
-        }
-      </button>
-
+      <div class="menu-footer">
+        <span class="brand-label">MyWealth</span>
+        <button
+          type="button"
+          class="version-pill-btn tabular-nums"
+          cdkMenuItem
+          aria-label="查看版本更新紀錄"
+          (click)="onReleaseNotes()"
+        >
+          @if (releaseNotes.hasUnseenRelease()) {
+            <span class="menu-dot" aria-hidden="true"></span>
+          }
+          <span class="ver-num">v{{ displayVersion() }}</span>
+          @if (versionLabel(); as tag) {
+            <span class="ver-badge">{{ tag }}</span>
+          }
+        </button>
+      </div>
     </div>
-
-    <div class="backdrop" (click)="closeMenu()"></div>
-  }
+  </ng-template>
 </div>

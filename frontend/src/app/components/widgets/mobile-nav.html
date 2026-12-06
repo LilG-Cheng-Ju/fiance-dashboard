@@ -1,18 +1,12 @@
-<nav class="mobile-bottom-bar" [class.menu-open]="userMenu.isOpen()">
+<nav class="mobile-bottom-bar" aria-label="行動裝置導覽列">
   <div class="mobile-logo">
-    <span class="material-symbols-rounded">account_balance_wallet</span>
+    <span class="material-symbols-rounded logo-icon" aria-hidden="true">account_balance_wallet</span>
     <span>MyWealth</span>
   </div>
 
-  <app-user-menu
-    #userMenu
-    class="bottom-menu"
-    [user]="user()"
-    (logout)="logout.emit()"
-  >
-  </app-user-menu>
+  <app-user-menu [user]="user()" (logout)="logout.emit()" />
 </nav>
 
-<button class="fab-btn" (click)="onAddClick()">
-  <span class="material-symbols-rounded" style="font-size: 28px">add</span>
+<button type="button" class="fab-btn" aria-label="新增資產" (click)="onAddClick()">
+  <span class="material-symbols-rounded fab-icon" aria-hidden="true">add</span>
 </button>

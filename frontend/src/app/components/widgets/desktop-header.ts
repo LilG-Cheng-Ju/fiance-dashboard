@@ -1,22 +1,22 @@
-import { Component, input, output } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { UserMenuComponent } from './user-menu';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { UserProfile } from '../../core/models/user.model';
+import { UserMenuComponent } from './user-menu';
 
 @Component({
   selector: 'app-desktop-header',
   standalone: true,
-  imports: [CommonModule, UserMenuComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [UserMenuComponent],
   templateUrl: './desktop-header.html',
   styleUrls: ['./desktop-header.scss'],
 })
 export class DesktopHeaderComponent {
-  user = input<UserProfile | null>(null);
+  readonly user = input<UserProfile | null>(null);
 
   readonly addAsset = output<void>();
-  logout = output<void>();
+  readonly logout = output<void>();
 
-  onAddClick() {
+  onAddClick(): void {
     this.addAsset.emit();
   }
 }

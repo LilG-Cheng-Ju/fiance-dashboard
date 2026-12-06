@@ -1,11 +1,28 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CdkMenu, CdkMenuItem } from '@angular/cdk/menu';
+import { CdkConnectedOverlay, CdkOverlayOrigin } from '@angular/cdk/overlay';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { APP_VERSION } from '../../core/config/app-version';
-import { UserProfile, UserRole } from '../../core/models/user.model';
+import { UserProfile } from '../../core/models/user.model';
 import { ModalService } from '../../core/services/modal.service';
 import { ReleaseNotesService } from '../../core/services/release-notes.service';
 import { AuthStore } from '../../core/store/auth.store';
+import { getUserRoleLabel } from '../../core/utils/format.utils';
+import {
+  MENU_OVERLAY_POSITIONS,
+  injectMenuCloseScrollStrategy,
+  isClickInsideElement,
+} from '../../core/utils/overlay-positions.utils';
 import { FriendCodePromptComponent } from '../modals/friend-code-prompt';
 import { ReleaseNotesModalComponent } from '../modals/release-notes-modal';
 import { SettingsModalComponent } from '../modals/settings-modal';
@@ -13,79 +30,97 @@ import { SettingsModalComponent } from '../modals/settings-modal';
 @Component({
   selector: 'app-user-menu',
   standalone: true,
-  imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CdkOverlayOrigin, CdkConnectedOverlay, CdkMenu, CdkMenuItem],
   templateUrl: './user-menu.html',
   styleUrls: ['./user-menu.scss'],
 })
 export class UserMenuComponent {
-  private modalService = inject(ModalService);
-  private router = inject(Router);
+  private readonly modalService = inject(ModalService);
+  private readonly router = inject(Router);
+  private readonly avatarBtn = viewChild<ElementRef<HTMLButtonElement>>('avatarBtn');
+
   readonly authStore = inject(AuthStore);
   readonly releaseNotes = inject(ReleaseNotesService);
 
-  user = input<UserProfile | null>(null);
-  logout = output<void>();
+  readonly user = input<UserProfile | null>(null);
+  readonly logout = output<void>();
 
-  isOpen = signal(false);
-  appVersion = APP_VERSION;
+  readonly isOpen = signal(false);
+  readonly appVersion = APP_VERSION;
 
-  displayVersion = computed(() => this.appVersion.split('-')[0]);
+  protected readonly overlayPositions = MENU_OVERLAY_POSITIONS;
+  protected readonly scrollStrategy = injectMenuCloseScrollStrategy();
 
-  versionLabel = computed(() => {
+  readonly displayVersion = computed(() => this.appVersion.split('-')[0]);
+
+  readonly versionLabel = computed(() => {
     const parts = this.appVersion.split('-');
     return parts.length > 1 ? parts[1] : null;
   });
 
-  userInitial = computed(() => {
+  readonly userInitial = computed(() => {
     const u = this.user();
-    return u?.email?.charAt(0)?.toUpperCase() || 'U';
+    const label = u?.displayName || u?.email || 'U';
+    return label.trim().charAt(0).toUpperCase() || 'U';
   });
 
-  roleLabel = computed(() => {
-    switch (this.authStore.role()) {
-      case UserRole.OWNER:
-        return '擁有者';
-      case UserRole.ADMIN:
-        return '管理員';
-      case UserRole.FRIEND:
-        return '小G之友';
-      case UserRole.PAID:
-        return 'Pro 會員';
-      default:
-        return '一般會員';
-    }
-  });
+  readonly roleLabel = computed(() => getUserRoleLabel(this.authStore.role()));
 
-  toggleMenu(): void {
+  toggleMenu(event?: Event): void {
+    event?.stopPropagation();
     this.isOpen.update((v) => !v);
   }
 
-  closeMenu(): void {
+  closeMenu(restoreFocus = false): void {
+    if (!this.isOpen()) {
+      return;
+    }
     this.isOpen.set(false);
+    if (restoreFocus) {
+      const btn = this.avatarBtn()?.nativeElement;
+      if (btn && btn.isConnected) {
+        queueMicrotask(() => btn.focus());
+      }
+    }
+  }
+
+  protected onOutsideClick(event: MouseEvent): void {
+    if (!isClickInsideElement(event, this.avatarBtn()?.nativeElement)) {
+      this.closeMenu(false);
+    }
+  }
+
+  protected onOverlayKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeMenu(true);
+    }
   }
 
   onLogout(): void {
+    this.closeMenu(false);
     this.logout.emit();
-    this.closeMenu();
   }
 
   onSettings(): void {
-    this.modalService.open(SettingsModalComponent);
-    this.closeMenu();
+    this.closeMenu(false);
+    this.modalService.open(SettingsModalComponent, undefined, { ariaLabel: '系統設定' });
   }
 
   onReleaseNotes(): void {
-    this.modalService.open(ReleaseNotesModalComponent);
-    this.closeMenu();
+    this.closeMenu(false);
+    this.modalService.open(ReleaseNotesModalComponent, undefined, { ariaLabel: '版本更新紀錄' });
   }
 
   onAdminPanel(): void {
-    this.router.navigate(['/admin/users']);
-    this.closeMenu();
+    this.closeMenu(false);
+    void this.router.navigate(['/admin/users']);
   }
 
   onRedeemCode(): void {
-    this.modalService.open(FriendCodePromptComponent);
-    this.closeMenu();
+    this.closeMenu(false);
+    this.modalService.open(FriendCodePromptComponent, undefined, { ariaLabel: '兌換小G之友序號' });
   }
 }
