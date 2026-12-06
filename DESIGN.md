@@ -14,7 +14,7 @@
   - **60 / 30 / 10 視覺預算**：約 `60%` 冷霧灰主畫布、`30%` 表面與結構容器、`10%`（或更低）克制鋼藍強調色與語意提示；所有畫面先以灰階驗證大小、字重與間距層級，確認清晰後才上色。
   - **數字與字重紀律**：所有金額、報酬率、匯率、數量、日期與圖表座標軸一律套用 `font-variant-numeric: tabular-nums`；字重上限為 `600`（正文 `400`、標籤／次要操作 `500`、標題／主 CTA／選中態 `600`），嚴禁使用 `700`/`800`/`bold`。
 - **Finance Dashboard 專屬辨識度（與 Tripilot 區隔）**：
-  - **冷霧灰底色**：Light 模式採 `#F3F6FA`（冷霧灰），讓 `#FFFFFF` 卡片邊界更清晰並維持理性的金融帳本氣質；頂部導覽列與淨值 Hero 主卡採深月光藍（`#0F284E`）建立視覺錨點，關鍵行動 CTA 採鋼藍（`#1D5FA7`）點亮品牌識別。
+  - **冷霧灰底色**：Light 模式採 `#F3F6FA`（冷霧灰），讓 `#FFFFFF` 卡片邊界更清晰並維持理性的金融帳本氣質；桌面頂部導覽列（`52px` 精簡高度）與淨值 Hero 主卡採深月光藍（`#0F284E`）建立視覺錨點，關鍵行動 CTA 採鋼藍（`#1D5FA7`）點亮品牌識別；行動裝置底部導覽列則回歸亮色表面（`--color-surface`）搭配內嵌鋼藍按鈕，避免上下深色夾擊與漂浮 FAB 遮擋。
   - **純無襯線字體系統**：全站採用無襯線體（不引入襯線 Display 字體），僅於股票代號、幣別代碼、日期、版號與 API Token 等識別符使用等寬字體（`--font-mono`）。
 
 ---
@@ -46,11 +46,11 @@
 | | `--color-accent-ink` | `#174B87` | 淺底／白底上的可點擊文字連結、Active 切換標籤文字（`>= 7.5:1`） |
 | | `--color-accent-soft` | `#EDF4FC` | 選中態膠囊、時間切換 active 底色、提示條淡底 |
 | | `--color-accent-border` | `rgba(29, 95, 167, 0.30)` | 鋼藍 active 切換膠囊之 `1px` 細邊框 |
-| **Topbar 導覽錨點** | `--color-topbar-bg` | `#0F284E` | 桌面頂部導覽列與行動底部欄深月光藍實底 |
-| | `--color-topbar-text` | `#F8FAFC` | 導覽列品牌文字與圖示 |
-| | `--color-topbar-border` | `rgba(96, 165, 250, 0.28)` | 導覽列底部／頂部 `1px` 微鋼藍邊線 |
+| **Topbar 導覽錨點** | `--color-topbar-bg` | `#0F284E` | 桌面頂部導覽列（`52px`）深月光藍實底（行動底欄採 `--color-surface` 輕盈表面） |
+| | `--color-topbar-text` | `#F8FAFC` | 頂部導覽列品牌文字與圖示 |
+| | `--color-topbar-border` | `rgba(96, 165, 250, 0.28)` | 頂部導覽列底部 `1px` 微鋼藍邊線 |
 | | `--color-topbar-accent` | `#60A5FA` | 導覽列品牌圖示、焦點環與未讀圓點 |
-| | `--color-topbar-avatar-*` | `rgba(255, 255, 255, 0.12)` / `rgba(147, 197, 253, 0.55)` | 深藍頂欄頭像鈕底色與邊框對比控制 |
+| | `--color-topbar-avatar-*` | `rgba(255, 255, 255, 0.12)` / `rgba(147, 197, 253, 0.55)` | 深藍頂欄頭像鈕（`34×34px`）底色與邊框（行動底欄切換為 `.on-surface` 亮底高對比樣式） |
 | **私人銀行 Hero 卡** | `--color-hero-bg` | `#0F284E` | `TotalWealthCard` 深月光藍 Hero 實底 |
 | | `--color-hero-surface` | `rgba(255, 255, 255, 0.08)` | Hero 內部更新鈕、堆疊條底槽與骨架屏表面 |
 | | `--color-hero-border` | `rgba(96, 165, 250, 0.24)` | Hero 外框與內部控制項細邊框 |
@@ -155,7 +155,7 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
   - 標題套用 `text-wrap: balance;`；進行中或截斷文案使用真實刪節號 `…`（例如「載入中…」「儲存中…」）。
 
 ### 3.2 Spacing & Radii Grammar
-- **Spacing（`4px` 基底）**：`--space-1: 4px`、`--space-2: 8px`、`--space-3: 12px`、`--space-4: 16px`、`--space-5: 24px`、`--space-6: 32px`；互動控制項標準高度 `--control-height: 40px`（觸控環境 `>= 44px`）。
+- **Spacing（`4px` 基底）**：`--space-1: 4px`、`--space-2: 8px`、`--space-3: 12px`、`--space-4: 16px`、`--space-5: 24px`、`--space-6: 32px`；一般控制項標準高度 `--control-height: 40px`（觸控環境 `>= 44px`），頂部與行動導覽列高度 `--topbar-height: 52px`（搭配桌機 `32px` Topbar CTA、`34×34px` 頭像與行動端內嵌 `34px` CTA，零漂浮 FAB）；行動端卡片與頁面內距收緊至 `12px–16px` 搭配 `--radius-md`（`12px`）。
 - **Radii（家族 5 階圓角系統）**：
   - `--radius-xs: 5px`（徽章、資產 Logo 縮圖、小標籤）
   - `--radius-sm: 7px`（按鈕、輸入框、選擇器、篩選膠囊）

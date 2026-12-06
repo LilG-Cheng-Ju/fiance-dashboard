@@ -15,7 +15,7 @@
   justify-content: space-between;
   gap: var(--space-4);
   min-height: var(--topbar-height);
-  padding: var(--space-2) var(--space-6);
+  padding: 0 var(--space-5);
   max-width: 1600px;
   margin: 0 auto;
   width: 100%;
@@ -24,19 +24,19 @@
 .logo-area {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
   color: var(--color-topbar-text);
 
   .logo-icon {
     color: var(--color-topbar-accent);
-    font-size: 26px;
+    font-size: 22px;
     flex-shrink: 0;
   }
 
   h1 {
     margin: 0;
-    font-size: var(--fs-h1);
+    font-size: 1.125rem;
     font-weight: 600;
     letter-spacing: -0.01em;
     line-height: 1.2;
@@ -51,6 +51,11 @@
 }
 
 .add-asset-btn {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-sm);
+  gap: 6px;
   border-color: var(--color-topbar-cta-border);
 
   &:focus-visible {
@@ -58,6 +63,6 @@
   }
 
   .btn-icon {
-    font-size: 18px;
+    font-size: 16px;
   }
 }

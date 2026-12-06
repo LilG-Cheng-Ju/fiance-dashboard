@@ -5,6 +5,7 @@
     #accountOrigin="cdkOverlayOrigin"
     type="button"
     class="avatar-btn"
+    [class.on-surface]="surface() === 'surface'"
     [class.open]="isOpen()"
     aria-label="帳號選單"
     aria-haspopup="menu"
@@ -15,8 +16,8 @@
       <img
         [src]="photoUrl"
         alt=""
-        width="36"
-        height="36"
+        width="34"
+        height="34"
         class="avatar-img"
         referrerpolicy="no-referrer"
       />

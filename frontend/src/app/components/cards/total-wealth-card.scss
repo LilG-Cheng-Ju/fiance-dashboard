@@ -38,6 +38,17 @@
   min-width: 0;
 }
 
+@media (max-width: 768px) {
+  .wealth-card {
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+  }
+
+  .content {
+    gap: var(--space-3);
+  }
+}
+
 .header {
   display: flex;
   justify-content: space-between;

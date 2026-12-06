@@ -4,9 +4,12 @@
     <span>MyWealth</span>
   </div>
 
-  <app-user-menu [user]="user()" (logout)="logout.emit()" />
-</nav>
+  <div class="mobile-actions">
+    <button type="button" class="btn-primary mobile-add-btn" (click)="onAddClick()">
+      <span class="material-symbols-rounded btn-icon" aria-hidden="true">add</span>
+      <span>新增資產</span>
+    </button>
 
-<button type="button" class="fab-btn" aria-label="新增資產" (click)="onAddClick()">
-  <span class="material-symbols-rounded fab-icon" aria-hidden="true">add</span>
-</button>
+    <app-user-menu surface="surface" [user]="user()" (logout)="logout.emit()" />
+  </div>
+</nav>

@@ -8,15 +8,16 @@
   left: 0;
   right: 0;
   min-height: calc(var(--topbar-height) + env(safe-area-inset-bottom, 0px));
-  background-color: var(--color-topbar-bg);
-  color: var(--color-topbar-text);
-  border-top: 1px solid var(--color-topbar-border);
-  box-shadow: none;
+  background-color: var(--color-surface);
+  color: var(--color-text-primary);
+  border-top: 1px solid var(--color-border);
+  box-shadow: var(--shadow-card);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-2) var(--space-4);
-  padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+  gap: var(--space-3);
+  padding: 6px var(--space-4);
+  padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
   z-index: 50;
 }
 
@@ -28,52 +29,30 @@
   font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.2;
-  color: var(--color-topbar-text);
+  color: var(--color-text-primary);
 
   .logo-icon {
-    color: var(--color-topbar-accent);
-    font-size: 22px;
+    color: var(--color-primary);
+    font-size: 20px;
+    flex-shrink: 0;
   }
 }
 
-.fab-btn {
-  position: fixed;
-  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
-  right: var(--space-4);
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-md);
-  background-color: var(--color-accent);
-  color: var(--color-on-accent);
-  border: 1px solid var(--color-topbar-cta-border);
-  box-shadow: var(--shadow-float);
+.mobile-actions {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  z-index: 60;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition:
-    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
-    background-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
-
-  .fab-icon {
-    font-size: 24px;
-  }
-
-  @media (hover: hover) {
-    &:hover {
-      background-color: var(--color-accent-hover);
-    }
-  }
-
-  &:active {
-    transform: scale(0.95);
-  }
+  gap: var(--space-3);
+  flex-shrink: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fab-btn {
-    transition: none;
+.mobile-add-btn {
+  min-height: 34px;
+  height: 34px;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-sm);
+  gap: 4px;
+
+  .btn-icon {
+    font-size: 16px;
   }
 }

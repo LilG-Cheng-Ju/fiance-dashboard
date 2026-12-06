@@ -45,6 +45,7 @@ export class UserMenuComponent {
   readonly releaseNotes = inject(ReleaseNotesService);
 
   readonly user = input<UserProfile | null>(null);
+  readonly surface = input<'topbar' | 'surface'>('topbar');
   readonly logout = output<void>();
 
   readonly isOpen = signal(false);
