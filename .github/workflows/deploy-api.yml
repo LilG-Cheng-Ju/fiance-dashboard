@@ -1,0 +1,75 @@
+name: Deploy API to Cloud Run
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify_and_deploy:
+    name: Verify & Deploy Backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Verify release notes and version consistency
+        working-directory: .
+        run: node scripts/sync-releases.mjs --check
+
+      - name: Setup uv and Python 3.12
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Run lint, type-check, and tests
+        run: |
+          uv run ruff check .
+          uv run mypy src main.py tests
+          uv run pytest -q
+
+      - name: Check Cloud Run deployment secret
+        id: secret_check
+        env:
+          GCP_SA_JSON: ${{ secrets.GCP_SA_KEY || secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$GCP_SA_JSON" ]; then
+            echo "has_secret=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Neither GCP_SA_KEY nor FIREBASE_SERVICE_ACCOUNT is configured; skipping Cloud Run deploy."
+          else
+            echo "has_secret=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate to Google Cloud
+        if: steps.secret_check.outputs.has_secret == 'true'
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY || secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Deploy backend to Cloud Run
+        if: steps.secret_check.outputs.has_secret == 'true'
+        uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2
+        with:
+          service: finance-backend
+          region: asia-east1
+          project_id: finance-dashboard-487816
+          source: ./backend
+          env_vars_update_strategy: merge
+          flags: --allow-unauthenticated

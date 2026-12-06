@@ -84,3 +84,10 @@ Root `releases.json` is the single source of truth for `CHANGELOG.md`, frontend 
 node scripts/sync-releases.mjs
 node scripts/sync-releases.mjs --check
 ```
+
+## Deployment & Tag Auto-Release
+
+Pushing a semantic version tag (`v*`) automatically triggers GitHub Release creation (`.github/workflows/release.yml`), Cloud Run backend deployment (`.github/workflows/deploy-api.yml`), and Firebase Hosting frontend deployment (`.github/workflows/deploy-web.yml`).
+
+- Full setup guide (Cloud Run env vars, GitHub Secrets, local testing): [`docs/DEPLOY.md`](docs/DEPLOY.md)
+- Backend env template: [`backend/.env.example`](backend/.env.example)
