@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.2.0 (2026-12-06) — 交易明細按月分組篩選與系統核心升級
+*Monthly Ledger Grouping, Search Filters & Core Upgrade*
+
+- 交易明細新增按月份自動分組與單月筆數統計，回顧帳務紀錄更有條理
+- 新增交易關鍵字搜尋與類型篩選膠囊，可依備註、日期或買賣存提快速篩選並一鍵清除
+- 全面升級前端核心與帳號驗證架構，提升各頁面切換與圖表更新的整體流暢度
+
 ## v2.1.1 (2026-12-06) — 台股上櫃報價快取與刷新穩定度修正
 *Taiwan OTC Quote Caching & Refresh Reliability Fix*
 
