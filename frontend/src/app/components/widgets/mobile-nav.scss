@@ -8,9 +8,10 @@
   left: 0;
   right: 0;
   min-height: calc(var(--topbar-height) + env(safe-area-inset-bottom, 0px));
-  background-color: var(--color-surface);
-  border-top: 1px solid var(--color-border);
-  box-shadow: var(--shadow-card);
+  background-color: var(--color-topbar-bg);
+  color: var(--color-topbar-text);
+  border-top: 1px solid var(--color-topbar-border);
+  box-shadow: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -27,10 +28,10 @@
   font-size: var(--fs-body);
   font-weight: 600;
   line-height: 1.2;
-  color: var(--color-text-primary);
+  color: var(--color-topbar-text);
 
   .logo-icon {
-    color: var(--color-primary);
+    color: var(--color-topbar-accent);
     font-size: 22px;
   }
 }
@@ -42,9 +43,9 @@
   width: 48px;
   height: 48px;
   border-radius: var(--radius-md);
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
-  border: 1px solid transparent;
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  border: 1px solid var(--color-topbar-cta-border);
   box-shadow: var(--shadow-float);
   display: inline-flex;
   align-items: center;
@@ -62,7 +63,7 @@
 
   @media (hover: hover) {
     &:hover {
-      background-color: var(--color-primary-hover);
+      background-color: var(--color-accent-hover);
     }
   }
 

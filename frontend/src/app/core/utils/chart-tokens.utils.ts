@@ -25,10 +25,10 @@ export interface ChartTokens {
 const LIGHT_FALLBACKS: ChartTokens = {
   text: '#526075',
   textPrimary: '#141C2B',
-  muted: '#5E6D82',
+  muted: '#55647A',
   border: 'rgba(15, 40, 78, 0.11)',
   surface: '#FFFFFF',
-  surfaceMuted: '#EEF2F7',
+  surfaceMuted: '#E8EEF5',
   accent: '#1D5FA7',
   accentInk: '#174B87',
   positive: '#C83E3B',

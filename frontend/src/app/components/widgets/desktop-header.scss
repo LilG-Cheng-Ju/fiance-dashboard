@@ -3,9 +3,10 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  background-color: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
-  box-shadow: var(--shadow-card);
+  background-color: var(--color-topbar-bg);
+  color: var(--color-topbar-text);
+  border-bottom: 1px solid var(--color-topbar-border);
+  box-shadow: none;
 }
 
 .desktop-header {
@@ -25,10 +26,10 @@
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
-  color: var(--color-text-primary);
+  color: var(--color-topbar-text);
 
   .logo-icon {
-    color: var(--color-primary);
+    color: var(--color-topbar-accent);
     font-size: 26px;
     flex-shrink: 0;
   }
@@ -49,6 +50,14 @@
   flex-shrink: 0;
 }
 
-.add-asset-btn .btn-icon {
-  font-size: 18px;
+.add-asset-btn {
+  border-color: var(--color-topbar-cta-border);
+
+  &:focus-visible {
+    outline-color: var(--color-topbar-accent);
+  }
+
+  .btn-icon {
+    font-size: 18px;
+  }
 }

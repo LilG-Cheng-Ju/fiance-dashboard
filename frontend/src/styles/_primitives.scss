@@ -70,12 +70,12 @@ html.theme-switching * {
 }
 
 .btn-primary {
-  background-color: var(--color-primary);
-  color: var(--color-on-primary);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
 
   @media (hover: hover) {
     &:hover:not(:disabled) {
-      background-color: var(--color-primary-hover);
+      background-color: var(--color-accent-hover);
     }
   }
 }

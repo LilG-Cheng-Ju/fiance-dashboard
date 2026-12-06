@@ -2,9 +2,9 @@
   color-scheme: light;
 
   /* 1. Canvas & Surface Hierarchy */
-  --color-bg: #F7F9FC;
+  --color-bg: #F3F6FA;
   --color-surface: #FFFFFF;
-  --color-surface-muted: #EEF2F7;
+  --color-surface-muted: #E8EEF5;
 
   /* 2. Hairline Borders */
   --color-border-soft: rgba(15, 40, 78, 0.06);
@@ -15,15 +15,53 @@
   /* 3. Text Ink Hierarchy */
   --color-text-primary: #141C2B;
   --color-text-secondary: #526075;
-  --color-text-muted: #5E6D82;
+  --color-text-muted: #55647A;
 
   /* 4. Brand & Steel Blue Accent */
   --color-primary: #0F284E;
   --color-on-primary: #FFFFFF;
   --color-primary-hover: #183A6B;
   --color-accent: #1D5FA7;
+  --color-on-accent: #FFFFFF;
+  --color-accent-hover: #174B87;
   --color-accent-ink: #174B87;
   --color-accent-soft: #EDF4FC;
+  --color-accent-border: rgba(29, 95, 167, 0.30);
+
+  /* 4b. Topbar & Mobile Navigation Chrome */
+  --color-topbar-bg: #0F284E;
+  --color-topbar-text: #F8FAFC;
+  --color-topbar-border: rgba(96, 165, 250, 0.28);
+  --color-topbar-accent: #60A5FA;
+  --color-topbar-cta-border: rgba(147, 197, 253, 0.38);
+  --color-topbar-avatar-bg: rgba(255, 255, 255, 0.12);
+  --color-topbar-avatar-fill: rgba(96, 165, 250, 0.24);
+  --color-topbar-avatar-border: rgba(147, 197, 253, 0.55);
+
+  /* 4c. Private-Bank Wealth Hero Surface */
+  --color-hero-bg: #0F284E;
+  --color-hero-surface: rgba(255, 255, 255, 0.08);
+  --color-hero-surface-hover: rgba(255, 255, 255, 0.14);
+  --color-hero-border: rgba(96, 165, 250, 0.24);
+  --color-hero-divider: rgba(226, 232, 240, 0.14);
+  --color-hero-text: rgba(248, 250, 252, 0.96);
+  --color-hero-text-muted: #A7B8CF;
+  --color-hero-focus: #93C5FD;
+  --color-hero-grid: rgba(248, 250, 252, 0.05);
+  --color-hero-crosshair: rgba(96, 165, 250, 0.24);
+  --color-hero-cat-stock: #60A5FA;
+  --color-hero-cat-cash: #94A3B8;
+  --color-hero-cat-other: #93C5FD;
+  --color-hero-cat-liability: #D99B5E;
+  --color-hero-red-ink: #FCA5A5;
+  --color-hero-red-soft: rgba(248, 113, 113, 0.16);
+  --color-hero-red-border: rgba(252, 165, 165, 0.28);
+  --color-hero-green-ink: #6EE7B7;
+  --color-hero-green-soft: rgba(52, 211, 153, 0.16);
+  --color-hero-green-border: rgba(110, 231, 183, 0.28);
+  --color-hero-warning-ink: #FDE68A;
+  --color-hero-warning-soft: rgba(251, 191, 36, 0.16);
+  --color-hero-warning-border: rgba(251, 191, 36, 0.36);
 
   /* 5. Semantic Alerts (Non-Polarity) */
   --color-danger: #B91C1C;
@@ -79,6 +117,7 @@
   --font-sans: 'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
+  --fs-hero-kpi: 2.35rem;
   --fs-kpi: 2rem;
   --fs-h1: 1.25rem;
   --fs-h2: 1.0625rem;
@@ -131,8 +170,23 @@
   --color-on-primary: #0B1320;
   --color-primary-hover: #93C5FD;
   --color-accent: #60A5FA;
+  --color-on-accent: #0B1320;
+  --color-accent-hover: #93C5FD;
   --color-accent-ink: #93C5FD;
   --color-accent-soft: rgba(96, 165, 250, 0.16);
+  --color-accent-border: rgba(96, 165, 250, 0.38);
+
+  --color-topbar-bg: #0C1829;
+  --color-topbar-text: rgba(248, 250, 252, 0.94);
+  --color-topbar-border: rgba(96, 165, 250, 0.24);
+  --color-topbar-accent: #60A5FA;
+  --color-topbar-cta-border: rgba(147, 197, 253, 0.32);
+  --color-topbar-avatar-bg: rgba(255, 255, 255, 0.10);
+  --color-topbar-avatar-fill: rgba(96, 165, 250, 0.22);
+  --color-topbar-avatar-border: rgba(147, 197, 253, 0.48);
+
+  --color-hero-bg: #12243D;
+  --color-hero-border: rgba(96, 165, 250, 0.28);
 
   --color-danger: #F87171;
   --color-on-danger: #0B1320;
@@ -177,6 +231,12 @@
   --color-negative: var(--color-market-green);
   --color-negative-ink: var(--color-market-green-ink);
   --color-negative-soft: var(--color-market-green-soft);
+  --color-hero-positive-ink: var(--color-hero-red-ink);
+  --color-hero-positive-soft: var(--color-hero-red-soft);
+  --color-hero-positive-border: var(--color-hero-red-border);
+  --color-hero-negative-ink: var(--color-hero-green-ink);
+  --color-hero-negative-soft: var(--color-hero-green-soft);
+  --color-hero-negative-border: var(--color-hero-green-border);
 }
 
 :root[data-market='us'] {
@@ -186,10 +246,17 @@
   --color-negative: var(--color-market-red);
   --color-negative-ink: var(--color-market-red-ink);
   --color-negative-soft: var(--color-market-red-soft);
+  --color-hero-positive-ink: var(--color-hero-green-ink);
+  --color-hero-positive-soft: var(--color-hero-green-soft);
+  --color-hero-positive-border: var(--color-hero-green-border);
+  --color-hero-negative-ink: var(--color-hero-red-ink);
+  --color-hero-negative-soft: var(--color-hero-red-soft);
+  --color-hero-negative-border: var(--color-hero-red-border);
 }
 
 @media (max-width: 768px) {
   :root {
+    --fs-hero-kpi: 1.85rem;
     --fs-kpi: 1.625rem;
   }
 }

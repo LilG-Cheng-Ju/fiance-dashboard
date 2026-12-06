@@ -1,4 +1,27 @@
-<div class="wealth-card">
+<section class="wealth-card" aria-label="總資產淨值總覽">
+  <svg
+    class="hero-grid-backdrop"
+    viewBox="0 0 420 310"
+    preserveAspectRatio="xMidYMid slice"
+    fill="none"
+    aria-hidden="true"
+  >
+    <g stroke="var(--color-hero-grid)" stroke-width="1">
+      <line x1="84" y1="0" x2="84" y2="310" />
+      <line x1="168" y1="0" x2="168" y2="310" />
+      <line x1="252" y1="0" x2="252" y2="310" />
+      <line x1="336" y1="0" x2="336" y2="310" />
+      <line x1="0" y1="78" x2="420" y2="78" />
+      <line x1="0" y1="156" x2="420" y2="156" />
+      <line x1="0" y1="234" x2="420" y2="234" />
+    </g>
+    <g stroke="var(--color-hero-crosshair)" stroke-width="1.1">
+      <path d="M 163 78 H 173 M 168 73 V 83" />
+      <path d="M 331 156 H 341 M 336 151 V 161" />
+      <path d="M 79 234 H 89 M 84 229 V 239" />
+    </g>
+  </svg>
+
   <div class="content">
     <div class="header">
       <div class="title-group">
@@ -42,37 +65,78 @@
     @if (loading()) {
       <div class="loading-state" role="status" aria-busy="true">
         <span class="sr-only">載入總資產淨值中…</span>
-        <div class="skeleton skeleton-kpi" aria-hidden="true"></div>
+        <div class="hero-skeleton skeleton-kpi" aria-hidden="true"></div>
+        <div class="hero-skeleton skeleton-bar" aria-hidden="true"></div>
         <div class="skeleton-stats" aria-hidden="true">
-          <div class="skeleton skeleton-line"></div>
-          <div class="skeleton skeleton-line short"></div>
+          <div class="hero-skeleton skeleton-line"></div>
+          <div class="hero-skeleton skeleton-line short"></div>
         </div>
       </div>
     } @else {
-      <div class="main-number">
-        @if (privacyMode()) {
-          <span class="amount-hidden tabular-nums">****</span>
-        } @else {
-          <span class="value tabular-nums">{{ formattedNetWorth() }}</span>
-        }
+      <div class="kpi-section">
+        <div class="main-number">
+          @if (privacyMode()) {
+            <span class="amount-hidden tabular-nums">****</span>
+          } @else {
+            <span class="value tabular-nums">{{ formattedNetWorth() }}</span>
+          }
+        </div>
+
+        <div class="composition-block">
+          @if (allocationSlices().length > 0) {
+            <div class="allocation-bar" aria-hidden="true">
+              @for (slice of allocationSlices(); track slice.key) {
+                <span
+                  class="bar-segment seg-{{ slice.key }}"
+                  [style.flex-grow]="slice.percent"
+                ></span>
+              }
+            </div>
+
+            <ul class="allocation-legend tabular-nums" aria-label="資產類別構成比例">
+              @for (slice of allocationSlices(); track slice.key) {
+                <li class="legend-item">
+                  <span class="legend-dot dot-{{ slice.key }}" aria-hidden="true"></span>
+                  <span class="legend-label">{{ slice.label }}</span>
+                  <span class="legend-pct">{{ slice.formattedPercent }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="allocation-bar empty" aria-hidden="true"></div>
+            <p class="composition-empty">尚無計入淨值之資產配置</p>
+          }
+        </div>
       </div>
 
       <div class="stats-column">
         @if (privacyMode()) {
           <div class="stat-row neutral">
-            <span class="stat-label">未實現損益：</span>
+            <span class="stat-label">未實現損益</span>
             <span class="hidden-val">已隱藏</span>
           </div>
+          @if (totalDebt() !== 0) {
+            <div class="stat-row neutral">
+              <span class="stat-label">總負債部位</span>
+              <span class="hidden-val">已隱藏</span>
+            </div>
+          }
           @if (netPending() !== 0) {
             <div class="stat-row neutral">
-              <span class="stat-label">待結清款項：</span>
+              <span class="stat-label">待結清款項</span>
+              <span class="hidden-val">已隱藏</span>
+            </div>
+          }
+          @if (totalDebt() === 0 && netPending() === 0) {
+            <div class="stat-row neutral">
+              <span class="stat-label">負債與待結清</span>
               <span class="hidden-val">已隱藏</span>
             </div>
           }
         } @else {
-          @if (totalPnl() !== 0) {
-            <div class="stat-row">
-              <span class="stat-label">未實現損益：</span>
+          <div class="stat-row">
+            <span class="stat-label">未實現損益</span>
+            @if (totalPnl() !== 0) {
               <div
                 class="stat-badge tabular-nums"
                 [class.positive]="totalPnl() > 0"
@@ -82,12 +146,21 @@
                 <span class="amount">{{ formattedPnl().amount }}</span>
                 <span class="roi">({{ formattedPnl().roi }})</span>
               </div>
+            } @else {
+              <span class="stat-neutral tabular-nums">0 (0.00%)</span>
+            }
+          </div>
+
+          @if (totalDebt() !== 0) {
+            <div class="stat-row">
+              <span class="stat-label">總負債部位</span>
+              <span class="stat-badge debt tabular-nums">{{ formattedDebt() }}</span>
             </div>
           }
 
           @if (netPending() !== 0) {
             <div class="stat-row">
-              <span class="stat-label">待結清款項：</span>
+              <span class="stat-label">待結清款項</span>
               <div
                 class="stat-badge tabular-nums"
                 [class.positive]="netPending() > 0"
@@ -98,8 +171,15 @@
               </div>
             </div>
           }
+
+          @if (totalDebt() === 0 && netPending() === 0) {
+            <div class="stat-row">
+              <span class="stat-label">負債與待結清</span>
+              <span class="stat-neutral">無待結清與負債</span>
+            </div>
+          }
         }
       </div>
     }
   </div>
-</div>
+</section>
