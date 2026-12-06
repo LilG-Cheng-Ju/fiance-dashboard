@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from src import database, models, schemas
 from src.config.settings import Settings, get_settings
+from src.core.time import app_today
 from src.dependencies.auth import require_scope
 from src.services.snapshot_service import SnapshotService
 
@@ -46,7 +47,7 @@ def trigger_daily_snapshot(
             detail="Invalid Cron Secret",
         )
 
-    snapshot_date = target_date or (date.today() - timedelta(days=1))
+    snapshot_date = target_date or (app_today() - timedelta(days=1))
     summary = SnapshotService.capture_all_users_snapshots(db, snapshot_date)
     return {
         "message": "Daily snapshot capture completed",
@@ -70,7 +71,7 @@ def get_snapshots(
     ] = None,
 ) -> list[models.AssetSnapshot]:
     """Fetch historical asset snapshots for the authenticated user."""
-    resolved_end = end_date or date.today()
+    resolved_end = end_date or app_today()
     resolved_start = start_date or (resolved_end - timedelta(days=365))
 
     return SnapshotService.list_snapshots(

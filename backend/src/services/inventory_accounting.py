@@ -1,6 +1,10 @@
 """Inventory and simple-balance accounting helpers for asset valuations."""
 
+from fastapi import HTTPException
+
 from src import models
+
+_QTY_EPSILON = 1e-6
 
 MARKET_ASSET_TYPES: frozenset[models.AssetType] = frozenset(
     {
@@ -62,16 +66,29 @@ def apply_market_transaction(
             asset.status = models.AssetStatus.ACTIVE
     elif quantity_change < 0:
         sell_qty = abs(quantity_change)
-        cost_removed = sell_qty * asset.average_cost
-        realized_pnl = amount - cost_removed
+        if sell_qty > asset.quantity + _QTY_EPSILON:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Cannot sell {sell_qty} units; "
+                    f"only {asset.quantity} available"
+                ),
+            )
 
-        asset.book_value -= cost_removed
-        asset.quantity += quantity_change
-
-        if asset.quantity <= 0.000001:
-            asset.quantity = 0.0
+        remaining_qty = asset.quantity - sell_qty
+        if remaining_qty <= _QTY_EPSILON:
+            # Treat full-position liquidation within epsilon as exact zero-out
+            # so book_value and realized_pnl stay reconcilable on rollback.
+            cost_removed = asset.book_value
+            realized_pnl = amount - cost_removed
             asset.book_value = 0.0
+            asset.quantity = 0.0
             asset.status = models.AssetStatus.ARCHIVED
+        else:
+            cost_removed = sell_qty * asset.average_cost
+            realized_pnl = amount - cost_removed
+            asset.book_value -= cost_removed
+            asset.quantity = remaining_qty
 
     return realized_pnl
 
@@ -99,6 +116,14 @@ def apply_simple_transaction(
 def rollback_market_transaction(asset: models.Asset, tx: models.Transaction) -> None:
     """Reverse the inventory effect of a market transaction on an asset."""
     if tx.quantity_change > 0:
+        if asset.quantity - tx.quantity_change < -_QTY_EPSILON:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Cannot roll back purchase because held quantity "
+                    "would become negative"
+                ),
+            )
         cost_to_reverse = abs(tx.amount)
         asset.book_value -= cost_to_reverse
         asset.quantity -= tx.quantity_change
@@ -107,9 +132,14 @@ def rollback_market_transaction(asset: models.Asset, tx: models.Transaction) -> 
         asset.book_value += cost_restored
         asset.quantity -= tx.quantity_change
 
-    if asset.quantity > 0:
+    if asset.quantity > _QTY_EPSILON:
         asset.average_cost = asset.book_value / asset.quantity
         asset.status = models.AssetStatus.ACTIVE
+    else:
+        asset.quantity = 0.0
+        asset.book_value = 0.0
+        asset.average_cost = 0.0
+        asset.status = models.AssetStatus.ARCHIVED
 
 
 def rollback_simple_transaction(asset: models.Asset, tx: models.Transaction) -> None:
@@ -122,7 +152,7 @@ def rollback_simple_transaction(asset: models.Asset, tx: models.Transaction) -> 
         new_total_base_cost = current_total_base_cost - removed_base_cost
         new_total_native_amt = asset.book_value - tx.amount
 
-        if new_total_native_amt > 0.000001:
+        if new_total_native_amt > _QTY_EPSILON:
             asset.average_cost = new_total_base_cost / new_total_native_amt
         else:
             asset.average_cost = 0.0

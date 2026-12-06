@@ -1,15 +1,22 @@
-"""UTC timestamp utilities for consistent naive-UTC persistence."""
+"""UTC timestamp and explicit business-timezone date helpers."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
+
+TAIPEI_TZ: tzinfo = timezone(timedelta(hours=8), name="Asia/Taipei")
 
 
 def utcnow() -> datetime:
-    """Return current UTC timestamp as a naive datetime matching DB columns."""
-    return datetime.now(UTC).replace(tzinfo=None)
+    """Return current timezone-aware UTC timestamp."""
+    return datetime.now(UTC)
 
 
-def normalize_utc_naive(dt: datetime) -> datetime:
-    """Normalize an aware or naive datetime to UTC-naive."""
-    if dt.tzinfo is not None:
-        return dt.astimezone(UTC).replace(tzinfo=None)
-    return dt
+def app_today(tz: tzinfo = TAIPEI_TZ) -> date:
+    """Return the current calendar date in the explicit business timezone (UTC+8)."""
+    return datetime.now(tz).date()
+
+
+def ensure_utc(dt: datetime) -> datetime:
+    """Normalize a naive or aware datetime to a timezone-aware UTC datetime."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)

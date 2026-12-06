@@ -1,12 +1,14 @@
 """Daily net-worth snapshot calculation and persistence service."""
 
 import logging
+import math
 from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models
+from src.core.time import app_today
 from src.services import market
 from src.services.inventory_accounting import MARKET_ASSET_TYPES
 
@@ -106,7 +108,7 @@ class SnapshotService:
         breakdown always includes liabilities alongside included assets to
         preserve historical debt trend tracking.
         """
-        target_date = snapshot_date or date.today()
+        target_date = snapshot_date or app_today()
 
         assets = list(
             db.scalars(
@@ -146,7 +148,9 @@ class SnapshotService:
 
             if is_market_asset:
                 price_to_use = (
-                    current_price if current_price > 0 else asset.average_cost
+                    current_price
+                    if math.isfinite(current_price) and current_price > 0
+                    else asset.average_cost
                 )
                 native_value = asset.quantity * price_to_use
             else:
@@ -155,9 +159,14 @@ class SnapshotService:
             asset_currency = asset.currency.upper()
             if asset_currency not in fx_rates:
                 try:
-                    fx_rates[asset_currency] = market.get_exchange_rate(
-                        asset_currency, base_currency
+                    rate = float(
+                        market.get_exchange_rate(asset_currency, base_currency)
                     )
+                    if not math.isfinite(rate) or rate <= 0:
+                        raise ValueError(
+                            f"Invalid FX rate for {asset_currency}->{base_currency}"
+                        )
+                    fx_rates[asset_currency] = rate
                 except Exception as exc:
                     # Abort snapshot creation rather than saving 1:1 foreign values.
                     logger.error(

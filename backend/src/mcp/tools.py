@@ -2,19 +2,23 @@
 
 import asyncio
 import logging
+import math
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from mcp.types import ToolAnnotations
+from sqlalchemy.orm import Session
 
 from src import models, schemas
 from src.core.rate_limit import enforce_user_rate_limit
+from src.core.time import app_today
 from src.mcp.runtime import (
     AssetTypeLiteral,
     TransactionTypeLiteral,
     dump_model,
     json_text,
     mcp_server,
+    run_in_tool_db,
     tool_session,
 )
 from src.services import market
@@ -65,16 +69,16 @@ async def get_portfolio_summary(
     """Aggregate active assets into net worth, type breakdown, and asset list."""
     async with tool_session("assets:read") as ctx:
         if include_live_prices:
-            enforce_user_rate_limit("market", ctx.auth_ctx.user.uid, ctx.settings)
+            enforce_user_rate_limit("market", ctx.user_uid, ctx.settings)
 
         target_currency = base_currency.strip().upper()
         if target_currency not in market.SUPPORTED_CURRENCIES:
             raise ValueError(f"Unsupported base_currency: {target_currency}")
 
-        def _run() -> dict[str, Any]:
+        def _run(db: Session) -> dict[str, Any]:
             assets = [
                 a
-                for a in AssetService.get_assets(ctx.db, ctx.auth_ctx.user.uid)
+                for a in AssetService.get_assets(db, ctx.user_uid)
                 if a.status != models.AssetStatus.ARCHIVED
             ]
 
@@ -93,7 +97,7 @@ async def get_portfolio_summary(
                             region = str((asset.meta_data or {}).get("region", "US"))
                             quote = market.get_stock_data(asset.symbol, region)
                             live_price = float(quote.get("price", 0.0))
-                            if live_price > 0:
+                            if math.isfinite(live_price) and live_price > 0:
                                 price_used = live_price
                                 price_source = "live"
                         except Exception as exc:
@@ -119,13 +123,20 @@ async def get_portfolio_summary(
                             market.get_exchange_rate(asset_currency, target_currency)
                         )
                     except Exception as exc:
-                        logger.warning(
-                            "Live FX fallback (%s -> %s): %s",
+                        logger.error(
+                            "Aborting portfolio summary (%s->%s FX failure): %s",
                             asset_currency,
                             target_currency,
                             type(exc).__name__,
                         )
-                        fx_rate = 1.0
+                        raise ValueError(
+                            f"Unable to fetch FX rate for "
+                            f"{asset_currency}->{target_currency}"
+                        ) from exc
+                    if not math.isfinite(fx_rate) or fx_rate <= 0:
+                        raise ValueError(
+                            f"Invalid FX rate for {asset_currency}->{target_currency}"
+                        )
                     fx_rates[asset_currency] = fx_rate
 
                 base_value = native_value * fx_rate
@@ -170,7 +181,7 @@ async def get_portfolio_summary(
                 "assets": asset_summaries,
             }
 
-        summary = await asyncio.to_thread(_run)
+        summary = await run_in_tool_db(ctx, _run)
         return json_text(summary)
 
 
@@ -185,8 +196,8 @@ async def list_assets(
         if asset_type is not None and asset_type.strip():
             target_type = models.AssetType(asset_type.strip().upper())
 
-        def _run() -> list[dict[str, Any]]:
-            assets = AssetService.get_assets(ctx.db, ctx.auth_ctx.user.uid)
+        def _run(db: Session) -> list[dict[str, Any]]:
+            assets = AssetService.get_assets(db, ctx.user_uid)
             filtered: list[dict[str, Any]] = []
             for asset in assets:
                 if not include_archived and asset.status == models.AssetStatus.ARCHIVED:
@@ -196,7 +207,7 @@ async def list_assets(
                 filtered.append(dump_model(schemas.AssetResponse, asset))
             return filtered
 
-        return json_text(await asyncio.to_thread(_run))
+        return json_text(await run_in_tool_db(ctx, _run))
 
 
 @mcp_server.tool(annotations=_CREATE_ANNOTATIONS)
@@ -236,13 +247,11 @@ async def create_asset(
             meta_data=meta_data,
         )
 
-        def _run() -> dict[str, Any]:
-            created = AssetService.create_asset(
-                ctx.db, payload, ctx.auth_ctx.user.uid
-            )
+        def _run(db: Session) -> dict[str, Any]:
+            created = AssetService.create_asset(db, payload, ctx.user_uid)
             return dump_model(schemas.AssetResponse, created)
 
-        return json_text(await asyncio.to_thread(_run))
+        return json_text(await run_in_tool_db(ctx, _run))
 
 
 @mcp_server.tool(annotations=_UPDATE_ANNOTATIONS)
@@ -266,12 +275,12 @@ async def update_asset(
             if v is not None
         }
 
-        def _run() -> dict[str, Any]:
+        def _run(db: Session) -> dict[str, Any]:
             if region is not None or note is not None:
                 existing = next(
                     (
                         a
-                        for a in AssetService.get_assets(ctx.db, ctx.auth_ctx.user.uid)
+                        for a in AssetService.get_assets(db, ctx.user_uid)
                         if a.id == asset_id
                     ),
                     None,
@@ -288,27 +297,25 @@ async def update_asset(
                 patch["meta_data"] = merged_meta
 
             payload = schemas.AssetUpdate(**patch)
-            updated = AssetService.update_asset(
-                ctx.db, asset_id, payload, ctx.auth_ctx.user.uid
-            )
+            updated = AssetService.update_asset(db, asset_id, payload, ctx.user_uid)
             return dump_model(schemas.AssetResponse, updated)
 
-        return json_text(await asyncio.to_thread(_run))
+        return json_text(await run_in_tool_db(ctx, _run))
 
 
 @mcp_server.tool(annotations=_DELETE_ANNOTATIONS)
 async def delete_asset(asset_id: int) -> str:
-    """Permanently delete an owned asset and cascade-delete its transactions."""
+    """Permanently delete an owned asset, roll back linked transfers, and cascade."""
     async with tool_session("assets:write") as ctx:
 
-        def _run() -> dict[str, Any]:
-            AssetService.delete_asset(ctx.db, asset_id, ctx.auth_ctx.user.uid)
+        def _run(db: Session) -> dict[str, Any]:
+            AssetService.delete_asset(db, asset_id, ctx.user_uid)
             return {
                 "deleted_asset_id": asset_id,
                 "message": "Asset and associated transactions deleted",
             }
 
-        return json_text(await asyncio.to_thread(_run))
+        return json_text(await run_in_tool_db(ctx, _run))
 
 
 @mcp_server.tool(annotations=_READ_LOCAL_ANNOTATIONS)
@@ -322,7 +329,7 @@ async def list_snapshots(
         resolved_end = (
             date.fromisoformat(end_date.strip())
             if end_date is not None and end_date.strip()
-            else date.today()
+            else app_today()
         )
         resolved_start = (
             date.fromisoformat(start_date.strip())
@@ -331,10 +338,10 @@ async def list_snapshots(
         )
         safe_limit = max(1, min(limit, 500))
 
-        def _run() -> list[dict[str, Any]]:
+        def _run(db: Session) -> list[dict[str, Any]]:
             rows = SnapshotService.list_snapshots(
-                ctx.db,
-                ctx.auth_ctx.user.uid,
+                db,
+                ctx.user_uid,
                 resolved_start,
                 resolved_end,
                 descending=True,
@@ -345,7 +352,7 @@ async def list_snapshots(
                 for row in reversed(rows)
             ]
 
-        return json_text(await asyncio.to_thread(_run))
+        return json_text(await run_in_tool_db(ctx, _run))
 
 
 @mcp_server.tool(annotations=_UPDATE_ANNOTATIONS)
@@ -355,17 +362,13 @@ async def capture_snapshot(snapshot_date: str | None = None) -> str:
         target_date = (
             date.fromisoformat(snapshot_date.strip())
             if snapshot_date is not None and snapshot_date.strip()
-            else date.today()
+            else app_today()
         )
 
-        def _run() -> dict[str, Any]:
-            uid = ctx.auth_ctx.user.uid
-            net_worth = SnapshotService.create_daily_snapshot(
-                ctx.db, uid, target_date
-            )
-            snapshot = SnapshotService.get_snapshot_for_date(
-                ctx.db, uid, target_date
-            )
+        def _run(db: Session) -> dict[str, Any]:
+            uid = ctx.user_uid
+            net_worth = SnapshotService.create_daily_snapshot(db, uid, target_date)
+            snapshot = SnapshotService.get_snapshot_for_date(db, uid, target_date)
             if snapshot is not None:
                 return dump_model(schemas.AssetSnapshotResponse, snapshot)
             return {
@@ -374,7 +377,7 @@ async def capture_snapshot(snapshot_date: str | None = None) -> str:
                 "breakdown": {},
             }
 
-        return json_text(await asyncio.to_thread(_run))
+        return json_text(await run_in_tool_db(ctx, _run))
 
 
 @mcp_server.tool(annotations=_READ_LOCAL_ANNOTATIONS)
@@ -386,13 +389,13 @@ async def list_asset_transactions(
     async with tool_session("transactions:read") as ctx:
         safe_limit = max(1, min(limit, 500))
 
-        def _run() -> list[dict[str, Any]]:
+        def _run(db: Session) -> list[dict[str, Any]]:
             txs = TransactionService.get_by_asset_id(
-                ctx.db, asset_id, ctx.auth_ctx.user.uid, safe_limit
+                db, asset_id, ctx.user_uid, safe_limit
             )
             return [dump_model(schemas.TransactionResponse, tx) for tx in txs]
 
-        return json_text(await asyncio.to_thread(_run))
+        return json_text(await run_in_tool_db(ctx, _run))
 
 
 @mcp_server.tool(annotations=_CREATE_ANNOTATIONS)
@@ -434,11 +437,11 @@ async def add_transaction(
             note=note,
         )
 
-        def _run() -> dict[str, Any]:
-            tx = TransactionService.create(ctx.db, payload, ctx.auth_ctx.user.uid)
+        def _run(db: Session) -> dict[str, Any]:
+            tx = TransactionService.create(db, payload, ctx.user_uid)
             return dump_model(schemas.TransactionResponse, tx)
 
-        return json_text(await asyncio.to_thread(_run))
+        return json_text(await run_in_tool_db(ctx, _run))
 
 
 @mcp_server.tool(annotations=_DELETE_ANNOTATIONS)
@@ -446,13 +449,11 @@ async def delete_transaction(transaction_id: int) -> str:
     """Delete an owned transaction and roll back its balance and linked transfers."""
     async with tool_session("transactions:write") as ctx:
 
-        def _run() -> dict[str, Any]:
-            result = TransactionService.delete(
-                ctx.db, transaction_id, ctx.auth_ctx.user.uid
-            )
+        def _run(db: Session) -> dict[str, Any]:
+            result = TransactionService.delete(db, transaction_id, ctx.user_uid)
             return {"deleted_transaction_id": transaction_id, **result}
 
-        return json_text(await asyncio.to_thread(_run))
+        return json_text(await run_in_tool_db(ctx, _run))
 
 
 @mcp_server.tool(annotations=_READ_EXTERNAL_ANNOTATIONS)
@@ -499,4 +500,4 @@ async def get_exchange_rate(
 async def get_user_profile() -> str:
     """Return the authenticated user's profile and account role."""
     async with tool_session("assets:read") as ctx:
-        return json_text(dump_model(schemas.UserRead, ctx.auth_ctx.user))
+        return json_text(ctx.user_profile)

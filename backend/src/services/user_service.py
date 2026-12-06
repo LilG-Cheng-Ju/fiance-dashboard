@@ -10,7 +10,7 @@ from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from src import models
 from src.config.settings import Settings, get_settings
-from src.core.time import utcnow
+from src.core.time import ensure_utc, utcnow
 
 _LOGIN_THROTTLE_SECONDS = 300.0
 
@@ -30,12 +30,8 @@ _ROLE_RANK: dict[models.UserRole, int] = {
 
 
 def _elapsed_seconds(past: datetime, now: datetime) -> float:
-    """Compute elapsed seconds safely even when DB driver drops tzinfo."""
-    if past.tzinfo is not None and now.tzinfo is None:
-        past = past.replace(tzinfo=None)
-    elif past.tzinfo is None and now.tzinfo is not None:
-        now = now.replace(tzinfo=None)
-    return (now - past).total_seconds()
+    """Compute elapsed seconds after normalizing both timestamps to UTC."""
+    return (ensure_utc(now) - ensure_utc(past)).total_seconds()
 
 
 class UserService:

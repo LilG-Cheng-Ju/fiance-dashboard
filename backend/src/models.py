@@ -9,7 +9,6 @@ from sqlalchemy import (
     JSON,
     Boolean,
     Date,
-    DateTime,
     Enum,
     Float,
     ForeignKey,
@@ -22,7 +21,7 @@ from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.time import utcnow
-from src.database import Base
+from src.database import Base, UTCDateTime
 
 
 class AssetType(enum.StrEnum):
@@ -122,7 +121,7 @@ class Transaction(Base):
     note: Mapped[str | None] = mapped_column(String, nullable=True)
     related_transaction_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     transaction_date: Mapped[datetime] = mapped_column(
-        DateTime, default=utcnow, nullable=True
+        UTCDateTime(), default=utcnow, nullable=True
     )
 
     asset: Mapped["Asset | None"] = relationship("Asset", back_populates="transactions")
@@ -144,12 +143,14 @@ class User(Base):
         Boolean, nullable=False, default=True, server_default=true()
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=utcnow, nullable=True
+        UTCDateTime(), default=utcnow, nullable=True
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=utcnow, onupdate=utcnow, nullable=True
+        UTCDateTime(), default=utcnow, onupdate=utcnow, nullable=True
     )
-    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(
+        UTCDateTime(), nullable=True
+    )
     has_seen_friend_code_prompt: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="0"
     )
@@ -170,9 +171,9 @@ class FriendCode(Base):
     used_by_uid: Mapped[str | None] = mapped_column(
         String, ForeignKey("users.uid"), nullable=True, index=True
     )
-    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=utcnow, nullable=True
+        UTCDateTime(), default=utcnow, nullable=True
     )
 
     used_by_user: Mapped["User | None"] = relationship(
@@ -220,11 +221,11 @@ class ApiToken(Base):
         String(64), unique=True, index=True, nullable=False
     )
     scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime,
+        UTCDateTime(),
         nullable=False,
         default=utcnow,
     )

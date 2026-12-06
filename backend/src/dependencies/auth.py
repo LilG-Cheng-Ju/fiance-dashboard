@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from src import models
 from src.config import firebase
 from src.config.settings import Settings, get_settings
-from src.core.time import normalize_utc_naive, utcnow
+from src.core.time import ensure_utc, utcnow
 from src.database import get_db
 from src.services import user_service
 
@@ -60,7 +60,7 @@ class AuthContext:
 
 
 def utcnow_naive() -> datetime:
-    """Backward-compatible alias returning current UTC-naive datetime."""
+    """Backward-compatible alias returning current UTC-aware datetime."""
     return utcnow()
 
 
@@ -99,7 +99,7 @@ def _verify_pat(db: Session, raw_token: str) -> AuthContext:
     now = utcnow()
     if (
         api_token.expires_at is not None
-        and normalize_utc_naive(api_token.expires_at) <= now
+        and ensure_utc(api_token.expires_at) <= now
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -117,7 +117,7 @@ def _verify_pat(db: Session, raw_token: str) -> AuthContext:
     _ensure_active_user(user)
 
     last_used = (
-        normalize_utc_naive(api_token.last_used_at)
+        ensure_utc(api_token.last_used_at)
         if api_token.last_used_at is not None
         else None
     )

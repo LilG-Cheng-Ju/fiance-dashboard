@@ -1,7 +1,5 @@
 """Offline characterization tests for Firebase token auth and endpoint user scoping."""
 
-from datetime import date
-
 import pytest
 from fastapi.testclient import TestClient
 from firebase_admin import auth as fb_auth
@@ -9,6 +7,7 @@ from firebase_admin.auth import InvalidIdTokenError
 from sqlalchemy.orm import Session
 
 from src import models
+from src.core.time import app_today
 
 
 def test_protected_routes_reject_unauthenticated_requests(client: TestClient) -> None:
@@ -72,7 +71,7 @@ def test_valid_firebase_token_provisions_user_and_isolates_assets_and_snapshots(
     db_session.add(
         models.AssetSnapshot(
             user_id="uid-alice",
-            snapshot_date=date.today(),
+            snapshot_date=app_today(),
             total_net_worth=2500.0,
             breakdown={"CASH": 2500.0},
         )

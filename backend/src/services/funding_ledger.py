@@ -7,7 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models
-from src.services.inventory_accounting import apply_simple_transaction
+from src.services.inventory_accounting import (
+    SIMPLE_ASSET_TYPES,
+    apply_simple_transaction,
+)
 
 
 def _resolve_linked_asset(
@@ -68,7 +71,7 @@ def apply_funding_deduction(
     db.add(source_tx)
 
     source_asset.book_value -= deduct_amount
-    if source_asset.asset_type == models.AssetType.CASH:
+    if source_asset.asset_type in SIMPLE_ASSET_TYPES:
         source_asset.quantity -= deduct_amount
 
     # Flush immediately so callers can link related_transaction_id within the same tx.

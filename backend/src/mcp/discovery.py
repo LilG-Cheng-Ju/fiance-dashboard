@@ -176,7 +176,7 @@ Required Headers:
 - `Accept: application/json, text/event-stream`
 
 Available MCP tools (13 total):
-1. `get_portfolio_summary(base_currency="TWD", include_live_prices=True)` [`assets:read`] — Aggregate active holdings into `total_net_worth` (only `include_in_net_worth=True`), `breakdown_by_type`, `asset_count`, and per-asset valuations (falls back cleanly to `average_cost` and `1.0` FX if offline).
+1. `get_portfolio_summary(base_currency="TWD", include_live_prices=True)` [`assets:read`] — Aggregate active holdings into `total_net_worth` (only `include_in_net_worth=True`), `breakdown_by_type`, `asset_count`, and per-asset valuations (falls back to `average_cost` if live quotes fail, and fails closed if FX rates are unavailable).
 2. `list_assets(asset_type=None, include_archived=False)` [`assets:read`] — List owned assets, optionally filtered by `asset_type` and archived visibility.
 3. `create_asset(name, asset_type, currency="TWD", symbol=None, initial_quantity=0.0, initial_total_cost=0.0, include_in_net_worth=True, region=None, note=None, source_asset_id=None, source_amount=None, exchange_rate=1.0)` [`assets:write`] — Create an asset and optional genesis transaction (`INITIAL`) + funding deduction (`TRANSFER_OUT`).
 4. `update_asset(asset_id, name=None, symbol=None, include_in_net_worth=None, region=None, note=None)` [`assets:write`] — Partially update editable fields or `meta_data` (`region`, `note`) on an owned asset.

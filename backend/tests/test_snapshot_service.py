@@ -1,11 +1,12 @@
 """Offline characterization tests for SnapshotService daily net-worth rollup."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy.orm import Session
 
 from src import models
+from src.core import time as core_time
 from src.services import market
 from src.services.snapshot_service import SnapshotService
 
@@ -270,3 +271,41 @@ def test_exchange_rate_retries_with_capped_exponential_backoff(
     with pytest.raises(ValueError, match="Unsupported currency"):
         market.get_exchange_rate("INVALID", "TWD")
     assert recorded_delays == []
+
+
+def test_snapshot_defaults_to_explicit_taipei_utc8_date(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_user(db_session, "tz-user")
+    db_session.add(
+        models.Asset(
+            name="TWD Wallet",
+            user_id="tz-user",
+            asset_type=models.AssetType.CASH,
+            status=models.AssetStatus.ACTIVE,
+            include_in_net_worth=True,
+            quantity=1200.0,
+            book_value=1200.0,
+            average_cost=1.0,
+            currency="TWD",
+        )
+    )
+    db_session.commit()
+
+    # 2026-04-15 17:00 UTC is 2026-04-16 01:00 Asia/Taipei (UTC+8).
+    class _FixedDatetime:
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:
+            base = datetime(2026, 4, 15, 17, 0, tzinfo=UTC)
+            return base.astimezone(tz) if tz is not None else base  # type: ignore[arg-type]
+
+    monkeypatch.setattr(core_time, "datetime", _FixedDatetime)
+
+    assert core_time.app_today() == date(2026, 4, 16)
+    SnapshotService.create_daily_snapshot(db_session, "tz-user")
+    snap = SnapshotService.get_snapshot_for_date(
+        db_session, "tz-user", date(2026, 4, 16)
+    )
+    assert snap is not None
+    assert snap.total_net_worth == 1200.0

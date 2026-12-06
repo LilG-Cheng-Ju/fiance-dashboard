@@ -19,8 +19,9 @@ from main import create_app
 from src import models
 from src.config.settings import Settings, get_settings
 from src.core.rate_limit import reset_rate_limiters
+from src.core.time import utcnow
 from src.database import Base, configure_sqlite_foreign_keys, get_db
-from src.dependencies.auth import ALL_SCOPES, generate_personal_token, utcnow_naive
+from src.dependencies.auth import ALL_SCOPES, generate_personal_token
 from src.services import market
 from src.services.user_service import UserService
 
@@ -238,7 +239,7 @@ def test_pat_crud_expiry_limit_throttling_and_user_deletion(
         session.refresh(db_tok)
         assert db_tok.last_used_at == first_used
 
-        stale_ts = utcnow_naive() - timedelta(seconds=360)
+        stale_ts = utcnow() - timedelta(seconds=360)
         db_tok.last_used_at = stale_ts
         session.commit()
         assert client.get("/api/assets/", headers=pat_hdrs).status_code == 200
@@ -273,7 +274,7 @@ def test_pat_crud_expiry_limit_throttling_and_user_deletion(
                 token_prefix=expired_prefix,
                 token_hash=expired_hash,
                 scopes=list(ALL_SCOPES),
-                expires_at=utcnow_naive() - timedelta(minutes=1),
+                expires_at=utcnow() - timedelta(minutes=1),
             )
         )
         session.commit()
@@ -766,14 +767,13 @@ def test_remote_mcp_lifecycle_tools_scopes_and_idor(
         aapl_entry = next(a for a in summary["assets"] if a["id"] == aapl_id)
         assert aapl_entry["price_source"] == "live"
 
-        # Offline fallback: market raises ValueError -> average_cost & 1.0 FX.
+        # Offline stock quote with live FX -> falls back to average_cost with real FX.
         def _offline_market(*_args: object, **_kwargs: object) -> Any:
             raise ValueError("offline")
 
         monkeypatch.setattr(market, "get_stock_data", _offline_market)
-        monkeypatch.setattr(market, "get_exchange_rate", _offline_market)
 
-        offline_summary, err = _mcp_tool_call(
+        quote_fallback_summary, err = _mcp_tool_call(
             client,
             alice_pat,
             "get_portfolio_summary",
@@ -781,13 +781,25 @@ def test_remote_mcp_lifecycle_tools_scopes_and_idor(
             req_id=14,
         )
         assert not err
-        # Cash 8000 + AAPL (4 * avg_cost 100 * fallback FX 1.0) = 8400.0
-        assert offline_summary["total_net_worth"] == 8400.0
+        # Cash 8000 + AAPL (4 * avg_cost 100 * FX 30.0) = 20000.0
+        assert quote_fallback_summary["total_net_worth"] == 20000.0
         aapl_offline = next(
-            a for a in offline_summary["assets"] if a["id"] == aapl_id
+            a for a in quote_fallback_summary["assets"] if a["id"] == aapl_id
         )
         assert aapl_offline["price_source"] == "average_cost"
-        assert aapl_offline["fx_rate_to_base"] == 1.0
+        assert aapl_offline["fx_rate_to_base"] == 30.0
+
+        # Offline FX fails closed on get_portfolio_summary (never falls back to 1.0).
+        monkeypatch.setattr(market, "get_exchange_rate", _offline_market)
+
+        _summary_err, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "get_portfolio_summary",
+            {"base_currency": "TWD", "include_live_prices": True},
+            req_id=140,
+        )
+        assert err is True
 
         # capture_snapshot fails closed when FX lookup is offline (no 1:1 fallback).
         _snap_err, err = _mcp_tool_call(
@@ -1206,5 +1218,59 @@ def test_gpt_openapi_schema_new_mcp_tools_annotations_and_rate_limit(
         )
         assert rate_err is True
         assert "Rate limit exceeded" in rate_res["error_text"]
+    finally:
+        _close_client(client, session, engine)
+
+
+def test_mcp_parallel_tool_calls_use_isolated_thread_sessions() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    client, _app, session, engine = _build_client(
+        Settings(
+            app_env="DEV",
+            dev_user_id="dev-parallel-user",
+            rate_limit_enabled=False,
+        )
+    )
+    try:
+        dev_hdrs = {"Authorization": "Bearer dev-parallel-user"}
+        created, err = _mcp_tool_call(
+            client,
+            dev_hdrs,
+            "create_asset",
+            {
+                "name": "Concurrent Cash",
+                "asset_type": "CASH",
+                "currency": "TWD",
+                "initial_quantity": 5000.0,
+                "initial_total_cost": 5000.0,
+            },
+            req_id=200,
+        )
+        assert not err
+        asset_id = created["id"]
+
+        def _worker(step: int) -> tuple[dict[str, Any], bool]:
+            if step % 2 == 0:
+                return _mcp_tool_call(
+                    client, dev_hdrs, "list_assets", {}, req_id=300 + step
+                )
+            return _mcp_tool_call(
+                client,
+                dev_hdrs,
+                "delete_asset",
+                {"asset_id": 999999 + step},
+                req_id=300 + step,
+            )
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(_worker, range(8)))
+
+        for idx, (payload, is_err) in enumerate(results):
+            if idx % 2 == 0:
+                assert not is_err
+                assert any(item["id"] == asset_id for item in payload["items"])
+            else:
+                assert is_err is True
     finally:
         _close_client(client, session, engine)

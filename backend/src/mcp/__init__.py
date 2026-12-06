@@ -3,8 +3,9 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from src import schemas
 from src.config.settings import Settings, get_settings
 from src.database import get_db
 from src.dependencies.auth import AuthContext, require_auth_context
@@ -13,6 +14,7 @@ from src.mcp.discovery import discovery_router
 from src.mcp.runtime import (
     McpRequestContext,
     dispatch_stateless_mcp,
+    dump_model,
     mcp_ctx,
     mcp_lifespan,
     mcp_server,
@@ -33,8 +35,22 @@ async def mcp_endpoint(
     settings: SettingsDep,
 ) -> Response:
     """Stateless Streamable HTTP MCP transport backed by the official MCP SDK."""
+    # Bind a sessionmaker rather than sharing the request-thread sync Session
+    # across asyncio.to_thread() worker executions.
+    session_factory = sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        bind=db.get_bind(),
+    )
+    user_profile = dump_model(schemas.UserRead, auth_ctx.user)
     token = mcp_ctx.set(
-        McpRequestContext(auth_ctx=auth_ctx, db=db, settings=settings)
+        McpRequestContext(
+            auth_ctx=auth_ctx,
+            user_uid=auth_ctx.user.uid,
+            user_profile=user_profile,
+            session_factory=session_factory,
+            settings=settings,
+        )
     )
     try:
         return await dispatch_stateless_mcp(request)

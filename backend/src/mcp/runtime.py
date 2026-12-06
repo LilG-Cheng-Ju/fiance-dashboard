@@ -3,7 +3,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -13,7 +13,7 @@ from fastapi import HTTPException, Request, Response
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.types import Message
 
 from mcp import MCPError
@@ -53,7 +53,9 @@ class McpRequestContext:
     """Per-request dependencies bound to the active stateless MCP invocation."""
 
     auth_ctx: AuthContext
-    db: Session
+    user_uid: str
+    user_profile: dict[str, Any]
+    session_factory: sessionmaker[Session]
     settings: Settings
 
 
@@ -103,13 +105,30 @@ def dump_model(schema_cls: Any, obj: Any) -> dict[str, Any]:
     return result
 
 
+async def run_in_tool_db[T](
+    ctx: McpRequestContext,
+    fn: Callable[[Session], T],
+) -> T:
+    """Execute a synchronous DB callback with a thread-local Session and rollback."""
+
+    def _execute() -> T:
+        with ctx.session_factory() as thread_db:
+            try:
+                return fn(thread_db)
+            except Exception:
+                thread_db.rollback()
+                raise
+
+    return await asyncio.to_thread(_execute)
+
+
 @asynccontextmanager
 async def tool_session(
     scope: str,
     *,
     rate_limit_bucket: str | None = None,
 ) -> AsyncIterator[McpRequestContext]:
-    """Enforce PAT scope, optional rate limits, and clean DB rollback/error mapping."""
+    """Enforce PAT scope, optional rate limits, and clean MCP error mapping."""
     ctx = mcp_ctx.get()
     if ctx is None:
         raise ToolError("MCP request context unavailable.")
@@ -122,20 +141,17 @@ async def tool_session(
         if rate_limit_bucket is not None:
             enforce_user_rate_limit(
                 rate_limit_bucket,
-                ctx.auth_ctx.user.uid,
+                ctx.user_uid,
                 ctx.settings,
             )
         yield ctx
     except MCPError:
         raise
     except HTTPException as exc:
-        await asyncio.to_thread(ctx.db.rollback)
         raise ToolError(str(exc.detail)) from exc
     except ValueError as exc:
-        await asyncio.to_thread(ctx.db.rollback)
         raise ToolError(str(exc)) from exc
     except Exception as exc:
-        await asyncio.to_thread(ctx.db.rollback)
         logger.exception("Unhandled MCP tool error (%s)", type(exc).__name__)
         raise ToolError("Unexpected server error while executing tool.") from exc
 

@@ -2,7 +2,7 @@
 
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -20,6 +20,7 @@ from main import create_app
 from src import models, schemas
 from src.config.settings import Settings
 from src.core.rate_limit import SlidingWindowRateLimiter, reset_rate_limiters
+from src.core.time import utcnow
 from src.database import (
     Base,
     configure_sqlite_foreign_keys,
@@ -407,7 +408,7 @@ def test_delete_user_cleans_fk_dependencies_under_sqlite_fk_enforcement(
                 code="G-FRIEND-USED0001",
                 is_used=True,
                 used_by_uid="uid-target",
-                used_at=datetime.now(),
+                used_at=utcnow(),
             )
         )
         session.commit()
@@ -948,4 +949,62 @@ def test_user_email_collision_rejects_pk_overwrite_and_security_helpers(
     breaker.before_call()
     breaker.record_success()
     assert breaker.state == "closed"
+
+
+def test_schemas_reject_non_finite_floats_invalid_fx_and_bad_currencies() -> None:
+    for bad_float in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValidationError):
+            schemas.AssetCreate(
+                name="Bad Float",
+                asset_type=models.AssetType.CASH,
+                currency="TWD",
+                initial_quantity=bad_float,
+                initial_total_cost=0.0,
+            )
+        with pytest.raises(ValidationError):
+            schemas.TransactionCreate(
+                asset_id=1,
+                transaction_type=models.TransactionType.DEPOSIT,
+                amount=bad_float,
+            )
+
+    for bad_rate in (0.0, -1.5, float("nan")):
+        with pytest.raises(ValidationError):
+            schemas.AssetCreate(
+                name="Bad FX",
+                asset_type=models.AssetType.CASH,
+                currency="USD",
+                exchange_rate=bad_rate,
+            )
+        with pytest.raises(ValidationError):
+            schemas.TransactionCreate(
+                asset_id=1,
+                transaction_type=models.TransactionType.DEPOSIT,
+                amount=100.0,
+                exchange_rate=bad_rate,
+            )
+
+    for bad_currency in ("", "US", "USDD", "12A"):
+        with pytest.raises(ValidationError):
+            schemas.AssetCreate(
+                name="Bad Currency",
+                asset_type=models.AssetType.CASH,
+                currency=bad_currency,
+            )
+        with pytest.raises(ValidationError):
+            schemas.TransactionCreate(
+                asset_id=1,
+                transaction_type=models.TransactionType.DEPOSIT,
+                amount=100.0,
+                source_currency=bad_currency or "US",
+            )
+
+    with pytest.raises(ValidationError):
+        schemas.AssetCreate(
+            name="   ",
+            asset_type=models.AssetType.CASH,
+            currency="TWD",
+        )
+    with pytest.raises(ValidationError):
+        schemas.AssetUpdate(name="   ")
 

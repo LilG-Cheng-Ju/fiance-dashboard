@@ -1,18 +1,54 @@
 """Pydantic v2 request and response schemas."""
 
+import math
+import re
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from src import models
-from src.core.time import normalize_utc_naive, utcnow
+from src.core.time import ensure_utc, utcnow
 from src.dependencies.auth import ALL_SCOPES
+
+_ISO_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 
 def _normalize_optional_datetime(value: datetime | None) -> datetime | None:
-    if value is not None and value.tzinfo is not None:
-        return normalize_utc_naive(value)
+    if value is not None:
+        return ensure_utc(value)
+    return None
+
+
+def _require_finite_float(
+    value: float | None, field_name: str
+) -> float | None:
+    if value is None:
+        return None
+    if not math.isfinite(value):
+        raise ValueError(f"{field_name} must be a finite number")
+    return value
+
+
+def _validate_currency_code(value: Any, *, allow_none: bool = False) -> Any:
+    if value is None:
+        if allow_none:
+            return None
+        raise ValueError("Currency code is required")
+    if isinstance(value, str):
+        cleaned = value.strip().upper()
+        if not cleaned and allow_none:
+            return None
+        if not _ISO_CURRENCY_RE.fullmatch(cleaned):
+            raise ValueError("Currency must be a 3-letter ISO-4217 code")
+        return cleaned
     return value
 
 
@@ -55,6 +91,27 @@ class TransactionCreate(BaseModel):
     @classmethod
     def _normalize_transaction_date(cls, value: datetime | None) -> datetime | None:
         return _normalize_optional_datetime(value)
+
+    @field_validator(
+        "amount",
+        "quantity_change",
+        "price_at_transaction",
+        "exchange_rate",
+        "source_amount",
+    )
+    @classmethod
+    def _validate_finite_numbers(
+        cls, value: float | None, info: ValidationInfo
+    ) -> float | None:
+        checked = _require_finite_float(value, info.field_name or "value")
+        if info.field_name == "exchange_rate" and checked is not None and checked <= 0:
+            raise ValueError("exchange_rate must be greater than 0")
+        return checked
+
+    @field_validator("source_currency", mode="before")
+    @classmethod
+    def _validate_source_currency(cls, value: Any) -> Any:
+        return _validate_currency_code(value, allow_none=True)
 
 
 class TransactionResponse(BaseModel):
@@ -107,6 +164,41 @@ class AssetCreate(BaseModel):
     include_in_net_worth: bool = True
     meta_data: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _validate_asset_name(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("Asset name must not be blank")
+            return stripped
+        return value
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def _validate_currency(cls, value: Any) -> Any:
+        return _validate_currency_code(value, allow_none=False)
+
+    @field_validator("source_currency", mode="before")
+    @classmethod
+    def _validate_source_currency(cls, value: Any) -> Any:
+        return _validate_currency_code(value, allow_none=True)
+
+    @field_validator(
+        "initial_total_cost",
+        "initial_quantity",
+        "source_amount",
+        "exchange_rate",
+    )
+    @classmethod
+    def _validate_finite_numbers(
+        cls, value: float | None, info: ValidationInfo
+    ) -> float | None:
+        checked = _require_finite_float(value, info.field_name or "value")
+        if info.field_name == "exchange_rate" and checked is not None and checked <= 0:
+            raise ValueError("exchange_rate must be greater than 0")
+        return checked
+
     @field_validator("meta_data", mode="before")
     @classmethod
     def _coerce_null_meta_data(cls, value: Any) -> Any:
@@ -127,6 +219,16 @@ class AssetUpdate(BaseModel):
     symbol: str | None = None
     include_in_net_worth: bool | None = None
     meta_data: dict[str, Any] | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _validate_optional_name(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("Asset name must not be blank")
+            return stripped
+        return value
 
     @model_validator(mode="after")
     def _reject_explicit_null_required_fields(self) -> "AssetUpdate":
@@ -266,7 +368,7 @@ class ApiTokenCreate(BaseModel):
     ) -> datetime | None:
         if value is None:
             return None
-        normalized = normalize_utc_naive(value)
+        normalized = ensure_utc(value)
         if normalized <= utcnow():
             raise ValueError("expires_at must be in the future")
         return normalized

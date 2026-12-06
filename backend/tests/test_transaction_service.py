@@ -549,14 +549,14 @@ def test_explicit_transaction_date_persists_on_tx_and_linked_transfer(
         ),
         "user-1",
     )
-    assert buy_tx.transaction_date == custom_date
+    assert buy_tx.transaction_date == datetime(2026, 2, 14, 0, 0, 0, tzinfo=UTC)
     assert buy_tx.related_transaction_id is not None
     linked_tx = (
         db_session.query(models.Transaction)
         .filter(models.Transaction.id == buy_tx.related_transaction_id)
         .one()
     )
-    assert linked_tx.transaction_date == custom_date
+    assert linked_tx.transaction_date == datetime(2026, 2, 14, 0, 0, 0, tzinfo=UTC)
 
     tz_aware_sell = TransactionService.create(
         db_session,
@@ -569,4 +569,67 @@ def test_explicit_transaction_date_persists_on_tx_and_linked_transfer(
         ),
         "user-1",
     )
-    assert tz_aware_sell.transaction_date == datetime(2026, 2, 15, 1, 30, 0)
+    assert tz_aware_sell.transaction_date == datetime(2026, 2, 15, 1, 30, 0, tzinfo=UTC)
+
+
+def test_market_oversell_rejected_and_invalid_buy_rollback_blocked(
+    db_session: Session,
+) -> None:
+    stock = _create_asset(
+        db_session,
+        name="TSMC",
+        asset_type=models.AssetType.STOCK,
+        currency="TWD",
+        symbol="2330",
+        initial_quantity=10.0,
+        initial_total_cost=1000.0,
+    )
+
+    with pytest.raises(HTTPException) as oversell_exc:
+        TransactionService.create(
+            db_session,
+            schemas.TransactionCreate(
+                asset_id=stock.id,
+                transaction_type=models.TransactionType.SELL,
+                amount=1500.0,
+                quantity_change=-15.0,
+            ),
+            "user-1",
+        )
+    assert oversell_exc.value.status_code == 400
+
+    db_session.refresh(stock)
+    assert stock.quantity == 10.0
+    assert stock.book_value == 1000.0
+    assert stock.status == models.AssetStatus.ACTIVE
+
+    buy_tx = TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=stock.id,
+            transaction_type=models.TransactionType.BUY,
+            amount=-1000.0,
+            quantity_change=10.0,
+        ),
+        "user-1",
+    )
+    TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=stock.id,
+            transaction_type=models.TransactionType.SELL,
+            amount=1800.0,
+            quantity_change=-15.0,
+        ),
+        "user-1",
+    )
+    db_session.refresh(stock)
+    assert stock.quantity == 5.0
+
+    # Deleting the 10-share BUY while only 5 shares remain must fail closed.
+    with pytest.raises(HTTPException) as rollback_exc:
+        TransactionService.delete(db_session, buy_tx.id, "user-1")
+    assert rollback_exc.value.status_code == 400
+    db_session.refresh(stock)
+    assert stock.quantity == 5.0
+    assert stock.book_value == 500.0

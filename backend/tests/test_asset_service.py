@@ -164,3 +164,69 @@ def test_update_delete_and_cross_user_isolation_returns_404(
     AssetService.delete_asset(db_session, asset.id, "user-a")
     assert AssetService.get_assets(db_session, "user-a") == []
     assert db_session.query(models.Transaction).count() == 0
+
+
+def test_delete_funded_asset_rolls_back_source_cash_and_clears_links(
+    db_session: Session,
+) -> None:
+    bank = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="Main Bank",
+            asset_type=models.AssetType.CASH,
+            currency="TWD",
+            initial_quantity=10000.0,
+            initial_total_cost=10000.0,
+        ),
+        "user-a",
+    )
+
+    nvda = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="NVDA",
+            asset_type=models.AssetType.STOCK,
+            currency="USD",
+            symbol="NVDA",
+            initial_quantity=2.0,
+            initial_total_cost=200.0,
+            source_asset_id=bank.id,
+            source_amount=6400.0,
+            source_currency="TWD",
+            exchange_rate=32.0,
+        ),
+        "user-a",
+    )
+
+    db_session.refresh(bank)
+    assert bank.book_value == 3600.0
+    assert bank.quantity == 3600.0
+
+    # Deleting the funded asset restores source cash and removes TRANSFER_OUT.
+    AssetService.delete_asset(db_session, nvda.id, "user-a")
+    db_session.refresh(bank)
+    assert bank.book_value == 10000.0
+    assert bank.quantity == 10000.0
+    bank_txs = TransactionService.get_by_asset_id(db_session, bank.id, "user-a")
+    assert len(bank_txs) == 1
+    assert bank_txs[0].transaction_type == models.TransactionType.INITIAL
+
+    # Deleting a source asset clears dangling related_transaction_id links.
+    tsmc = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="TSMC",
+            asset_type=models.AssetType.STOCK,
+            currency="TWD",
+            symbol="2330",
+            initial_quantity=1.0,
+            initial_total_cost=1000.0,
+            source_asset_id=bank.id,
+            source_amount=1000.0,
+        ),
+        "user-a",
+    )
+    AssetService.delete_asset(db_session, bank.id, "user-a")
+    tsmc_txs = TransactionService.get_by_asset_id(db_session, tsmc.id, "user-a")
+    assert len(tsmc_txs) == 1
+    assert tsmc_txs[0].related_transaction_id is None

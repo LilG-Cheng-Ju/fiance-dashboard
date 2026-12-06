@@ -4,14 +4,19 @@ import logging
 from collections.abc import Callable
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from src import models, schemas
 from src.core.time import utcnow
 from src.database import SessionLocal
 from src.services.funding_ledger import apply_funding_deduction
-from src.services.inventory_accounting import compute_initial_valuation
+from src.services.inventory_accounting import (
+    MARKET_ASSET_TYPES,
+    compute_initial_valuation,
+    rollback_market_transaction,
+    rollback_simple_transaction,
+)
 from src.services.market import get_stock_profile, sanitize_external_http_url
 
 logger = logging.getLogger(__name__)
@@ -139,7 +144,7 @@ class AssetService:
 
     @staticmethod
     def delete_asset(db: Session, asset_id: int, current_user: str) -> None:
-        """Delete an owned asset and cascade-delete its transactions."""
+        """Delete an owned asset, roll back linked funding transfers, and cascade."""
         asset = db.scalar(
             select(models.Asset).where(
                 models.Asset.id == asset_id,
@@ -149,8 +154,58 @@ class AssetService:
         if not asset:
             raise HTTPException(status_code=404, detail="Asset not found")
 
-        db.delete(asset)
-        db.commit()
+        try:
+            asset_txs = list(
+                db.scalars(
+                    select(models.Transaction).where(
+                        models.Transaction.asset_id == asset.id,
+                        models.Transaction.user_id == current_user,
+                    )
+                ).all()
+            )
+            asset_tx_ids = {tx.id for tx in asset_txs}
+            linked_ids = {
+                tx.related_transaction_id
+                for tx in asset_txs
+                if tx.related_transaction_id is not None
+                and tx.related_transaction_id not in asset_tx_ids
+            }
+
+            for linked_id in linked_ids:
+                linked_tx = db.scalar(
+                    select(models.Transaction).where(
+                        models.Transaction.id == linked_id,
+                        models.Transaction.user_id == current_user,
+                    )
+                )
+                if (
+                    linked_tx is None
+                    or linked_tx.asset_id == asset.id
+                    or linked_tx.asset is None
+                ):
+                    continue
+                linked_asset = linked_tx.asset
+                if linked_asset.asset_type in MARKET_ASSET_TYPES:
+                    rollback_market_transaction(linked_asset, linked_tx)
+                else:
+                    rollback_simple_transaction(linked_asset, linked_tx)
+                db.delete(linked_tx)
+
+            if asset_tx_ids:
+                db.execute(
+                    update(models.Transaction)
+                    .where(
+                        models.Transaction.user_id == current_user,
+                        models.Transaction.related_transaction_id.in_(asset_tx_ids),
+                    )
+                    .values(related_transaction_id=None)
+                )
+
+            db.delete(asset)
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
 
     @staticmethod
     def fetch_and_update_logo(
