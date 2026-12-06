@@ -38,15 +38,18 @@ PATs are blocked (`403`) on interactive human/admin endpoints (`/api/tokens`, `/
   - `INITIAL`, `DEPOSIT`, `WITHDRAW`, `BUY`, `SELL`, `DIVIDEND`, `TRANSFER_OUT`, `TRANSFER_IN`, `ADJUSTMENT`, `INTEREST`.
   - Pass `source_asset_id` (and optional `source_amount`) on `create_asset` or `add_transaction`: deducts (`TRANSFER_OUT`) on `BUY`/`DEPOSIT`/`INITIAL` and credits (`TRANSFER_IN`) on `SELL`/`WITHDRAW`.
 - **Daily Snapshot (`AssetSnapshot`)**:
-  - Unique per `(user_id, snapshot_date)`. `total_net_worth` sums only `include_in_net_worth=True` active assets in `TWD`; `breakdown` retains included assets plus `LIABILITY`/`CREDIT_CARD` debt categories.
+  - Unique per `(user_id, snapshot_date)`. Default calendar date uses explicit **`Asia/Taipei` (`UTC+8`)** (`app_today()`), while ORM timestamps are stored as UTC `DateTime(timezone=True)`. `total_net_worth` sums only `include_in_net_worth=True` active assets in `TWD`; `breakdown` retains included assets plus `LIABILITY`/`CREDIT_CARD` debt categories.
 
-## Accounting Sign & FX Conventions
+## Accounting Sign, Validation & Fail-Closed FX Conventions
 
 - **Market `BUY`**: negative `amount` (total native cost, e.g. `-600.0`), positive `quantity_change` (`+10.0`).
-- **Market `SELL`**: positive `amount` (proceeds received, e.g. `600.0`), negative `quantity_change` (`-4.0`); backend computes `realized_pnl`.
+- **Market `SELL`**: positive `amount` (proceeds received, e.g. `600.0`), negative `quantity_change` (`-4.0`); backend computes `realized_pnl` and **rejects overselling** (`HTTP 400`) when `abs(quantity_change) > asset.quantity`. Deleting a `BUY` that would push held quantity below `0` is also rejected (`HTTP 400`).
 - **Income (`DIVIDEND`, `INTEREST`)**: positive `amount`, `quantity_change = 0.0`.
 - **Liabilities (`LIABILITY`, `CREDIT_CARD`)**: store debt as **negative** balances (e.g. `-1500.0`); new charges use negative `amount` (`WITHDRAW`) and repayments use positive `amount` (`DEPOSIT`).
 - **Foreign-currency `CASH`**: `book_value` tracks native currency balance while `average_cost` tracks weighted-average FX cost basis (`TWD` per 1 foreign unit); supply `source_amount` (in base currency) and `exchange_rate` on `DEPOSIT` or `INITIAL`.
+- **Linked Funding Transfers**: `delete_asset` automatically rolls back linked `TRANSFER_OUT` / `TRANSFER_IN` transactions on source/destination accounts and clears dangling `related_transaction_id` references before deleting the asset.
+- **Boundary Input Validation**: Numeric fields require finite floats (`math.isfinite`), `exchange_rate` must be strictly `> 0`, asset names must be non-blank, and currencies must be 3-letter ISO-4217 codes (`^[A-Z]{3}$`).
+- **Fail-Closed FX Policy**: Both `get_portfolio_summary` and `capture_snapshot` fall back to `average_cost` if a live stock quote is unavailable, **but fail closed** (explicit error; never silently fall back to `1.0`) when live FX conversion for a foreign currency fails or returns a non-finite/`<= 0` rate.
 
 ## Remote MCP Tools (13)
 
@@ -56,7 +59,7 @@ All MCP tools include `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `ide
 2. `list_assets(asset_type=None, include_archived=False)` [`assets:read`, read-only]
 3. `create_asset(name, asset_type, currency="TWD", symbol=None, initial_quantity=0.0, initial_total_cost=0.0, include_in_net_worth=True, region=None, note=None, source_asset_id=None, source_amount=None, exchange_rate=1.0)` [`assets:write`]
 4. `update_asset(asset_id, name=None, symbol=None, include_in_net_worth=None, region=None, note=None)` [`assets:write`, idempotent]
-5. `delete_asset(asset_id)` [`assets:write`, destructive]
+5. `delete_asset(asset_id)` [`assets:write`, destructive] (rolls back linked source/destination funding transfers before deleting)
 6. `list_snapshots(start_date=None, end_date=None, limit=90)` [`snapshots:read`, read-only]
 7. `capture_snapshot(snapshot_date=None)` [`assets:write`, idempotent]
 8. `list_asset_transactions(asset_id, limit=50)` [`transactions:read`, read-only]

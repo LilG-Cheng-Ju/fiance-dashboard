@@ -8,12 +8,13 @@
 
 - **Primary Mode**：`Operate`
 - **Domain Thesis**：冷靜、精準、克制的私人銀行與個人資產終端機體驗。版面優先服務「淨值掃描、多幣別精算、損益核對與資產分類檢視」，不引入行銷式 Hero、裝飾曲線或過度圓潤的消費級視覺噪音。
-- **Family Geometric Backbone（與 Tripilot 共用家族設計語彙）**：
+- **Suite Spine（與 Tripilot 共用家族設計語彙）**：
   - **階層圓角**：採用 `5px / 7px / 12px / 16px / 9999px`（`--radius-xs` 至 `--radius-pill`），內層元件圓角恆小於外層容器，讓膠囊、按鈕與輸入框能整齊嵌合於卡片與對話框內。
   - **表面策略**：靜止層級採 `1px` Hairline 邊框為主，搭配極輕微底襯陰影；浮動層（Modal / Overlay / Menu）採明確浮層陰影，禁止於靜止卡片堆疊大面積擴散陰影或厚彩色左邊框條。
   - **60 / 30 / 10 視覺預算**：約 `60%` 冷霧灰主畫布、`30%` 表面與結構容器、`10%`（或更低）克制鋼藍強調色與語意提示；所有畫面先以灰階驗證大小、字重與間距層級，確認清晰後才上色。
   - **數字與字重紀律**：所有金額、報酬率、匯率、數量、日期與圖表座標軸一律套用 `font-variant-numeric: tabular-nums`；字重上限為 `600`（正文 `400`、標籤／次要操作 `500`、標題／主 CTA／選中態 `600`），嚴禁使用 `700`/`800`/`bold`。
-- **Growpilot 專屬辨識度（與 Tripilot 區隔）**：
+  - **3-Way 主題與精簡版號溝通**：支援 `light | dark | system` 三段式主題切換（於 `provideAppInitializer` 首屏前透過 `ThemeService` 套用，追蹤 `prefers-color-scheme` 並同步 `<meta name="theme-color">`），版本更新紀錄維持精簡結果導向。
+- **Domain Skin（Growpilot 專屬辨識度，與 Tripilot 區隔）**：
   - **品牌標誌與 PWA 圖示**：採用滿版實心深月光藍底（`#0F284E`，零透明通道，杜絕 iOS 桌面黑底）搭配幾何 `G-Ring` 標誌（`#F8FAFC` 配置圓環 + `#60A5FA` 鋼藍切角橫槓與軌道原點），並於 `favicon.svg` 支援瀏覽器深淺分頁自適應反白。
   - **冷霧灰底色**：Light 模式採 `#F3F6FA`（冷霧灰），讓 `#FFFFFF` 卡片邊界更清晰並維持理性的金融帳本氣質；桌面頂部導覽列（`52px` 精簡高度）與淨值 Hero 主卡採深月光藍（`#0F284E`）建立視覺錨點，關鍵行動 CTA 採鋼藍（`#1D5FA7`）點亮品牌識別；行動裝置底部導覽列則回歸亮色表面（`--color-surface`）搭配內嵌鋼藍按鈕，避免上下深色夾擊與漂浮 FAB 遮擋。
   - **純無襯線字體系統**：全站採用無襯線體（不引入襯線 Display 字體），僅於股票代號、幣別代碼、日期、版號與 API Token 等識別符使用等寬字體（`--font-mono`）。
@@ -96,7 +97,17 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
 | **語意警示（非漲跌）** | `--color-danger` / `-ink` / `-soft` | `#F87171` / `#FCA5A5` / `rgba(248, 113, 113, 0.16)` | 錯誤與不可逆警示 |
 | | `--color-warning` / `-ink` / `-soft` | `#FBBF24` / `#FDE68A` / `rgba(251, 191, 36, 0.16)` | 過期／提醒標記 |
 
-> 主題切換瞬間於 `<html>` 短暫套用 `theme-switching` 類別抑制色彩過渡，避免卡片與背景閃爍；正式介面實作前須於 `SettingsStore` 對應接線並驗證雙主題對比度。
+> **3-Way 主題切換機制（Suite Spine）**：`ThemeService` 預設為 `system`（亦可由設定頁 `aria-pressed` 三段切換為 `light | dark | system`），透過 `provideAppInitializer` 於首屏繪製前同步寫入 `data-theme` 並監聽 `prefers-color-scheme`，同時動態更新 `<meta name="theme-color">`（Light `#0F284E` / Dark `#0C1829`）；切換瞬間於 `<html>` 短暫套用 `theme-switching` 類別抑制過渡閃爍。
+
+### 2.2b Asset Category Dot Tokens（純 CSS Light/Dark 成對語意權杖）
+
+資產卡片徽章圓點（`--color-asset-*`）完全由 `_tokens.scss` 定義雙主題成對色值（禁止以 JS 注入單一亮色 `--theme-*-rgb`），確保在 `--color-surface-muted`（Light `#E8EEF5` / Dark `#1F2836`）上皆維持 `>= 4.5:1` 對比度：
+- `--color-asset-stock`：`#0F284E`（Light）／ `#60A5FA`（Dark）
+- `--color-asset-cash` / `--color-asset-pending`：`#526075`（Light）／ `#94A3B8`（Dark）
+- `--color-asset-crypto`：`#6B588F`（Light）／ `#B2A1D1`（Dark）
+- `--color-asset-gold`：`#85682D`（Light）／ `#E5BA5C`（Dark）
+- `--color-asset-liability`：`#9A5B25`（Light）／ `#D99B5E`（Dark）
+- `--color-asset-credit-card`：`#8F5A24`（Light）／ `#E2B07E`（Dark）
 
 ### 2.3 Market Polarity Scopes（台／美股漲跌慣例切換）
 
@@ -179,19 +190,19 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
 
 ## 4. Component & Accessibility Stack
 
-### 4.1 Non-Material `@angular/cdk` Stack
-本專案維持不引入 `@angular/material`，於重構實作階段安裝並採用與 `@angular/core ^21.1.4` 對應版本的 `@angular/cdk` 承擔所有複雜互動無障礙語意：
+### 4.1 Non-Material `@angular/cdk` Stack（Zoneless + Signals）
+本專案採 `provideZonelessChangeDetection()` 與 100% `ChangeDetectionStrategy.OnPush`，不引入 `@angular/material`，並使用與 `@angular/core ^22.3.0` 對應版本的 `@angular/cdk` 承擔所有複雜互動無障礙語意：
 
 1. **`@angular/cdk/dialog` + `@angular/cdk/a11y`**：
-   - 取代現有手寫 `ModalContainerComponent`，提供標準 `role="dialog"`、`aria-modal="true"`、`aria-labelledby`、`cdkTrapFocus` / `cdkFocusInitial`、`Escape` 關閉、開啟時鎖定背景捲動，以及**關閉後自動將焦點歸還給原本觸發按鈕**。
+   - `ModalService`、`ModalContainerComponent` 與 `ConfirmDialogService` 全面建構於 `@angular/cdk/dialog`（配合 `Overlay.scrollStrategies.block()`），提供標準 `role="dialog"` / `role="alertdialog"`、`aria-modal="true"`、`aria-labelledby`、`cdkTrapFocus` / `autoFocus: 'first-tabbable'`、`Escape`（含 CJK IME 保護）與背景點擊關閉保護（close guard），以及**關閉後自動將焦點歸還給原本觸發按鈕**。
    - 所有對話框遵守行動視口安全：`max-height: 90dvh`、`overscroll-behavior: contain`、`padding-bottom: env(safe-area-inset-bottom, 0px)`。
 2. **`@angular/cdk/menu`（或 `FocusKeyManager`）**：
    - 應用於 `user-menu`、Widget 顯示設定面板與下拉選單，支援方向鍵、`Home` / `End` 與 `Escape` 鍵盤導覽。
 3. **`@angular/cdk/overlay`**：
-   - 應用於 `info-tooltip` 與浮動選單，直接透過 CDK Overlay Portal 掛載於頂層，徹底解決 `overflow: hidden` 裁切問題，並移除 `mobile-nav.scss` 中的 `::ng-deep` 與 `!important` 定位補丁。
+   - 應用於 `info-tooltip` 與浮動選單，直接透過 CDK Overlay Portal 掛載於頂層，徹底解決 `overflow: hidden` 裁切問題，並消除 `::ng-deep` 與 `!important` 定位補丁。
 
 ### 4.2 Shared Primitives Layer（薄型共用元件樣式層）
-於導入特徵畫面修改前，先建立共用樣式原語（`src/styles/_tokens.scss` + `src/styles/_primitives.scss`）：
+所有全站 Token 與共用原語皆收斂於 `src/styles/_tokens.scss` 與 `src/styles/_primitives.scss`（已移除舊版 `assets/styles/_theme.scss` 別名層與 `asset.config.ts`）：
 - 統一按鈕與控制項契約：`.btn-primary`、`.btn-ghost`、`.btn-danger`、`.icon-btn`、`.field`、`.badge`、`.empty-state`、`.error-banner`。
 - 統一焦點環：所有互動控制項於 `:focus-visible` 顯示 `outline: 2px solid var(--color-accent); outline-offset: 2px;`，不得移除或以低對比陰影取代。
 - 互動元素語意：所有可點擊卡片（如「新增資產」卡片與資產卡本身）必須使用原生 `<button type="button">` 或 `<a>`，禁止使用 `<div role="button">` 或 bare `(click)`。
@@ -217,7 +228,7 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
   - `CREDIT_CARD` → `信用卡`
   - `PENDING` → `待結清`
 - **中性交易類型解耦**：交易明細中的動作標籤（`買入`、`賣出`、`存入`、`提領`、`轉帳`、`調整`）代表操作性質而非投資損益，一律採中性灰藍或鋼藍輔助膠囊呈現，**禁止套用台／美股紅綠漲跌色**。僅實際數量／金額之正負變動或損益數值依市場慣例顯示極性色並搭配 `+` / `-`。
-- **文案語言一致性**：全站 UI 統一為繁體中文（修正現有如 `Add Asset`、`Settings`、`Logout`、`Base Currency`、`Rename`、`Delete Asset` 等中英混雜文案；專有名詞如 `Growpilot`、`Remote MCP`、`API Token` 依慣例保留）。
+- **文案語言一致性**：全站 UI 統一為繁體中文（包含 `ReleaseNotesModalComponent` 與 `UpdateToastComponent`，不留孤立語系切換鈕；專有名詞如 `Growpilot`、`Remote MCP`、`API Token` 依慣例保留）。
 
 ### 5.2 幣別精度與真實資料新鮮度（Truthful Data & Freshness）
 - **幣別格式化**：所有金額一律使用 `Intl.NumberFormat` 搭配實際幣別代碼（如 `TWD`、`USD`、`JPY`），並依幣別與數值類型設定合理小數位（`TWD`/`JPY`/`KRW` 預設 0 位；外幣現值／單價 2 位；匯率與黃金／加密貨幣數量依單位精度），**全面禁止硬編寫死 `$`**。
@@ -275,4 +286,5 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
 9. **禁止 `transition: all`**：全部改為明確列舉 `transform`、`opacity` 或特定互動屬性。
 10. **禁止 `::ng-deep` 與 `!important`**：透過 `@angular/cdk/overlay` 與乾淨的 CSS Token／層級結構徹底消滅樣式覆寫駭客。
 11. **禁止其他 AI-Slop 反模式**：禁止使用 Emoji 當 UI 圖示（如 `📈`）、禁止 `4px` 厚彩色左邊框條、禁止字重 `>= 700`、禁止將 `<div (click)>` 充當按鈕、禁止停用按鈕上掛 Tooltip。
+12. **禁止 JS 注入單一主題 RGB 權杖**：嚴禁透過 `style.setProperty('--theme-...-rgb', ...)` 覆寫或繞過 CSS `:root[data-theme="dark"]` 成對語意權杖。
 
