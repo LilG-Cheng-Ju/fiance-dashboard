@@ -147,7 +147,7 @@ export class TrendChartComponent {
     return {
       grid: {
         top: 20,
-        right: hasDebtAxis ? 16 : 16,
+        right: 16,
         bottom: 12,
         left: 8,
         containLabel: true,

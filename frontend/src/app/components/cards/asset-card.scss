@@ -94,14 +94,26 @@
     }
 
     .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
       font-size: var(--fs-micro);
-      font-weight: 600;
+      font-weight: 500;
       padding: 2px var(--space-2);
       border-radius: var(--radius-xs);
       background-color: var(--color-surface-muted);
-      color: var(--color-text-secondary);
+      color: var(--color-text-primary);
+      border: 1px solid var(--color-border-soft);
       flex-shrink: 0;
       white-space: nowrap;
+
+      .type-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: var(--radius-pill);
+        background-color: var(--color-text-secondary);
+        flex-shrink: 0;
+      }
     }
   }
 
@@ -200,20 +212,9 @@
   $types: 'stock', 'cash', 'crypto', 'gold', 'liability', 'pending', 'credit_card';
   @each $type in $types {
     &.type-#{$type} {
-      .card-header .status-badge {
-        color: rgb(var(--theme-#{$type}-rgb));
-        background-color: rgba(var(--theme-#{$type}-rgb), 0.12);
+      .card-header .status-badge .type-dot {
+        background-color: rgb(var(--theme-#{$type}-rgb));
       }
-    }
-  }
-}
-
-:root[data-theme='dark'] .card-container {
-  $types: 'stock', 'cash', 'crypto', 'gold', 'liability', 'pending', 'credit_card';
-  @each $type in $types {
-    &.type-#{$type} .card-header .status-badge {
-      color: var(--color-text-primary);
-      background-color: rgba(var(--theme-#{$type}-rgb), 0.28);
     }
   }
 }

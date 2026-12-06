@@ -46,6 +46,10 @@
     font-weight: 600;
     color: var(--color-text-secondary);
     text-wrap: balance;
+
+    .currency-code {
+      font-family: var(--font-mono);
+    }
   }
 
   .stale-badge {

@@ -1,8 +1,19 @@
 @if (isPanelOpen()) {
-  <div class="filter-panel" role="region" aria-label="資產篩選條件">
+  <div
+    #filterPanel
+    class="filter-panel"
+    role="region"
+    aria-label="資產篩選條件"
+    (keydown.escape)="onEscape($event)"
+  >
     <div class="filter-group">
       <span class="group-label" id="filter-type-label">資產類別</span>
-      <div class="chip-container" role="group" aria-labelledby="filter-type-label">
+      <div
+        class="chip-container"
+        role="group"
+        aria-labelledby="filter-type-label"
+        (keydown)="onGroupKeydown($event)"
+      >
         @for (opt of availableTypes(); track opt.value) {
           <button
             type="button"
@@ -19,7 +30,12 @@
 
     <div class="filter-group">
       <span class="group-label" id="filter-currency-label">幣別</span>
-      <div class="chip-container" role="group" aria-labelledby="filter-currency-label">
+      <div
+        class="chip-container"
+        role="group"
+        aria-labelledby="filter-currency-label"
+        (keydown)="onGroupKeydown($event)"
+      >
         @for (curr of availableCurrencies(); track curr) {
           <button
             type="button"
@@ -35,7 +51,7 @@
     </div>
 
     <div class="panel-actions">
-      <button type="button" class="btn-ghost" (click)="cancel()">取消</button>
+      <button type="button" class="btn-ghost" (click)="cancel(true)">取消</button>
       <button type="button" class="btn-primary" (click)="applyFilter()">套用篩選</button>
     </div>
   </div>

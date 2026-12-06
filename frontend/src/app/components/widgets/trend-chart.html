@@ -1,6 +1,8 @@
 <div class="chart-container">
   @if (isLoading() && dates().length === 0) {
-    <div class="skeleton chart-skeleton" aria-label="載入趨勢圖中"></div>
+    <div class="skeleton chart-skeleton" role="status" aria-busy="true">
+      <span class="sr-only">載入趨勢圖中…</span>
+    </div>
   } @else if (!isLoading() && dates().length === 0) {
     <div class="placeholder empty-chart">
       <p class="placeholder-title">尚無足夠的快照資料</p>

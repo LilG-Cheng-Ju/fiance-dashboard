@@ -1,3 +1,4 @@
+import { CdkMenu, CdkMenuItemCheckbox } from '@angular/cdk/menu';
 import {
   Component,
   ElementRef,
@@ -14,6 +15,7 @@ import { AssetType, AssetView } from '../../core/models/asset.model';
 import { SettingsStore } from '../../core/store/settings.store';
 import { WidgetStore } from '../../core/store/widget.store';
 import {
+  ChartTokens,
   getStockPaletteSteps,
   readChartTokens,
   resolveAssetCategoryColor,
@@ -22,10 +24,56 @@ import { getAssetTypeLabel } from '../../core/utils/format.utils';
 import { AllocationPieComponent, PieChartData } from '../widgets/allocation-pie';
 import { WidgetCardComponent } from './widget-card';
 
+const MAX_STOCK_PIE_SLICES = 5;
+
+function buildTopHoldingSlices(
+  assets: readonly AssetView[],
+  currency: string,
+  tokens: ChartTokens,
+): PieChartData[] {
+  const sorted = assets
+    .filter(
+      (a) =>
+        a.asset_type === AssetType.STOCK &&
+        a.currency === currency &&
+        (a.nativeMarketValue || 0) > 0,
+    )
+    .sort((a, b) => (b.nativeMarketValue || 0) - (a.nativeMarketValue || 0));
+
+  const steps = getStockPaletteSteps(tokens);
+  if (sorted.length <= MAX_STOCK_PIE_SLICES) {
+    return sorted.map((a, index) => ({
+      name: a.name,
+      value: a.nativeMarketValue || 0,
+      color: steps[index],
+    }));
+  }
+
+  const topCount = MAX_STOCK_PIE_SLICES - 1;
+  const topSlices: PieChartData[] = sorted.slice(0, topCount).map((a, index) => ({
+    name: a.name,
+    value: a.nativeMarketValue || 0,
+    color: steps[index],
+  }));
+  const otherValue = sorted
+    .slice(topCount)
+    .reduce((sum, a) => sum + (a.nativeMarketValue || 0), 0);
+
+  if (otherValue > 0) {
+    topSlices.push({
+      name: '其他',
+      value: otherValue,
+      color: tokens.other,
+    });
+  }
+
+  return topSlices;
+}
+
 @Component({
   selector: 'app-widget-collection',
   standalone: true,
-  imports: [CommonModule, WidgetCardComponent, AllocationPieComponent],
+  imports: [CommonModule, CdkMenu, CdkMenuItemCheckbox, WidgetCardComponent, AllocationPieComponent],
   templateUrl: './widget-collection.html',
   styleUrls: ['./widget-collection.scss'],
 })
@@ -37,8 +85,9 @@ export class WidgetCollectionComponent {
   readonly settingsStore = inject(SettingsStore);
   readonly registry = WIDGET_REGISTRY;
 
-  toggleBtnRef = viewChild<ElementRef>('toggleBtn');
-  settingsPanelRef = viewChild<ElementRef>('settingsPanel');
+  toggleBtnRef = viewChild<ElementRef<HTMLButtonElement>>('toggleBtn');
+  settingsPanelRef = viewChild<ElementRef<HTMLElement>>('settingsPanel');
+  settingsMenuRef = viewChild(CdkMenu);
 
   private readonly chartTokens = computed(() => {
     this.settingsStore.theme();
@@ -87,34 +136,22 @@ export class WidgetCollectionComponent {
         {} as Record<string, number>,
       );
 
-    return Object.keys(grouped).map((key) => ({
-      name: getAssetTypeLabel(key),
-      value: grouped[key],
-      color: resolveAssetCategoryColor(key, tokens),
-    }));
-  });
-
-  readonly twStockData = computed<PieChartData[]>(() => {
-    const steps = getStockPaletteSteps(this.chartTokens());
-    return this.assets()
-      .filter((a) => a.asset_type === AssetType.STOCK && a.currency === 'TWD')
-      .map((a, index) => ({
-        name: a.name,
-        value: a.nativeMarketValue || 0,
-        color: steps[index % steps.length],
+    return Object.keys(grouped)
+      .sort((a, b) => grouped[b] - grouped[a])
+      .map((key) => ({
+        name: getAssetTypeLabel(key),
+        value: grouped[key],
+        color: resolveAssetCategoryColor(key, tokens),
       }));
   });
 
-  readonly usStockData = computed<PieChartData[]>(() => {
-    const steps = getStockPaletteSteps(this.chartTokens());
-    return this.assets()
-      .filter((a) => a.asset_type === AssetType.STOCK && a.currency === 'USD')
-      .map((a, index) => ({
-        name: a.name,
-        value: a.nativeMarketValue || 0,
-        color: steps[index % steps.length],
-      }));
-  });
+  readonly twStockData = computed<PieChartData[]>(() =>
+    buildTopHoldingSlices(this.assets(), 'TWD', this.chartTokens()),
+  );
+
+  readonly usStockData = computed<PieChartData[]>(() =>
+    buildTopHoldingSlices(this.assets(), 'USD', this.chartTokens()),
+  );
 
   readonly widgetStates = computed(() => {
     const currentAssets = this.assets();
@@ -128,6 +165,26 @@ export class WidgetCollectionComponent {
   });
 
   readonly visibleWidgets = computed(() => this.widgetStates().filter((s) => s.isSelected));
+
+  onToggleSettingsPanel(): void {
+    const wasOpen = this.widgetStore.isSettingsOpen();
+    this.widgetStore.toggleSettings();
+    if (!wasOpen) {
+      queueMicrotask(() => {
+        this.settingsMenuRef()?.focusFirstItem('keyboard');
+      });
+    }
+  }
+
+  onSettingsEscape(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.widgetStore.closeSettings();
+    const btn = this.toggleBtnRef()?.nativeElement;
+    if (btn && btn.isConnected) {
+      queueMicrotask(() => btn.focus());
+    }
+  }
 
   toggleWidget(id: WidgetId, isAvailable: boolean): void {
     if (!isAvailable) return;

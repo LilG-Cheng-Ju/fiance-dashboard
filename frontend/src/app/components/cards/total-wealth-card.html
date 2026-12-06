@@ -2,7 +2,7 @@
   <div class="content">
     <div class="header">
       <div class="title-group">
-        <h3 class="label">總資產淨值</h3>
+        <h3 class="label">總資產淨值（<span class="currency-code">{{ baseCurrency() }}</span>）</h3>
         @if (isStale()) {
           <span class="stale-badge" role="status">資料可能過期</span>
         }
@@ -40,16 +40,16 @@
     </div>
 
     @if (loading()) {
-      <div class="loading-state" aria-label="載入總資產淨值中">
-        <div class="skeleton skeleton-kpi"></div>
-        <div class="skeleton-stats">
+      <div class="loading-state" role="status" aria-busy="true">
+        <span class="sr-only">載入總資產淨值中…</span>
+        <div class="skeleton skeleton-kpi" aria-hidden="true"></div>
+        <div class="skeleton-stats" aria-hidden="true">
           <div class="skeleton skeleton-line"></div>
           <div class="skeleton skeleton-line short"></div>
         </div>
       </div>
     } @else {
       <div class="main-number">
-        <span class="currency">{{ baseCurrency() }}</span>
         @if (privacyMode()) {
           <span class="amount-hidden tabular-nums">****</span>
         } @else {

@@ -57,7 +57,7 @@
     <section class="analytics-section">
       <app-widget-collection
         [assets]="assetsWithMarketValue()"
-        [loading]="assetStore.isLoading()">
+        [loading]="assetStore.isLoading() && assetsWithMarketValue().length === 0">
       </app-widget-collection>
     </section>
 

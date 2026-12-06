@@ -10,9 +10,10 @@
           #toggleBtn
           type="button"
           class="btn-icon-sm"
-          (click)="widgetStore.toggleSettings()"
+          (click)="onToggleSettingsPanel()"
           [class.active]="widgetStore.isSettingsOpen()"
           [attr.aria-expanded]="widgetStore.isSettingsOpen()"
+          aria-controls="widget-settings-menu"
           aria-label="設定顯示圖表"
         >
           <span class="material-symbols-rounded" aria-hidden="true">tune</span>
@@ -35,17 +36,26 @@
 
   @if (!settingsStore.widgetsCollapsed()) {
     @if (widgetStore.isSettingsOpen()) {
-      <div #settingsPanel class="settings-panel">
+      <div
+        #settingsPanel
+        id="widget-settings-menu"
+        class="settings-panel"
+        cdkMenu
+        aria-label="選擇顯示卡片"
+        (keydown.escape)="onSettingsEscape($event)"
+      >
         <div class="panel-title">選擇顯示卡片</div>
         <div class="toggles-list">
           @for (state of widgetStates(); track state.def.id) {
             <button
               type="button"
               class="toggle-chip"
+              cdkMenuItemCheckbox
+              [cdkMenuItemChecked]="state.isSelected"
+              [cdkMenuItemDisabled]="!state.isAvailable"
               [class.selected]="state.isSelected"
               [disabled]="!state.isAvailable"
-              [attr.aria-pressed]="state.isSelected"
-              (click)="toggleWidget(state.def.id, state.isAvailable)"
+              (cdkMenuItemTriggered)="toggleWidget(state.def.id, state.isAvailable)"
             >
               @if (state.isSelected) {
                 <span class="material-symbols-rounded check-icon" aria-hidden="true">check</span>

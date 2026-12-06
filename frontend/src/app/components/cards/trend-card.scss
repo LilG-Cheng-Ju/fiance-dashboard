@@ -64,8 +64,8 @@
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   color: var(--color-text-secondary);
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
@@ -142,7 +142,6 @@
     &.active {
       background-color: var(--color-surface);
       color: var(--color-text-primary);
-      font-weight: 600;
       box-shadow: var(--shadow-card);
     }
 
@@ -245,7 +244,6 @@
       background-color: var(--color-accent-soft);
       border-color: var(--chip-color, var(--color-accent));
       color: var(--color-text-primary);
-      font-weight: 600;
 
       .line-swatch {
         opacity: 1;

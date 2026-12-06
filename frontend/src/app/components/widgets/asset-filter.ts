@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, input, output, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Asset, AssetType } from '../../core/models/asset.model';
 import { getAssetTypeLabel } from '../../core/utils/format.utils';
@@ -18,6 +18,9 @@ export interface AssetFilterState {
 export class AssetFilterComponent {
   assets = input.required<Asset[]>();
   filterChange = output<AssetFilterState>();
+  panelClosed = output<void>();
+
+  private readonly panelRef = viewChild<ElementRef<HTMLElement>>('filterPanel');
 
   isPanelOpen = signal(false);
   activeFilter = signal<AssetFilterState>({ type: 'ALL', currency: 'ALL' });
@@ -40,10 +43,20 @@ export class AssetFilterComponent {
   });
 
   toggle(): void {
-    if (!this.isPanelOpen()) {
+    const opening = !this.isPanelOpen();
+    if (opening) {
       this.pendingFilter.set({ ...this.activeFilter() });
+      this.isPanelOpen.set(true);
+      queueMicrotask(() => {
+        const firstBtn = this.panelRef()?.nativeElement.querySelector(
+          'button.chip:not(:disabled)',
+        ) as HTMLButtonElement | null;
+        firstBtn?.focus();
+      });
+      return;
     }
-    this.isPanelOpen.update((v) => !v);
+
+    this.isPanelOpen.set(false);
   }
 
   setPendingType(type: string): void {
@@ -59,6 +72,7 @@ export class AssetFilterComponent {
     this.activeFilter.set(newFilter);
     this.filterChange.emit(newFilter);
     this.isPanelOpen.set(false);
+    this.panelClosed.emit();
   }
 
   reset(): void {
@@ -69,8 +83,48 @@ export class AssetFilterComponent {
     this.isPanelOpen.set(false);
   }
 
-  cancel(): void {
+  cancel(restoreFocus = false): void {
     this.isPanelOpen.set(false);
+    if (restoreFocus) {
+      this.panelClosed.emit();
+    }
+  }
+
+  onEscape(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.cancel(true);
+  }
+
+  onGroupKeydown(event: KeyboardEvent): void {
+    const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
+    if (!keys.includes(event.key)) {
+      return;
+    }
+
+    const group = event.currentTarget as HTMLElement | null;
+    if (!group) return;
+
+    const buttons = Array.from(group.querySelectorAll('button.chip:not(:disabled)')) as HTMLButtonElement[];
+    if (buttons.length === 0) return;
+
+    const currentIndex = buttons.indexOf(event.target as HTMLButtonElement);
+    if (currentIndex === -1) return;
+
+    event.preventDefault();
+
+    let nextIndex = currentIndex;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (currentIndex + 1) % buttons.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (currentIndex - 1 + buttons.length) % buttons.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = buttons.length - 1;
+    }
+
+    buttons[nextIndex]?.focus();
   }
 
   isActive = computed(() => {

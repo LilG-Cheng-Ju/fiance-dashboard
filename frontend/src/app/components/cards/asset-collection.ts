@@ -1,4 +1,13 @@
-import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AssetView } from '../../core/models/asset.model';
 import { SettingsStore } from '../../core/store/settings.store';
@@ -23,6 +32,7 @@ export class AssetCollectionComponent {
   selectAsset = output<AssetView>();
 
   filterComponent = viewChild.required(AssetFilterComponent);
+  filterBtnRef = viewChild<ElementRef<HTMLButtonElement>>('filterBtn');
   currentFilter = signal<AssetFilterState>({ type: 'ALL', currency: 'ALL' });
 
   readonly skeletonSlots = [1, 2, 3, 4];
@@ -48,6 +58,13 @@ export class AssetCollectionComponent {
 
   onFilterChange(newState: AssetFilterState): void {
     this.currentFilter.set(newState);
+  }
+
+  onFilterClosed(): void {
+    const btn = this.filterBtnRef()?.nativeElement;
+    if (btn && btn.isConnected) {
+      queueMicrotask(() => btn.focus());
+    }
   }
 
   clearFilters(): void {

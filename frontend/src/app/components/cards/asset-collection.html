@@ -9,6 +9,7 @@
 
     <div class="tools-group">
       <button
+        #filterBtn
         type="button"
         class="btn-icon-sm"
         [class.active]="filterComponent().isPanelOpen() || filterComponent().isActive()"
@@ -24,10 +25,15 @@
     </div>
   </div>
 
-  <app-asset-filter [assets]="assets()" (filterChange)="onFilterChange($event)"></app-asset-filter>
+  <app-asset-filter
+    [assets]="assets()"
+    (filterChange)="onFilterChange($event)"
+    (panelClosed)="onFilterClosed()"
+  ></app-asset-filter>
 
   @if (loading() && assets().length === 0) {
-    <div class="grid-layout" aria-label="載入資產列表中">
+    <div class="grid-layout" role="status" aria-busy="true">
+      <span class="sr-only">載入資產列表中…</span>
       @for (slot of skeletonSlots; track slot) {
         <div class="skeleton-card" aria-hidden="true">
           <div class="skeleton skeleton-title"></div>
