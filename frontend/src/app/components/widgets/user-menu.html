@@ -43,14 +43,6 @@
         <span>Settings</span>
       </button>
 
-      <button type="button" class="menu-item" (click)="onReleaseNotes()">
-        <span class="material-symbols-rounded icon">new_releases</span>
-        <span>版本更新</span>
-        @if (releaseNotes.hasUnseenRelease()) {
-          <span class="menu-dot" aria-hidden="true"></span>
-        }
-      </button>
-
       <button type="button" class="menu-item logout" (click)="onLogout()">
         <span class="material-symbols-rounded icon">logout</span>
         <span>Logout</span>

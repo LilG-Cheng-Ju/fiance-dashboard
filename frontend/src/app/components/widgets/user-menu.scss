@@ -173,15 +173,6 @@
     &:hover { background-color: rgba(var(--color-indigo), 0.05); }
   }
 
-  .menu-dot {
-    margin-left: auto;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background-color: var(--indigo);
-    flex-shrink: 0;
-  }
-
   &.logout {
     color: var(--danger);
 
