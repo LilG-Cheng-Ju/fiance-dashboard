@@ -14,7 +14,7 @@
   - **60 / 30 / 10 視覺預算**：約 `60%` 冷霧灰主畫布、`30%` 表面與結構容器、`10%`（或更低）克制鋼藍強調色與語意提示；所有畫面先以灰階驗證大小、字重與間距層級，確認清晰後才上色。
   - **數字與字重紀律**：所有金額、報酬率、匯率、數量、日期與圖表座標軸一律套用 `font-variant-numeric: tabular-nums`；字重上限為 `600`（正文 `400`、標籤／次要操作 `500`、標題／主 CTA／選中態 `600`），嚴禁使用 `700`/`800`/`bold`。
 - **Finance Dashboard 專屬辨識度（與 Tripilot 區隔）**：
-  - **冷霧灰底色**：Light 模式採 `#F7F9FC`（冷霧灰），呈現理性的金融帳本與資產終端氣質（相較 Tripilot 的暖紙感）。
+  - **冷霧灰底色**：Light 模式採 `#F3F6FA`（冷霧灰），讓 `#FFFFFF` 卡片邊界更清晰並維持理性的金融帳本氣質；頂部導覽列與淨值 Hero 主卡採深月光藍（`#0F284E`）建立視覺錨點，關鍵行動 CTA 採鋼藍（`#1D5FA7`）點亮品牌識別。
   - **純無襯線字體系統**：全站採用無襯線體（不引入襯線 Display 字體），僅於股票代號、幣別代碼、日期、版號與 API Token 等識別符使用等寬字體（`--font-mono`）。
 
 ---
@@ -27,22 +27,36 @@
 
 | 類別 | Token 名稱 | 色值 | 用途與對比說明 |
 |---|---|---|---|
-| **畫布與表面** | `--color-bg` | `#F7F9FC` | 主畫布冷霧灰底色 |
+| **畫布與表面** | `--color-bg` | `#F3F6FA` | 主畫布冷霧灰底色（強化與白卡之邊界對比） |
 | | `--color-surface` | `#FFFFFF` | 卡片、表單面板、對話框表面 |
-| | `--color-surface-muted` | `#EEF2F7` | 凹陷區、表頭、次要膠囊底、Skeleton 底色 |
+| | `--color-surface-muted` | `#E8EEF5` | 凹陷區、表頭、次要膠囊底、Skeleton 底色 |
 | **Hairline 邊框** | `--color-border-soft` | `rgba(15, 40, 78, 0.06)` | 列表內部分隔線 |
 | | `--color-border` | `rgba(15, 40, 78, 0.11)` | 卡片與面板標準 `1px` Hairline 邊框 |
 | | `--color-input-border` | `rgba(15, 40, 78, 0.18)` | 表單輸入框與可互動邊框 |
 | | `--color-border-strong` | `rgba(15, 40, 78, 0.28)` | Hover / Active 邊框強化態 |
-| **文字層級** | `--color-text-primary` | `#141C2B` | 主標題、金額、正文主墨色（在 `#FFFFFF` / `#F7F9FC` 上皆高於 `14:1`） |
+| **文字層級** | `--color-text-primary` | `#141C2B` | 主標題、金額、正文主墨色（在 `#FFFFFF` / `#F3F6FA` 上皆高於 `14:1`） |
 | | `--color-text-secondary` | `#526075` | 次要說明、副標題、座標軸標籤（`>= 5.8:1`） |
-| | `--color-text-muted` | `#5E6D82` | 微註記、Placeholder、未啟用標籤（在 `#F7F9FC` 上仍維持 `>= 4.5:1`） |
-| **品牌與鋼藍強調** | `--color-primary` | `#0F284E` | 主品牌深鋼藍、主 CTA 按鈕底色、淨值主線 |
-| | `--color-on-primary` | `#FFFFFF` | 主色按鈕上之文字與圖示 |
-| | `--color-primary-hover` | `#183A6B` | 主色按鈕 hover 態 |
-| | `--color-accent` | `#1D5FA7` | 焦點環、Active 選中框線、互動圖示強調 |
-| | `--color-accent-ink` | `#174B87` | 淺底／白底上的可點擊文字連結與 Badge 文字（`>= 7.5:1`） |
-| | `--color-accent-soft` | `#EDF4FC` | 選中態膠囊、提示條、Active Filter 淡底 |
+| | `--color-text-muted` | `#55647A` | 微註記、Placeholder、未啟用標籤（在 `#E8EEF5` / `#F3F6FA` 上皆維持 `>= 5.1:1`） |
+| **品牌與鋼藍強調** | `--color-primary` | `#0F284E` | 主品牌深月光藍、構造錨點、淨值主線 |
+| | `--color-on-primary` | `#FFFFFF` | 深月光藍底上之文字與圖示 |
+| | `--color-primary-hover` | `#183A6B` | 主品牌 hover 態 |
+| | `--color-accent` | `#1D5FA7` | 關鍵主行動 CTA（`.btn-primary`／「新增資產」／登入送出）、焦點環、Active 框線 |
+| | `--color-on-accent` | `#FFFFFF` | 鋼藍按鈕上之文字與圖示（`>= 6.4:1`） |
+| | `--color-accent-hover` | `#174B87` | 鋼藍 CTA hover 態 |
+| | `--color-accent-ink` | `#174B87` | 淺底／白底上的可點擊文字連結、Active 切換標籤文字（`>= 7.5:1`） |
+| | `--color-accent-soft` | `#EDF4FC` | 選中態膠囊、時間切換 active 底色、提示條淡底 |
+| | `--color-accent-border` | `rgba(29, 95, 167, 0.30)` | 鋼藍 active 切換膠囊之 `1px` 細邊框 |
+| **Topbar 導覽錨點** | `--color-topbar-bg` | `#0F284E` | 桌面頂部導覽列與行動底部欄深月光藍實底 |
+| | `--color-topbar-text` | `#F8FAFC` | 導覽列品牌文字與圖示 |
+| | `--color-topbar-border` | `rgba(96, 165, 250, 0.28)` | 導覽列底部／頂部 `1px` 微鋼藍邊線 |
+| | `--color-topbar-accent` | `#60A5FA` | 導覽列品牌圖示、焦點環與未讀圓點 |
+| | `--color-topbar-avatar-*` | `rgba(255, 255, 255, 0.12)` / `rgba(147, 197, 253, 0.55)` | 深藍頂欄頭像鈕底色與邊框對比控制 |
+| **私人銀行 Hero 卡** | `--color-hero-bg` | `#0F284E` | `TotalWealthCard` 深月光藍 Hero 實底 |
+| | `--color-hero-surface` | `rgba(255, 255, 255, 0.08)` | Hero 內部更新鈕、堆疊條底槽與骨架屏表面 |
+| | `--color-hero-border` | `rgba(96, 165, 250, 0.24)` | Hero 外框與內部控制項細邊框 |
+| | `--color-hero-text` / `-muted` | `rgba(248, 250, 252, 0.96)` / `#A7B8CF` | Hero 淨值主字與次要標籤（`>= 7.5:1`） |
+| | `--color-hero-grid` / `-crosshair` | `rgba(248, 250, 252, 0.05)` / `rgba(96, 165, 250, 0.24)` | 極淡靜態終端機細格線底襯（`opacity <= 0.06`，零假 Sparkline） |
+| | `--color-hero-cat-*` | `#60A5FA` / `#94A3B8` / `#93C5FD` / `#D99B5E` | Hero 100% 資產構成條分類色（股票／現金／其他／負債，與漲跌解耦） |
 | **語意警示（非漲跌）** | `--color-danger` | `#B91C1C` | 不可逆刪除按鈕／錯誤邊框 |
 | | `--color-danger-ink` | `#991B1B` | 錯誤訊息與危險文字（`>= 7:1`） |
 | | `--color-danger-soft` | `#FEF2F2` | 錯誤橫幅與危險確認提示淡底 |
@@ -67,12 +81,17 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
 | **文字層級** | `--color-text-primary` | `rgba(241, 245, 249, 0.90)` | 柔和柔白（不使用 `#FFFFFF`） |
 | | `--color-text-secondary` | `#9BA8BC` | 次要說明與座標軸 |
 | | `--color-text-muted` | `#8494AB` | 輔助註記（在 `#171E29` 上 `>= 4.5:1`） |
-| **品牌與鋼藍強調** | `--color-primary` | `#60A5FA` | 深色模式主按鈕與高亮控制 |
-| | `--color-on-primary` | `#0B1320` | 主按鈕內深色文字（對比度 `>= 7:1`） |
-| | `--color-primary-hover` | `#93C5FD` | 主按鈕 hover 態 |
-| | `--color-accent` | `#60A5FA` | 焦點環與 Active 標記 |
+| **品牌與鋼藍強調** | `--color-primary` | `#60A5FA` | 深色模式主品牌色與高亮控制 |
+| | `--color-on-primary` | `#0B1320` | 主色上之深色文字（對比度 `>= 7:1`） |
+| | `--color-primary-hover` | `#93C5FD` | 主品牌 hover 態 |
+| | `--color-accent` | `#60A5FA` | 深色主按鈕（`.btn-primary`）、焦點環與 Active 標記 |
+| | `--color-on-accent` | `#0B1320` | 鋼藍主按鈕深色文字（`>= 7.5:1`） |
+| | `--color-accent-hover` | `#93C5FD` | 鋼藍主按鈕 hover 態 |
 | | `--color-accent-ink` | `#93C5FD` | 深底／柔藍底文字（`>= 4.5:1`） |
 | | `--color-accent-soft` | `rgba(96, 165, 250, 0.16)` | 選中膠囊與徽章淡底 |
+| | `--color-accent-border` | `rgba(96, 165, 250, 0.38)` | Active 切換膠囊邊框 |
+| **Topbar & Hero 錨點** | `--color-topbar-bg` / `-border` | `#0C1829` / `rgba(96, 165, 250, 0.24)` | 深色模式頂欄與行動底欄 |
+| | `--color-hero-bg` / `-border` | `#12243D` / `rgba(96, 165, 250, 0.28)` | 深色模式淨值 Hero 卡背景與邊框 |
 | **語意警示（非漲跌）** | `--color-danger` / `-ink` / `-soft` | `#F87171` / `#FCA5A5` / `rgba(248, 113, 113, 0.16)` | 錯誤與不可逆警示 |
 | | `--color-warning` / `-ink` / `-soft` | `#FBBF24` / `#FDE68A` / `rgba(251, 191, 36, 0.16)` | 過期／提醒標記 |
 
@@ -86,8 +105,8 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
   - Light：`--color-market-red: #C83E3B`（`-ink: #A62F2C`、`-soft: #FDF2F2`）；`--color-market-green: #157A5B`（`-ink: #106349`、`-soft: #EEF8F4`）
   - Dark：`--color-market-red: #F87171`（`-ink: #FCA5A5`、`-soft: rgba(248, 113, 113, 0.16)`）；`--color-market-green: #34D399`（`-ink: #6EE7B7`、`-soft: rgba(52, 211, 153, 0.16)`）
 - **Root Polarity Scope**：
-  - `:root`, `:root[data-market="tw"]`（預設台股紅漲綠跌）：`--color-positive` 對應 `--color-market-red*`；`--color-negative` 對應 `--color-market-green*`。
-  - `:root[data-market="us"]`（美股綠漲紅跌）：`--color-positive` 對應 `--color-market-green*`；`--color-negative` 對應 `--color-market-red*`。
+  - `:root`, `:root[data-market="tw"]`（預設台股紅漲綠跌）：`--color-positive` 對應 `--color-market-red*`；`--color-negative` 對應 `--color-market-green*`；深藍 Hero 卡同步切換 `--color-hero-positive-*`（`#FCA5A5` 柔底）與 `--color-hero-negative-*`（`#6EE7B7` 柔底）確保深底對比 `>= 4.5:1`。
+  - `:root[data-market="us"]`（美股綠漲紅跌）：`--color-positive` 對應 `--color-market-green*`；`--color-negative` 對應 `--color-market-red*`；Hero 同步反轉 `--color-hero-positive-*` 與 `--color-hero-negative-*`。
 - **色彩獨立性（Color Independence）**：所有損益數值必須**同時**呈現方向箭頭（`▲` / `▼`）與明確正負號（`+` / `-`），確保色覺辨識差異者與灰階檢視下仍可 100% 判讀。
 
 ### 2.4 Chart Categorical Palette（與漲跌紅綠徹底解耦）
@@ -121,6 +140,7 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
   - `--font-sans: 'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', system-ui, -apple-system, sans-serif;`（純無襯線，不加入任何襯線 Display 字體）
   - `--font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;`（限股票代號、幣別代碼、日期、版本號與 API Token）
 - **Type Scale（Operate 緊湊比例 `1.125–1.200`）**：
+  - `--fs-hero-kpi: 2.35rem`（Hero 主淨值數字，行動端 `1.85rem`，`line-height: 1.12`、`letter-spacing: -0.02em`）
   - `--fs-kpi: 2rem`（`32px`，行動端 `1.625rem` / `26px`，`line-height: 1.15`、`letter-spacing: -0.02em`）
   - `--fs-h1: 1.25rem`（`20px`，`line-height: 1.3`）
   - `--fs-h2: 1.0625rem`（`17px`，`line-height: 1.35`）
@@ -205,8 +225,8 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
   - 若最近一次更新失敗，保留前一次成功時間戳（或顯示「尚未取得最新報價」），於頂部／總資產卡顯示可辨識的「資料可能過期」狀態標記並提供可點擊的「重試」按鈕。
 
 ### 5.3 全介面隱私遮罩一致性（Privacy Parity）
-- 開啟 `privacyMode` 時，遮罩範圍必須涵蓋整個資料表面：
-  1. 總資產淨值與未實現損益（KPI 卡）。
+- **全介面隱私遮罩一致性（Privacy Parity）**：開啟 `privacyMode` 時，遮罩範圍必須涵蓋整個資料表面：
+  1. 總資產淨值 Hero 卡的金額、未實現損益、總負債與待結清金額（**100% 堆疊資產構成條與百分比圖例僅呈現真實比例、不含任何金額，於隱私模式下可保留比例呈現**）。
   2. 個別資產卡片與資產詳情頁摘要／交易明細金額。
   3. ECharts **歷史趨勢圖**（隱藏 Y 軸金額刻度與 Tooltip 金額數值，保留時間軸與趨勢輪廓或顯示明確「隱私模式已啟用」提示）。
   4. ECharts **資產配置圓餅圖**（Tooltip 與表格備援隱藏具體金額，僅顯示分類名稱與佔比百分比）。
