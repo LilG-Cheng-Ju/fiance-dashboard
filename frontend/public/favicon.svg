@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="74 74 364 364">
+  <style>
+    .ring { stroke: #0F284E; }
+    .accent { fill: #1D5FA7; }
+    @media (prefers-color-scheme: dark) {
+      .ring { stroke: #F8FAFC; }
+      .accent { fill: #60A5FA; }
+    }
+  </style>
+  <path class="ring" d="M 348 164 A 130 130 0 1 0 386 256" fill="none" stroke-width="52" stroke-linecap="butt"/>
+  <polygon class="accent" points="264,230 410,230 410,282 246,282"/>
+  <circle class="accent" cx="382" cy="196" r="17"/>
+</svg>

@@ -1,6 +1,6 @@
-# Finance Dashboard Design System（方案 A：克制鋼藍 / Precision Steel Blue）
+# Growpilot Design System（方案 A：克制鋼藍 / Precision Steel Blue）
 
-> 本文件為 Finance Dashboard 前端視覺、設計權杖（Design Tokens）、圖表規範、互動微體驗（Micro-UX）與無障礙（WCAG 2.2 AA）的單一事實來源（Single Source of Truth）。所有前端重構與新功能開發皆須嚴格遵守本文件與全域 `dev-ui` 規範。
+> 本文件為 Growpilot（資產與投資組合終端）前端視覺、設計權杖（Design Tokens）、圖表規範、互動微體驗（Micro-UX）與無障礙（WCAG 2.2 AA）的單一事實來源（Single Source of Truth）。所有前端重構與新功能開發皆須嚴格遵守本文件與全域 `dev-ui` 規範。
 
 ---
 
@@ -13,7 +13,8 @@
   - **表面策略**：靜止層級採 `1px` Hairline 邊框為主，搭配極輕微底襯陰影；浮動層（Modal / Overlay / Menu）採明確浮層陰影，禁止於靜止卡片堆疊大面積擴散陰影或厚彩色左邊框條。
   - **60 / 30 / 10 視覺預算**：約 `60%` 冷霧灰主畫布、`30%` 表面與結構容器、`10%`（或更低）克制鋼藍強調色與語意提示；所有畫面先以灰階驗證大小、字重與間距層級，確認清晰後才上色。
   - **數字與字重紀律**：所有金額、報酬率、匯率、數量、日期與圖表座標軸一律套用 `font-variant-numeric: tabular-nums`；字重上限為 `600`（正文 `400`、標籤／次要操作 `500`、標題／主 CTA／選中態 `600`），嚴禁使用 `700`/`800`/`bold`。
-- **Finance Dashboard 專屬辨識度（與 Tripilot 區隔）**：
+- **Growpilot 專屬辨識度（與 Tripilot 區隔）**：
+  - **品牌標誌與 PWA 圖示**：採用滿版實心深月光藍底（`#0F284E`，零透明通道，杜絕 iOS 桌面黑底）搭配幾何 `G-Ring` 標誌（`#F8FAFC` 配置圓環 + `#60A5FA` 鋼藍切角橫槓與軌道原點），並於 `favicon.svg` 支援瀏覽器深淺分頁自適應反白。
   - **冷霧灰底色**：Light 模式採 `#F3F6FA`（冷霧灰），讓 `#FFFFFF` 卡片邊界更清晰並維持理性的金融帳本氣質；桌面頂部導覽列（`52px` 精簡高度）與淨值 Hero 主卡採深月光藍（`#0F284E`）建立視覺錨點，關鍵行動 CTA 採鋼藍（`#1D5FA7`）點亮品牌識別；行動裝置底部導覽列則回歸亮色表面（`--color-surface`）搭配內嵌鋼藍按鈕，避免上下深色夾擊與漂浮 FAB 遮擋。
   - **純無襯線字體系統**：全站採用無襯線體（不引入襯線 Display 字體），僅於股票代號、幣別代碼、日期、版號與 API Token 等識別符使用等寬字體（`--font-mono`）。
 
@@ -216,7 +217,7 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
   - `CREDIT_CARD` → `信用卡`
   - `PENDING` → `待結清`
 - **中性交易類型解耦**：交易明細中的動作標籤（`買入`、`賣出`、`存入`、`提領`、`轉帳`、`調整`）代表操作性質而非投資損益，一律採中性灰藍或鋼藍輔助膠囊呈現，**禁止套用台／美股紅綠漲跌色**。僅實際數量／金額之正負變動或損益數值依市場慣例顯示極性色並搭配 `+` / `-`。
-- **文案語言一致性**：全站 UI 統一為繁體中文（修正現有如 `Add Asset`、`Settings`、`Logout`、`Base Currency`、`Rename`、`Delete Asset` 等中英混雜文案；專有名詞如 `Remote MCP`、`API Token`、`MyWealth` 依慣例保留）。
+- **文案語言一致性**：全站 UI 統一為繁體中文（修正現有如 `Add Asset`、`Settings`、`Logout`、`Base Currency`、`Rename`、`Delete Asset` 等中英混雜文案；專有名詞如 `Growpilot`、`Remote MCP`、`API Token` 依慣例保留）。
 
 ### 5.2 幣別精度與真實資料新鮮度（Truthful Data & Freshness）
 - **幣別格式化**：所有金額一律使用 `Intl.NumberFormat` 搭配實際幣別代碼（如 `TWD`、`USD`、`JPY`），並依幣別與數值類型設定合理小數位（`TWD`/`JPY`/`KRW` 預設 0 位；外幣現值／單價 2 位；匯率與黃金／加密貨幣數量依單位精度），**全面禁止硬編寫死 `$`**。

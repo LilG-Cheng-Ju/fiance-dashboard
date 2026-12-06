@@ -31,10 +31,19 @@
   line-height: 1.2;
   color: var(--color-text-primary);
 
-  .logo-icon {
-    color: var(--color-primary);
-    font-size: 20px;
+  .logo-mark {
+    width: 20px;
+    height: 20px;
     flex-shrink: 0;
+    display: block;
+
+    .logo-ring {
+      stroke: var(--color-text-primary);
+    }
+
+    .logo-accent {
+      fill: var(--color-accent);
+    }
   }
 }
 

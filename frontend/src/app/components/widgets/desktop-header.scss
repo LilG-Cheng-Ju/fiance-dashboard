@@ -28,10 +28,15 @@
   min-width: 0;
   color: var(--color-topbar-text);
 
-  .logo-icon {
-    color: var(--color-topbar-accent);
-    font-size: 22px;
+  .logo-mark {
+    width: 22px;
+    height: 22px;
     flex-shrink: 0;
+    display: block;
+
+    .logo-accent {
+      fill: var(--color-topbar-accent);
+    }
   }
 
   h1 {

@@ -54,8 +54,14 @@
   background-color: var(--color-accent-soft);
   color: var(--color-accent-ink);
 
-  .material-symbols-rounded {
-    font-size: 20px;
+  .brand-svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+
+    .brand-accent {
+      fill: var(--color-accent);
+    }
   }
 }
 
