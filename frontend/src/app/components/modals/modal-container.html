@@ -1,8 +1,16 @@
-@for (modal of modalService.stack(); track modal.id; let i = $index) {
+@for (modal of modalService.stack(); track modal.id; let i = $index; let isLast = $last) {
   <div class="modal-overlay" [style.z-index]="1000 + i * 10" (click)="close()">
-    <div class="modal-wrapper" (click)="$event.stopPropagation()">
-      <ng-container *ngComponentOutlet="modal.component; inputs: { data: modal.data }">
-      </ng-container>
+    <div
+      class="modal-wrapper"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="modal.ariaLabel || '對話框'"
+      [cdkTrapFocus]="isLast"
+      [cdkTrapFocusAutoCapture]="isLast"
+      tabindex="-1"
+      (click)="$event.stopPropagation()"
+    >
+      <ng-container *ngComponentOutlet="modal.component; inputs: { data: modal.data }" />
     </div>
   </div>
 }
