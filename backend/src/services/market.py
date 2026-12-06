@@ -9,6 +9,7 @@ from typing import Any, Literal
 from urllib.parse import urlparse
 
 import yfinance as yf
+from yfinance import exceptions as yf_exceptions
 
 from src.config.settings import get_settings
 from src.utils import TTLCache
@@ -22,7 +23,7 @@ CIRCUIT_BREAKER_FAILURE_THRESHOLD = 5
 CIRCUIT_BREAKER_RECOVERY_SEC = 30.0
 
 _sleep: Callable[[float], None] = time.sleep
-_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="yfinance")
+_executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="yfinance")
 
 SUPPORTED_CURRENCIES: set[str] = {
     "TWD",
@@ -38,7 +39,7 @@ SUPPORTED_CURRENCIES: set[str] = {
     "CAD",
 }
 
-stock_cache = TTLCache(ttl_seconds=60)
+stock_cache = TTLCache(ttl_seconds=120)
 rate_cache = TTLCache(ttl_seconds=300)
 
 
@@ -213,43 +214,105 @@ def normalize_ticker(ticker: str, region: str = "US") -> list[str]:
     return tickers_to_try
 
 
+def _is_not_found_error(exc: Exception) -> bool:
+    """Classify missing-ticker/404 exceptions separately from upstream outages."""
+    if isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+        return False
+    if isinstance(exc, yf_exceptions.YFRateLimitError):
+        return False
+
+    response = getattr(exc, "response", None)
+    status_code = getattr(response, "status_code", None)
+    if isinstance(status_code, int):
+        return status_code == 404
+
+    code = getattr(exc, "code", None)
+    if isinstance(code, int):
+        return code == 404
+
+    if isinstance(
+        exc,
+        (
+            KeyError,
+            ValueError,
+            AttributeError,
+            yf_exceptions.YFTickerMissingError,
+            yf_exceptions.YFPricesMissingError,
+        ),
+    ):
+        return True
+
+    msg = str(exc).lower()
+    if any(token in msg for token in ("429", "rate limit", "too many requests")):
+        return False
+    return any(
+        token in msg
+        for token in (
+            "404",
+            "not found",
+            "no data found",
+            "possibly delisted",
+            "no price data found",
+        )
+    )
+
+
 def get_stock_data(ticker: str, region: str = "US") -> dict[str, Any]:
     """Fetch stock price and currency for a ticker and region."""
-    tickers_to_try = normalize_ticker(ticker, region)
+    normalized_region = region.upper().strip()
+    normalized_ticker = ticker.upper().strip()
+    request_cache_key = f"STOCK_REQ_{normalized_region}_{normalized_ticker}"
+
+    cached_request = stock_cache.get(request_cache_key)
+    if isinstance(cached_request, dict):
+        return cached_request
+
+    tickers_to_try = normalize_ticker(normalized_ticker, normalized_region)
 
     for symbol in tickers_to_try:
         cached_data = stock_cache.get(f"STOCK_{symbol}")
         if isinstance(cached_data, dict):
+            stock_cache.set(request_cache_key, cached_data)
             return cached_data
 
-        _yfinance_breaker.before_call()
-        settled = False
-        try:
+    # Acquire a single breaker slot per lookup so suffix probing (.TW -> .TWO)
+    # neither self-rejects in half-open state nor counts normal misses as outages.
+    _yfinance_breaker.before_call()
+    settled = False
+    upstream_failures = 0
+    try:
+        for symbol in tickers_to_try:
+            try:
 
-            def _fetch_quote(sym: str = symbol) -> tuple[Any, Any]:
-                stock = yf.Ticker(sym)
-                return stock.fast_info.last_price, stock.fast_info.currency
+                def _fetch_quote(sym: str = symbol) -> tuple[Any, Any]:
+                    stock = yf.Ticker(sym)
+                    return stock.fast_info.last_price, stock.fast_info.currency
 
-            price, currency = _run_with_timeout(_fetch_quote)
-            if price and currency:
-                _yfinance_breaker.record_success()
-                settled = True
-                result_data: dict[str, Any] = {
-                    "symbol": symbol,
-                    "price": price,
-                    "currency": currency,
-                }
-                stock_cache.set(f"STOCK_{symbol}", result_data)
-                return result_data
-            _yfinance_breaker.record_success()
-            settled = True
-        except Exception:
+                price, currency = _run_with_timeout(_fetch_quote)
+                if price and currency:
+                    _yfinance_breaker.record_success()
+                    settled = True
+                    result_data: dict[str, Any] = {
+                        "symbol": symbol,
+                        "price": price,
+                        "currency": currency,
+                    }
+                    stock_cache.set(request_cache_key, result_data)
+                    stock_cache.set(f"STOCK_{symbol}", result_data)
+                    return result_data
+            except Exception as exc:
+                if not _is_not_found_error(exc):
+                    upstream_failures += 1
+                continue
+
+        if upstream_failures == len(tickers_to_try):
             _yfinance_breaker.record_failure()
-            settled = True
-            continue
-        finally:
-            if not settled:
-                _yfinance_breaker.abort_probe()
+        else:
+            _yfinance_breaker.record_success()
+        settled = True
+    finally:
+        if not settled:
+            _yfinance_breaker.abort_probe()
 
     raise ValueError(f"Stock not found: {ticker} (region: {region})")
 
@@ -270,38 +333,45 @@ def get_stock_profile(ticker: str, region: str = "US") -> dict[str, str | None]:
     """Fetch company website and logo URL metadata from Yahoo Finance."""
     tickers_to_try = normalize_ticker(ticker, region)
 
-    for symbol in tickers_to_try:
-        try:
-            _yfinance_breaker.before_call()
-        except UpstreamUnavailableError:
-            break
+    try:
+        _yfinance_breaker.before_call()
+    except UpstreamUnavailableError:
+        return {"symbol": ticker, "website": None, "logo_url": None}
 
-        settled = False
-        try:
+    settled = False
+    upstream_failures = 0
+    try:
+        for symbol in tickers_to_try:
+            try:
 
-            def _fetch_info(sym: str = symbol) -> Any:
-                return yf.Ticker(sym).get_info()
+                def _fetch_info(sym: str = symbol) -> Any:
+                    return yf.Ticker(sym).get_info()
 
-            info = _run_with_timeout(_fetch_info)
-            _yfinance_breaker.record_success()
-            settled = True
+                info = _run_with_timeout(_fetch_info)
+                raw_website = info.get("website") if isinstance(info, dict) else None
+                website = sanitize_external_http_url(
+                    raw_website if isinstance(raw_website, str) else None
+                )
+                if website is None:
+                    continue
 
-            raw_website = info.get("website") if isinstance(info, dict) else None
-            website = sanitize_external_http_url(
-                raw_website if isinstance(raw_website, str) else None
-            )
-            if website is None:
+                _yfinance_breaker.record_success()
+                settled = True
+                logo_url = build_logo_url(website)
+                return {"symbol": symbol, "website": website, "logo_url": logo_url}
+            except Exception as exc:
+                if not _is_not_found_error(exc):
+                    upstream_failures += 1
                 continue
 
-            logo_url = build_logo_url(website)
-            return {"symbol": symbol, "website": website, "logo_url": logo_url}
-        except Exception:
+        if upstream_failures == len(tickers_to_try):
             _yfinance_breaker.record_failure()
-            settled = True
-            continue
-        finally:
-            if not settled:
-                _yfinance_breaker.abort_probe()
+        else:
+            _yfinance_breaker.record_success()
+        settled = True
+    finally:
+        if not settled:
+            _yfinance_breaker.abort_probe()
 
     return {"symbol": ticker, "website": None, "logo_url": None}
 

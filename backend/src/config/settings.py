@@ -34,7 +34,7 @@ class Settings(BaseSettings):
 
     # When None, rate limiting defaults to enabled in PROD and disabled in DEV.
     rate_limit_enabled: bool | None = None
-    rate_limit_market_per_min: int = Field(default=60, gt=0)
+    rate_limit_market_per_min: int = Field(default=120, gt=0)
     rate_limit_auth_actions_per_min: int = Field(default=20, gt=0)
 
     @field_validator("app_env", mode="before")
