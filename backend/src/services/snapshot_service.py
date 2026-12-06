@@ -40,6 +40,8 @@ class SnapshotService:
 
         total_net_worth = 0.0
         breakdown: dict[str, float] = {}
+        base_currency = "TWD"
+        fx_rates: dict[str, float] = {base_currency: 1.0}
 
         for asset in assets:
             is_market_asset = asset.asset_type in MARKET_ASSET_TYPES
@@ -71,23 +73,24 @@ class SnapshotService:
             else:
                 native_value = asset.book_value
 
-            base_currency = "TWD"
-            exchange_rate = 1.0
-            if asset.currency != base_currency:
+            asset_currency = asset.currency.upper()
+            if asset_currency not in fx_rates:
                 try:
-                    exchange_rate = market.get_exchange_rate(
-                        asset.currency, base_currency
+                    fx_rates[asset_currency] = market.get_exchange_rate(
+                        asset_currency, base_currency
                     )
                 except Exception as exc:
-                    logger.warning(
-                        "FX fallback for asset %s (%s->%s): %s",
-                        asset.id,
-                        asset.currency,
+                    # Abort snapshot creation rather than saving 1:1 foreign values.
+                    logger.error(
+                        "Aborting snapshot for user %s (%s->%s FX failure): %s",
+                        user_id,
+                        asset_currency,
                         base_currency,
                         type(exc).__name__,
                     )
-                    exchange_rate = 1.0
+                    raise
 
+            exchange_rate = fx_rates[asset_currency]
             base_market_value = native_value * exchange_rate
 
             if asset.include_in_net_worth:

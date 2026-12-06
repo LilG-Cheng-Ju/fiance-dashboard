@@ -1,5 +1,7 @@
 """External market quote, company logo, and FX rate lookup service."""
 
+import time
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlparse
 
@@ -7,6 +9,13 @@ import yfinance as yf
 
 from src.config.settings import get_settings
 from src.utils import TTLCache
+
+DEFAULT_MAX_RETRY_ATTEMPTS = 3
+DEFAULT_INITIAL_BACKOFF_SECONDS = 0.5
+DEFAULT_MAX_BACKOFF_SECONDS = 2.0
+DEFAULT_BACKOFF_FACTOR = 2.0
+
+_sleep: Callable[[float], None] = time.sleep
 
 SUPPORTED_CURRENCIES: set[str] = {
     "TWD",
@@ -24,6 +33,34 @@ SUPPORTED_CURRENCIES: set[str] = {
 
 stock_cache = TTLCache(ttl_seconds=60)
 rate_cache = TTLCache(ttl_seconds=300)
+
+
+def _retry_with_backoff[T](
+    operation: Callable[[], T],
+    *,
+    max_attempts: int = DEFAULT_MAX_RETRY_ATTEMPTS,
+    initial_delay: float = DEFAULT_INITIAL_BACKOFF_SECONDS,
+    max_delay: float = DEFAULT_MAX_BACKOFF_SECONDS,
+    backoff_factor: float = DEFAULT_BACKOFF_FACTOR,
+    sleep_fn: Callable[[float], None] | None = None,
+) -> T:
+    """Retry a callable with bounded exponential backoff on transient failures."""
+    safe_attempts = max(1, max_attempts)
+    delay_fn = sleep_fn or _sleep
+
+    for attempt in range(1, safe_attempts + 1):
+        try:
+            return operation()
+        except Exception:
+            if attempt >= safe_attempts:
+                raise
+            delay = min(
+                initial_delay * (backoff_factor ** (attempt - 1)),
+                max_delay,
+            )
+            delay_fn(delay)
+
+    raise RuntimeError("Unreachable retry exhaustion")
 
 
 def normalize_ticker(ticker: str, region: str = "US") -> list[str]:
@@ -132,10 +169,13 @@ def _fetch_yahoo_currency(currency: str) -> float:
     if isinstance(cached_price, (int, float)):
         return float(cached_price)
 
-    ticker = yf.Ticker(symbol)
-    price = ticker.fast_info.last_price
-    if not price:
-        raise ValueError(f"Exchange rate not found on Yahoo Finance: {symbol}")
+    def _fetch_once() -> float:
+        ticker = yf.Ticker(symbol)
+        price = ticker.fast_info.last_price
+        if not price or price <= 0:
+            raise ValueError(f"Exchange rate not found on Yahoo Finance: {symbol}")
+        return float(price)
 
-    rate_cache.set(f"RATE_{symbol}", float(price))
-    return float(price)
+    rate = _retry_with_backoff(_fetch_once)
+    rate_cache.set(f"RATE_{symbol}", rate)
+    return rate

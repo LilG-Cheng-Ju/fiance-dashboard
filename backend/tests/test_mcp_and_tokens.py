@@ -784,28 +784,46 @@ def test_remote_mcp_lifecycle_tools_scopes_and_idor(
         assert aapl_offline["price_source"] == "average_cost"
         assert aapl_offline["fx_rate_to_base"] == 1.0
 
-        # capture_snapshot & list_snapshots (offline market fallback).
-        snap, err = _mcp_tool_call(
+        # capture_snapshot fails closed when FX lookup is offline (no 1:1 fallback).
+        _snap_err, err = _mcp_tool_call(
             client,
             alice_pat,
             "capture_snapshot",
             {"snapshot_date": "2026-04-15"},
             req_id=15,
         )
+        assert err is True
+
+        # With FX restored (30.0), capture_snapshot uses average_cost when quotes fail.
+        monkeypatch.setattr(
+            market,
+            "get_exchange_rate",
+            lambda from_curr, to_curr: (
+                30.0 if (from_curr, to_curr) == ("USD", "TWD") else 1.0
+            ),
+        )
+        snap, err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "capture_snapshot",
+            {"snapshot_date": "2026-04-15"},
+            req_id=16,
+        )
         assert not err
         assert snap["snapshot_date"] == "2026-04-15"
-        assert snap["total_net_worth"] == 8400.0
+        # Cash 8000 + AAPL (4 * avg_cost 100 * FX 30.0) = 20000.0
+        assert snap["total_net_worth"] == 20000.0
 
         snaps, err = _mcp_tool_call(
             client,
             alice_pat,
             "list_snapshots",
             {"start_date": "2026-04-01", "end_date": "2026-04-30"},
-            req_id=16,
+            req_id=17,
         )
         assert not err
         assert len(snaps["items"]) == 1
-        assert snaps["items"][0]["total_net_worth"] == 8400.0
+        assert snaps["items"][0]["total_net_worth"] == 20000.0
 
         # Insufficient scope on MCP returns JSON-RPC -32003.
         ro_ok, err = _mcp_tool_call(

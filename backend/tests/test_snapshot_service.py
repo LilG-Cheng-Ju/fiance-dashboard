@@ -141,15 +141,15 @@ def test_snapshot_computes_net_worth_breakdown_and_upserts(
     assert db_session.query(models.AssetSnapshot).count() == 1
 
 
-def test_snapshot_falls_back_to_average_cost_and_unit_fx_on_market_errors(
+def test_snapshot_falls_back_to_average_cost_when_stock_quote_fails(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _seed_user(db_session, "fallback-user")
+    _seed_user(db_session, "quote-fallback-user")
     db_session.add(
         models.Asset(
             name="Fallback Stock",
-            user_id="fallback-user",
+            user_id="quote-fallback-user",
             asset_type=models.AssetType.STOCK,
             status=models.AssetStatus.ACTIVE,
             include_in_net_worth=True,
@@ -162,17 +162,111 @@ def test_snapshot_falls_back_to_average_cost_and_unit_fx_on_market_errors(
     )
     db_session.commit()
 
-    def _raise_market_error(*args: object, **kwargs: object) -> dict[str, object]:
+    def _raise_market_error(*_args: object, **_kwargs: object) -> dict[str, object]:
         raise ValueError("market offline")
 
-    def _raise_fx_error(*args: object, **kwargs: object) -> float:
-        raise ValueError("fx offline")
-
     monkeypatch.setattr(market, "get_stock_data", _raise_market_error)
-    monkeypatch.setattr(market, "get_exchange_rate", _raise_fx_error)
+    monkeypatch.setattr(
+        market,
+        "get_exchange_rate",
+        lambda from_curr, to_curr: (
+            31.0 if (from_curr, to_curr) == ("USD", "TWD") else 1.0
+        ),
+    )
 
     net_worth = SnapshotService.create_daily_snapshot(
-        db_session, "fallback-user", date(2026, 3, 16)
+        db_session, "quote-fallback-user", date(2026, 3, 16)
     )
-    # 3 shares * average_cost 100.0 * fallback FX 1.0 = 300.0
-    assert net_worth == 300.0
+    # 3 shares * average_cost 100.0 * USD/TWD 31.0 = 9300.0
+    assert net_worth == 9300.0
+
+
+def test_snapshot_aborts_instead_of_writing_unit_fx_when_exchange_rate_fails(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_user(db_session, "fx-abort-user")
+    db_session.add(
+        models.Asset(
+            name="USD Cash",
+            user_id="fx-abort-user",
+            asset_type=models.AssetType.CASH,
+            status=models.AssetStatus.ACTIVE,
+            include_in_net_worth=True,
+            quantity=100.0,
+            book_value=100.0,
+            average_cost=30.0,
+            currency="USD",
+        )
+    )
+    db_session.commit()
+
+    def _raise_fx_error(*_args: object, **_kwargs: object) -> float:
+        raise ValueError("fx offline")
+
+    monkeypatch.setattr(market, "get_exchange_rate", _raise_fx_error)
+
+    with pytest.raises(ValueError, match="fx offline"):
+        SnapshotService.create_daily_snapshot(
+            db_session, "fx-abort-user", date(2026, 3, 16)
+        )
+
+    assert db_session.query(models.AssetSnapshot).count() == 0
+
+
+def test_exchange_rate_retries_with_capped_exponential_backoff(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    market.rate_cache._cache.clear()
+    recorded_delays: list[float] = []
+    monkeypatch.setattr(market, "_sleep", recorded_delays.append)
+
+    class _FastInfo:
+        def __init__(self, last_price: float) -> None:
+            self.last_price = last_price
+
+    class _TickerStub:
+        def __init__(self, last_price: float) -> None:
+            self.fast_info = _FastInfo(last_price)
+
+    attempts = {"TWD=X": 0}
+
+    def _fake_ticker(symbol: str) -> _TickerStub:
+        if symbol != "TWD=X":
+            raise AssertionError(f"Unexpected ticker symbol: {symbol}")
+        attempts[symbol] += 1
+        if attempts[symbol] < 3:
+            raise ConnectionError("transient Yahoo rate limit")
+        return _TickerStub(32.5)
+
+    monkeypatch.setattr(market.yf, "Ticker", _fake_ticker)
+
+    rate = market.get_exchange_rate("USD", "TWD")
+    assert rate == 32.5
+    assert attempts["TWD=X"] == 3
+    assert recorded_delays == [0.5, 1.0]
+
+    # Direct helper check: delays double exponentially and stop at max_delay=2.0.
+    capped_delays: list[float] = []
+    call_count = 0
+
+    def _eventual_success() -> str:
+        nonlocal call_count
+        call_count += 1
+        if call_count < 5:
+            raise TimeoutError("upstream timeout")
+        return "ok"
+
+    result = market._retry_with_backoff(
+        _eventual_success,
+        max_attempts=5,
+        sleep_fn=capped_delays.append,
+    )
+    assert result == "ok"
+    assert capped_delays == [0.5, 1.0, 2.0, 2.0]
+
+    # Validation errors fail immediately without triggering retry delays.
+    recorded_delays.clear()
+    with pytest.raises(ValueError, match="Unsupported currency"):
+        market.get_exchange_rate("INVALID", "TWD")
+    assert recorded_delays == []
