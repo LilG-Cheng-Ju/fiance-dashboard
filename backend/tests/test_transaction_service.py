@@ -1,5 +1,7 @@
 """Offline characterization tests locking TransactionService accounting rules."""
 
+import pytest
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from src import models, schemas
@@ -341,14 +343,10 @@ def test_delete_sell_and_cash_inflow_rolls_back_cost_and_resets_zero_rate(
     assert usd_cash.average_cost == 0.0
 
 
-def test_characterization_sell_with_source_asset_deducts_and_dividend_delete_quirks(
+def test_sell_and_withdraw_with_destination_account_credits_and_rolls_back(
     db_session: Session,
 ) -> None:
-    """Lock existing legacy quirks without modifying calculation behavior:
-    1) SELL with source_asset_id still records TRANSFER_OUT deduction.
-    2) Deleting a zero-quantity-change market tx falls into the SELL rollback branch.
-    """
-    cash = _create_asset(
+    twd_cash = _create_asset(
         db_session,
         name="Settlement Cash",
         asset_type=models.AssetType.CASH,
@@ -357,30 +355,142 @@ def test_characterization_sell_with_source_asset_deducts_and_dividend_delete_qui
         initial_quantity=10000.0,
         initial_total_cost=10000.0,
     )
-    stock = _create_asset(
+    usd_cash = _create_asset(
         db_session,
-        name="Quirk Stock",
+        name="USD Account",
+        asset_type=models.AssetType.CASH,
+        currency="USD",
+        symbol=None,
+        initial_quantity=100.0,
+        initial_total_cost=3000.0,
+    )
+    twd_stock = _create_asset(
+        db_session,
+        name="TSMC",
         asset_type=models.AssetType.STOCK,
         currency="TWD",
         symbol="2330",
         initial_quantity=10.0,
         initial_total_cost=1000.0,
     )
+    usd_stock = _create_asset(
+        db_session,
+        name="Nvidia",
+        asset_type=models.AssetType.STOCK,
+        currency="USD",
+        symbol="NVDA",
+        initial_quantity=10.0,
+        initial_total_cost=1000.0,
+    )
 
-    TransactionService.create(
+    sell_twd = TransactionService.create(
         db_session,
         schemas.TransactionCreate(
-            asset_id=stock.id,
+            asset_id=twd_stock.id,
             transaction_type=models.TransactionType.SELL,
             amount=600.0,
             quantity_change=-5.0,
-            source_asset_id=cash.id,
+            source_asset_id=twd_cash.id,
             source_amount=600.0,
         ),
         "user-1",
     )
-    db_session.refresh(cash)
-    assert cash.book_value == 9400.0
+    db_session.refresh(twd_cash)
+    assert twd_cash.book_value == 10600.0
+    assert twd_cash.quantity == 10600.0
+    assert sell_twd.related_transaction_id is not None
+    linked_twd = (
+        db_session.query(models.Transaction)
+        .filter(models.Transaction.id == sell_twd.related_transaction_id)
+        .one()
+    )
+    assert linked_twd.transaction_type == models.TransactionType.TRANSFER_IN
+    assert linked_twd.amount == 600.0
+
+    TransactionService.delete(db_session, sell_twd.id, "user-1")
+    db_session.refresh(twd_cash)
+    db_session.refresh(twd_stock)
+    assert twd_cash.book_value == 10000.0
+    assert twd_cash.quantity == 10000.0
+    assert twd_stock.quantity == 10.0
+    assert twd_stock.book_value == 1000.0
+
+    sell_usd = TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=usd_stock.id,
+            transaction_type=models.TransactionType.SELL,
+            amount=600.0,
+            quantity_change=-5.0,
+            source_asset_id=usd_cash.id,
+            source_amount=600.0,
+        ),
+        "user-1",
+    )
+    db_session.refresh(usd_cash)
+    assert usd_cash.book_value == 700.0
+    assert usd_cash.quantity == 700.0
+    assert usd_cash.average_cost == 30.0
+
+    TransactionService.delete(db_session, sell_usd.id, "user-1")
+    db_session.refresh(usd_cash)
+    assert usd_cash.book_value == 100.0
+    assert usd_cash.average_cost == 30.0
+
+    withdraw_twd = TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=twd_cash.id,
+            transaction_type=models.TransactionType.WITHDRAW,
+            amount=-32000.0,
+            quantity_change=-32000.0,
+            source_asset_id=usd_cash.id,
+            source_amount=1000.0,
+            source_currency="USD",
+        ),
+        "user-1",
+    )
+    db_session.refresh(twd_cash)
+    db_session.refresh(usd_cash)
+    assert twd_cash.book_value == -22000.0
+    assert usd_cash.book_value == 1100.0
+    assert usd_cash.average_cost == (3000.0 + 32000.0) / 1100.0
+
+    TransactionService.delete(db_session, withdraw_twd.id, "user-1")
+    db_session.refresh(twd_cash)
+    db_session.refresh(usd_cash)
+    assert twd_cash.book_value == 10000.0
+    assert usd_cash.book_value == 100.0
+    assert usd_cash.average_cost == 30.0
+
+    with pytest.raises(HTTPException) as exc_info:
+        TransactionService.create(
+            db_session,
+            schemas.TransactionCreate(
+                asset_id=twd_cash.id,
+                transaction_type=models.TransactionType.WITHDRAW,
+                amount=-100.0,
+                quantity_change=-100.0,
+                source_asset_id=twd_cash.id,
+                source_amount=100.0,
+            ),
+            "user-1",
+        )
+    assert exc_info.value.status_code == 400
+
+
+def test_delete_zero_quantity_dividend_preserves_market_cost_basis(
+    db_session: Session,
+) -> None:
+    stock = _create_asset(
+        db_session,
+        name="Dividend Stock",
+        asset_type=models.AssetType.STOCK,
+        currency="TWD",
+        symbol="2330",
+        initial_quantity=10.0,
+        initial_total_cost=1000.0,
+    )
 
     dividend_tx = TransactionService.create(
         db_session,
@@ -393,9 +503,9 @@ def test_characterization_sell_with_source_asset_deducts_and_dividend_delete_qui
         "user-1",
     )
     db_session.refresh(stock)
-    assert stock.book_value == 500.0
+    assert stock.book_value == 1000.0
 
     TransactionService.delete(db_session, dividend_tx.id, "user-1")
     db_session.refresh(stock)
-    assert stock.book_value == 550.0
-    assert stock.average_cost == 110.0
+    assert stock.book_value == 1000.0
+    assert stock.average_cost == 100.0

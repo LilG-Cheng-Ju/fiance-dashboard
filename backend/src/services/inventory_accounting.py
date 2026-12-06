@@ -102,7 +102,7 @@ def rollback_market_transaction(asset: models.Asset, tx: models.Transaction) -> 
         cost_to_reverse = abs(tx.amount)
         asset.book_value -= cost_to_reverse
         asset.quantity -= tx.quantity_change
-    else:
+    elif tx.quantity_change < 0:
         cost_restored = tx.amount - (tx.realized_pnl if tx.realized_pnl else 0.0)
         asset.book_value += cost_restored
         asset.quantity -= tx.quantity_change

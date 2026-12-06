@@ -23,13 +23,19 @@ class TransactionCreate(BaseModel):
     price_at_transaction: float | None = None
     exchange_rate: float = Field(1.0, description="Exchange rate at transaction")
     source_amount: float | None = Field(
-        None, description="Actual deducted amount in source currency"
+        None,
+        description=(
+            "Actual transfer amount in linked account currency (or base currency cost)"
+        ),
     )
     source_currency: str | None = Field(
         None, description="Source currency code (e.g., TWD)"
     )
     source_asset_id: int | None = Field(
-        None, description="ID of the asset to deduct funds from (for BUY/DEPOSIT)"
+        None,
+        description=(
+            "ID of linked asset (deducted on BUY/DEPOSIT, credited on SELL/WITHDRAW)"
+        ),
     )
     note: str | None = None
     related_transaction_id: int | None = None

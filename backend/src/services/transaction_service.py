@@ -6,13 +6,20 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from src import models, schemas
-from src.services.funding_ledger import apply_funding_deduction
+from src.services.funding_ledger import apply_funding_credit, apply_funding_deduction
 from src.services.inventory_accounting import (
     MARKET_ASSET_TYPES,
     apply_market_transaction,
     apply_simple_transaction,
     rollback_market_transaction,
     rollback_simple_transaction,
+)
+
+INFLOW_LINKED_TYPES: frozenset[models.TransactionType] = frozenset(
+    {
+        models.TransactionType.SELL,
+        models.TransactionType.WITHDRAW,
+    }
 )
 
 
@@ -56,7 +63,7 @@ class TransactionService:
         tx_in: schemas.TransactionCreate,
         current_user: str,
     ) -> models.Transaction:
-        """Record a transaction, apply funding deduction if set, and update asset."""
+        """Record a transaction, apply linked transfer if set, and update asset."""
         asset = (
             db.query(models.Asset)
             .filter(
@@ -73,18 +80,33 @@ class TransactionService:
             related_tx_id = tx_in.related_transaction_id
 
             if tx_in.source_asset_id:
-                deduct_amount = (
+                transfer_amount = (
                     tx_in.source_amount if tx_in.source_amount else abs(tx_in.amount)
                 )
-                related_tx_id = apply_funding_deduction(
-                    db,
-                    source_asset_id=tx_in.source_asset_id,
-                    target_name=asset.name,
-                    current_user=current_user,
-                    deduct_amount=deduct_amount,
-                    tx_date=tx_date,
-                    note=f"交易扣款: {asset.name}",
-                )
+                if tx_in.transaction_type in INFLOW_LINKED_TYPES:
+                    related_tx_id = apply_funding_credit(
+                        db,
+                        source_asset_id=tx_in.source_asset_id,
+                        target_asset_id=asset.id,
+                        target_name=asset.name,
+                        current_user=current_user,
+                        credit_amount=transfer_amount,
+                        tx_date=tx_date,
+                        origin_currency=asset.currency,
+                        origin_amount=tx_in.amount,
+                        note=f"交易入帳: {asset.name}",
+                    )
+                else:
+                    related_tx_id = apply_funding_deduction(
+                        db,
+                        source_asset_id=tx_in.source_asset_id,
+                        target_asset_id=asset.id,
+                        target_name=asset.name,
+                        current_user=current_user,
+                        deduct_amount=transfer_amount,
+                        tx_date=tx_date,
+                        note=f"交易扣款: {asset.name}",
+                    )
 
             realized_pnl: float | None = None
             if asset.asset_type in MARKET_ASSET_TYPES:
