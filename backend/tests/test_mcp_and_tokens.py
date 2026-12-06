@@ -1225,14 +1225,30 @@ def test_gpt_openapi_schema_new_mcp_tools_annotations_and_rate_limit(
 def test_mcp_parallel_tool_calls_use_isolated_thread_sessions() -> None:
     from concurrent.futures import ThreadPoolExecutor
 
-    client, _app, session, engine = _build_client(
-        Settings(
+    reset_rate_limiters()
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    configure_sqlite_foreign_keys(engine)
+    Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+    def _per_request_db() -> Generator[Session, None, None]:
+        with session_factory() as req_session:
+            yield req_session
+
+    app = create_app(
+        settings_override=Settings(
             app_env="DEV",
             dev_user_id="dev-parallel-user",
             rate_limit_enabled=False,
         )
     )
-    try:
+    app.dependency_overrides[get_db] = _per_request_db
+
+    with TestClient(app) as client:
         dev_hdrs = {"Authorization": "Bearer dev-parallel-user"}
         created, err = _mcp_tool_call(
             client,
@@ -1272,5 +1288,7 @@ def test_mcp_parallel_tool_calls_use_isolated_thread_sessions() -> None:
                 assert any(item["id"] == asset_id for item in payload["items"])
             else:
                 assert is_err is True
-    finally:
-        _close_client(client, session, engine)
+
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+    reset_rate_limiters()
