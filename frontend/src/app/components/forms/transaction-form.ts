@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  DestroyRef,
   ElementRef,
   Signal,
   computed,
@@ -78,8 +79,10 @@ export class TransactionFormComponent {
   private readonly transactionStore = inject(TransactionStore);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
   readonly rateStore = inject(RateStore);
   readonly settingsStore = inject(SettingsStore);
+  private isConfirmingClose = false;
 
   readonly data = input.required<TransactionFormData>();
 
@@ -219,6 +222,11 @@ export class TransactionFormComponent {
         this.form.patchValue({ exchange_rate: String(refRate) });
       }
     });
+
+    const unregisterGuard = this.modalService.registerCloseGuard(() =>
+      this.confirmDiscardIfDirty(),
+    );
+    this.destroyRef.onDestroy(() => unregisterGuard());
   }
 
   getError(fieldName: string): string | null {
@@ -343,20 +351,29 @@ export class TransactionFormComponent {
     }
   }
 
-  async close(): Promise<void> {
-    if (this.form.dirty && !this.isSubmitting()) {
-      const discard = await this.confirmDialog.openConfirm({
+  private async confirmDiscardIfDirty(): Promise<boolean> {
+    if (!this.form.dirty || this.isSubmitting()) {
+      return true;
+    }
+    if (this.isConfirmingClose) {
+      return false;
+    }
+    this.isConfirmingClose = true;
+    try {
+      return await this.confirmDialog.openConfirm({
         title: '放棄未儲存的變更？',
         message: '您尚有未儲存的交易內容，確定要關閉並放棄編輯嗎？',
         confirmText: '放棄編輯',
         cancelText: '繼續編輯',
         tone: 'danger',
       });
-      if (!discard) {
-        return;
-      }
+    } finally {
+      this.isConfirmingClose = false;
     }
-    this.modalService.close();
+  }
+
+  close(): void {
+    void this.modalService.requestClose();
   }
 
   setPendingDirection(dir: 'RECEIVABLE' | 'PAYABLE'): void {

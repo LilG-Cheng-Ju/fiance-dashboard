@@ -165,14 +165,14 @@
 
     <div class="row">
       <div class="field group-col">
-        <label class="field-label" for="market-source-asset">
-          <span>資金來源（扣款帳戶）</span>
+        <div class="label-row">
+          <label class="field-label" for="market-source-asset">資金來源（扣款帳戶）</label>
           <app-info-tooltip
             text="購買此資產的扣款來源。系統會自動扣除該帳戶餘額，並作為計算報酬率的基準。"
             placement="top"
           >
           </app-info-tooltip>
-        </label>
+        </div>
         <select
           id="market-source-asset"
           class="field-input"
@@ -226,11 +226,11 @@
         <input id="market-date" type="date" class="field-input tabular-nums" formControlName="date" />
       </div>
       <div class="field group-currency toggle-field">
-        <label class="field-label" for="market-include-net-worth">
-          <span>計入總資產</span>
+        <div class="label-row">
+          <label class="field-label" for="market-include-net-worth">計入總資產</label>
           <app-info-tooltip text="如果啟用，此資產將被計入總資產淨值中。" placement="top-left">
           </app-info-tooltip>
-        </label>
+        </div>
         <div class="switch-wrapper">
           <label class="switch">
             <input id="market-include-net-worth" type="checkbox" formControlName="include_in_net_worth" />
