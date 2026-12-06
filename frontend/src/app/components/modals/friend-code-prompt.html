@@ -1,46 +1,72 @@
 <div class="prompt-card">
   <header class="header">
     <h3>成為小G之友</h3>
-    <button class="close-btn" (click)="skip()" [disabled]="isSuccess()">
-      <span class="material-symbols-rounded">close</span>
+    <button
+      type="button"
+      class="icon-btn close-btn"
+      aria-label="關閉"
+      [disabled]="isSuccess()"
+      (click)="skip()"
+    >
+      <span class="material-symbols-rounded" aria-hidden="true">close</span>
     </button>
   </header>
 
   @if (isSuccess()) {
-    <div class="success-body">
-      <div class="icon-hero success">
+    <div class="success-body" role="status">
+      <div class="icon-hero success" aria-hidden="true">
         <span class="material-symbols-rounded">verified</span>
       </div>
       <h4>兌換成功！</h4>
-      <p>歡迎加入小G之友的行列！ 您的權限已更新。</p>
+      <p>歡迎加入小G之友的行列，您的權限已更新。</p>
     </div>
   } @else {
     <div class="form-body">
-      <div class="icon-hero">
+      @if (data()?.reason; as reason) {
+        <div class="reason-banner" role="status">
+          <span class="material-symbols-rounded reason-icon" aria-hidden="true">info</span>
+          <span>{{ reason }}</span>
+        </div>
+      }
+
+      <div class="icon-hero" aria-hidden="true">
         <span class="material-symbols-rounded">card_membership</span>
       </div>
-  
-      <p class="description">
-        輸入「小G之友」序號，解鎖更多功能與權限=D
-      </p>
-  
-      <div class="field">
-        <label for="friend-code">請輸入序號</label>
-        <input 
+
+      <p class="description">輸入「小G之友」序號，即可解鎖更多進階功能與無限制資產上限。</p>
+
+      <div class="field code-field">
+        <label for="friend-code" class="field-label">請輸入序號</label>
+        <input
+          #codeInput
           id="friend-code"
-          type="text" 
-          [formControl]="codeControl" 
+          type="text"
+          class="field-input code-input"
+          [formControl]="codeControl"
           placeholder="G-FRIEND-XXXXXXXX"
-          (keydown.enter)="redeem()">
-        
-        @if (errorMsg()) {
-          <span class="error-msg">{{ errorMsg() }}</span>
+          autocomplete="off"
+          [attr.aria-invalid]="errorMsg() ? 'true' : null"
+          [attr.aria-describedby]="errorMsg() ? 'friend-code-error' : null"
+          (input)="onCodeInput()"
+          (blur)="onCodeBlur()"
+          (keydown.enter)="onEnterKey($event)"
+        />
+
+        @if (errorMsg(); as err) {
+          <p id="friend-code-error" class="field-error error-msg" role="alert">{{ err }}</p>
         }
       </div>
-  
+
       <div class="actions">
-        <button class="btn-secondary" (click)="skip()">下次再說</button>
-        <button class="btn-primary" (click)="redeem()" [disabled]="codeControl.invalid || isLoading()">兌換</button>
+        <button type="button" class="btn-ghost action-btn" (click)="skip()">下次再說</button>
+        <button
+          type="button"
+          class="btn-primary action-btn"
+          [disabled]="isLoading()"
+          (click)="redeem()"
+        >
+          {{ isLoading() ? '兌換中…' : '兌換序號' }}
+        </button>
       </div>
     </div>
   }

@@ -1,53 +1,111 @@
 <div class="modal-card">
   <header class="header">
     <h3>管理小G之友序號</h3>
-    <button class="close-btn" (click)="close()">
-      <span class="material-symbols-rounded">close</span>
+    <button type="button" class="icon-btn close-btn" aria-label="關閉" (click)="close()">
+      <span class="material-symbols-rounded" aria-hidden="true">close</span>
     </button>
   </header>
 
   <div class="toolbar">
-    <button class="btn-primary" (click)="createCodes()" [disabled]="store.isLoading()">
-      <span class="material-symbols-rounded">add</span>
-      產生新序號
+    <button
+      type="button"
+      class="btn-primary create-btn"
+      [disabled]="store.isLoading()"
+      (click)="createCodes()"
+    >
+      <span class="material-symbols-rounded btn-icon" aria-hidden="true">add</span>
+      <span>{{ store.isLoading() ? '處理中…' : '產生新序號' }}</span>
     </button>
   </div>
 
+  @if (store.error(); as error) {
+    <div class="error-banner modal-error" role="alert">
+      <span>{{ error }}</span>
+      <button type="button" class="btn-ghost retry-btn" (click)="store.loadCodes()">重試</button>
+    </div>
+  }
+
   <div class="table-container">
     @if (store.isLoading() && store.sortedCodes().length === 0) {
-      <div class="loading-state">載入中...</div>
+      <div class="skeleton-list" aria-busy="true" aria-label="載入序號列表中">
+        @for (row of [1, 2, 3, 4]; track row) {
+          <div class="skeleton skeleton-row"></div>
+        }
+      </div>
+    } @else if (store.sortedCodes().length === 0) {
+      <div class="empty-state">
+        <p class="empty-title">尚未產生小G之友序號</p>
+        <p class="empty-desc">點擊上方「產生新序號」建立第一組邀請序號。</p>
+      </div>
     } @else {
       <table>
         <thead>
           <tr>
-            <th>序號</th>
-            <th class="sortable" (click)="store.setSort('status')">
-              狀態
-              @if(store.sortBy() === 'status') { <span class="sort-icon">{{ store.sortOrder() === 'asc' ? '▲' : '▼' }}</span> }
+            <th scope="col">序號</th>
+            <th
+              scope="col"
+              [attr.aria-sort]="
+                store.sortBy() === 'status'
+                  ? store.sortOrder() === 'asc'
+                    ? 'ascending'
+                    : 'descending'
+                  : 'none'
+              "
+            >
+              <button type="button" class="sort-btn" (click)="store.setSort('status')">
+                <span>狀態</span>
+                @if (store.sortBy() === 'status') {
+                  <span class="sort-icon" aria-hidden="true">
+                    {{ store.sortOrder() === 'asc' ? '▲' : '▼' }}
+                  </span>
+                }
+              </button>
             </th>
-            <th class="sortable" (click)="store.setSort('created_at')">
-              建立日期
-              @if(store.sortBy() === 'created_at') { <span class="sort-icon">{{ store.sortOrder() === 'asc' ? '▲' : '▼' }}</span> }
+            <th
+              scope="col"
+              [attr.aria-sort]="
+                store.sortBy() === 'created_at'
+                  ? store.sortOrder() === 'asc'
+                    ? 'ascending'
+                    : 'descending'
+                  : 'none'
+              "
+            >
+              <button type="button" class="sort-btn" (click)="store.setSort('created_at')">
+                <span>建立日期</span>
+                @if (store.sortBy() === 'created_at') {
+                  <span class="sort-icon" aria-hidden="true">
+                    {{ store.sortOrder() === 'asc' ? '▲' : '▼' }}
+                  </span>
+                }
+              </button>
             </th>
           </tr>
         </thead>
         <tbody>
           @for (code of store.sortedCodes(); track code.id) {
             <tr>
-              <td class="code-cell">
-                <span class="code-text">{{ code.code }}</span>
-                <button class="copy-btn" (click)="copyCode(code.code)">
-                  <span class="material-symbols-rounded">
-                    {{ copiedCode() === code.code ? 'check' : 'content_copy' }}
-                  </span>
-                </button>
+              <td>
+                <div class="code-cell">
+                  <span class="code-text tabular-nums">{{ code.code }}</span>
+                  <button
+                    type="button"
+                    class="icon-btn copy-btn"
+                    [attr.aria-label]="'複製序號 ' + code.code"
+                    (click)="copyCode(code.code)"
+                  >
+                    <span class="material-symbols-rounded copy-icon" aria-hidden="true">
+                      {{ copiedCode() === code.code ? 'check' : 'content_copy' }}
+                    </span>
+                  </button>
+                </div>
               </td>
               <td>
                 <span class="status-badge" [class.used]="code.is_used" [class.unused]="!code.is_used">
                   {{ code.is_used ? (code.used_by_user?.email || '已使用') : '未使用' }}
                 </span>
               </td>
-              <td class="date-cell">{{ code.created_at | date:'yyyy/MM/dd' }}</td>
+              <td class="date-cell tabular-nums">{{ code.created_at | date: 'yyyy/MM/dd' }}</td>
             </tr>
           }
         </tbody>

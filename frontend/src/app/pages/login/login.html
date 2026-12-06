@@ -1,95 +1,204 @@
-<div class="login-container">
-  <div class="visual-side">
-    <div class="overlay"></div>
-    <div class="content">
-      <h1>Wealth Dashboard</h1>
-      <p>Manage your assets simply & securely.</p>
-    </div>
-    <img
-      src="https://images.unsplash.com/photo-1579621970563-ebec7560ff3e?q=80&w=1920&auto=format&fit=crop"
-      alt="Finance Background"
-    />
-  </div>
+<div class="login-shell">
+  <!-- Left Steel Blue Terminal Pane & Portfolio Showcase -->
+  <section class="visual-pane" aria-label="MyWealth 系統簡介">
+    <svg
+      class="grid-backdrop"
+      viewBox="0 0 800 900"
+      preserveAspectRatio="xMidYMid slice"
+      fill="none"
+      aria-hidden="true"
+    >
+      <g stroke="currentColor" stroke-width="1" opacity="0.07">
+        <line x1="160" y1="0" x2="160" y2="900" />
+        <line x1="320" y1="0" x2="320" y2="900" />
+        <line x1="480" y1="0" x2="480" y2="900" />
+        <line x1="640" y1="0" x2="640" y2="900" />
+        <line x1="0" y1="180" x2="800" y2="180" />
+        <line x1="0" y1="360" x2="800" y2="360" />
+        <line x1="0" y1="540" x2="800" y2="540" />
+        <line x1="0" y1="720" x2="800" y2="720" />
+      </g>
+      <g stroke="var(--color-accent)" stroke-width="1.2" opacity="0.45">
+        <path d="M 155 180 H 165 M 160 175 V 185" />
+        <path d="M 475 360 H 485 M 480 355 V 365" />
+        <path d="M 315 540 H 325 M 320 535 V 545" />
+        <path d="M 635 720 H 645 M 640 715 V 725" />
+      </g>
+    </svg>
 
-  <div class="form-side">
-    <div class="form-wrapper">
-      <div class="header">
-        <h2>{{ isLoginMode ? 'Welcome back' : 'Create account' }}</h2>
-        <p class="subtitle">
-          {{ isLoginMode ? 'Please enter your details.' : 'Start your journey today.' }}
+    <div class="visual-overlay">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">
+          <span class="material-symbols-rounded">account_balance_wallet</span>
+        </span>
+        <span class="brand-title">MyWealth</span>
+      </div>
+
+      <div class="visual-main">
+        <div class="visual-copy">
+          <h2 class="hero-headline">冷靜掌握每一筆資產配置</h2>
+          <p class="hero-tagline">多幣別即時淨值折算、台美股漲跌慣例切換與移動平均成本帳本。</p>
+        </div>
+
+        <app-login-showcase />
+      </div>
+
+      <div class="terminal-index">PORTFOLIO · MULTI-CURRENCY FX · LEDGER · SNAPSHOT</div>
+    </div>
+  </section>
+
+  <!-- Right Auth Form Card -->
+  <section class="form-pane">
+    <div class="form-card">
+      <div class="form-head">
+        <h1>{{ isLoginMode() ? '歡迎回來' : '建立帳戶' }}</h1>
+        <p class="head-sub">
+          {{ isLoginMode() ? '登入以檢視您的跨幣別資產與損益帳本。' : '建立個人帳本，開始追蹤資產淨值變化。' }}
         </p>
       </div>
 
-      <button type="button" class="btn-google" (click)="onGoogleLogin()">
-        <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" width="20" />
-        <span>Sign in with Google</span>
-      </button>
-
-      <div class="divider">
-        <span>or</span>
+      <div class="mode-tabs" role="tablist" aria-label="驗證模式切換">
+        <button
+          type="button"
+          role="tab"
+          class="mode-tab"
+          [class.active]="isLoginMode()"
+          [attr.aria-selected]="isLoginMode()"
+          (click)="switchMode('signin')"
+        >
+          登入
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="mode-tab"
+          [class.active]="!isLoginMode()"
+          [attr.aria-selected]="!isLoginMode()"
+          (click)="switchMode('signup')"
+        >
+          註冊
+        </button>
       </div>
 
-      <form [formGroup]="authForm" (ngSubmit)="onSubmit()">
-        @if (!isLoginMode) {
-          <div class="form-group">
-            <label>Name</label>
-            <input type="text" formControlName="displayName" placeholder="Your name" />
+      <form class="email-form" [formGroup]="authForm" (ngSubmit)="onSubmit()" novalidate>
+        @if (!isLoginMode()) {
+          <div class="field">
+            <label for="login-display-name" class="field-label">顯示暱稱</label>
+            <input
+              #displayNameInput
+              id="login-display-name"
+              type="text"
+              class="field-input"
+              formControlName="displayName"
+              autocomplete="name"
+              placeholder="例如：Clement"
+              [attr.aria-invalid]="nameError() ? 'true' : null"
+              [attr.aria-describedby]="nameError() ? 'login-name-error' : null"
+              (input)="onFieldInput()"
+              (blur)="onNameBlur()"
+            />
+            @if (nameError(); as err) {
+              <p id="login-name-error" class="field-error" role="alert">{{ err }}</p>
+            }
           </div>
         }
 
-        <div class="form-group">
-          <label>Email</label>
+        <div class="field">
+          <label for="login-email" class="field-label">電子郵件</label>
           <input
+            #emailInput
+            id="login-email"
             type="email"
+            class="field-input"
             formControlName="email"
-            placeholder="Enter your email"
-            [class.error]="f.email.invalid && f.email.touched"
+            autocomplete="email"
+            inputmode="email"
+            placeholder="name@example.com"
+            [attr.aria-invalid]="emailError() ? 'true' : null"
+            [attr.aria-describedby]="emailError() ? 'login-email-error' : null"
+            (input)="onFieldInput()"
+            (blur)="onEmailBlur()"
           />
-          @if (f.email.invalid && f.email.touched) {
-            <span class="error-msg">Valid email is required</span>
+          @if (emailError(); as err) {
+            <p id="login-email-error" class="field-error" role="alert">{{ err }}</p>
           }
         </div>
 
-        <div class="form-group">
-          <label>Password</label>
+        <div class="field">
+          <label for="login-password" class="field-label">密碼</label>
           <input
+            #passwordInput
+            id="login-password"
             type="password"
+            class="field-input"
             formControlName="password"
-            placeholder="••••••••"
-            [class.error]="f.password.invalid && f.password.touched"
+            [attr.autocomplete]="isLoginMode() ? 'current-password' : 'new-password'"
+            placeholder="至少 6 個字元"
+            [attr.aria-invalid]="passwordError() ? 'true' : null"
+            [attr.aria-describedby]="passwordError() ? 'login-password-error' : null"
+            (input)="onFieldInput()"
+            (blur)="onPasswordBlur()"
           />
-          @if (f.password.invalid && f.password.touched) {
-            <span class="error-msg">Min 6 chars required</span>
+          @if (passwordError(); as err) {
+            <p id="login-password-error" class="field-error" role="alert">{{ err }}</p>
           }
         </div>
 
-        <button
-          type="submit"
-          class="btn-primary"
-          [disabled]="authForm.invalid || authStore.loading()"
-        >
-          @if (!authStore.loading()) {
-            <span>{{ isLoginMode ? 'Sign in' : 'Sign up' }}</span>
+        @if (showServerError() && authStore.error(); as serverError) {
+          <div class="error-banner" role="alert">
+            <span>{{ serverError }}</span>
+          </div>
+        }
+
+        <button type="submit" class="btn-primary submit-btn" [disabled]="authStore.loading()">
+          @if (authStore.loading()) {
+            <span class="loader" aria-hidden="true"></span>
+            <span>處理中…</span>
           } @else {
-            <span class="loader"></span>
+            <span>{{ isLoginMode() ? '登入' : '註冊帳號' }}</span>
           }
         </button>
-
-        @if (authStore.error()) {
-          <div class="auth-error">
-            {{ authStore.error() }}
-          </div>
-        }
       </form>
 
-      <div class="footer">
-        <p>
-          {{ isLoginMode ? "Don't have an account?" : 'Already have an account?' }}
-          <a role="button" tabindex="0" (click)="toggleMode()" (keydown.enter)="toggleMode()">{{
-            isLoginMode ? 'Sign up' : 'Log in'
-          }}</a>
-        </p>
+      <div class="divider">
+        <span>或</span>
       </div>
+
+      <button
+        type="button"
+        class="btn-ghost google-btn"
+        [disabled]="authStore.loading()"
+        (click)="onGoogleLogin()"
+      >
+        <svg class="g-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+          />
+        </svg>
+        <span>使用 Google 帳號繼續</span>
+      </button>
+
+      <div class="mode-footer">
+        <span>{{ isLoginMode() ? '還沒有帳號嗎？' : '已經有帳號了？' }}</span>
+        <button type="button" class="mode-toggle-btn" (click)="toggleMode()">
+          {{ isLoginMode() ? '立即註冊' : '返回登入' }}
+        </button>
+      </div>
+
+      <div class="version-foot tabular-nums">MyWealth · v{{ appVersion }}</div>
     </div>
-  </div>
+  </section>
 </div>

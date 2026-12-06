@@ -6,11 +6,16 @@
     </div>
 
     <div class="header-actions">
-      <div class="lang-pill" role="group" aria-label="Language">
+      <div
+        class="lang-pill"
+        role="group"
+        [attr.aria-label]="locale() === 'zh-TW' ? '切換語言' : 'Language'"
+      >
         <button
           type="button"
           class="lang-btn"
           [class.active]="locale() === 'zh-TW'"
+          [attr.aria-pressed]="locale() === 'zh-TW'"
           (click)="setLocale('zh-TW')"
         >
           中文
@@ -19,14 +24,20 @@
           type="button"
           class="lang-btn"
           [class.active]="locale() === 'en'"
+          [attr.aria-pressed]="locale() === 'en'"
           (click)="setLocale('en')"
         >
           EN
         </button>
       </div>
 
-      <button type="button" class="close-btn" (click)="close()" aria-label="Close">
-        <span class="material-symbols-rounded">close</span>
+      <button
+        type="button"
+        class="icon-btn close-btn"
+        (click)="close()"
+        [attr.aria-label]="locale() === 'zh-TW' ? '關閉' : 'Close'"
+      >
+        <span class="material-symbols-rounded" aria-hidden="true">close</span>
       </button>
     </div>
   </header>
@@ -36,12 +47,12 @@
       <article class="release-entry">
         <div class="release-head">
           <div class="version-group">
-            <span class="release-version">v{{ entry.version }}</span>
+            <span class="release-version tabular-nums">v{{ entry.version }}</span>
             @if (isFirst) {
               <span class="latest-badge">{{ locale() === 'zh-TW' ? '最新' : 'Latest' }}</span>
             }
           </div>
-          <time class="release-date">{{ entry.date }}</time>
+          <time class="release-date tabular-nums">{{ entry.date }}</time>
         </div>
 
         <h4 class="release-title">{{ entry.title }}</h4>

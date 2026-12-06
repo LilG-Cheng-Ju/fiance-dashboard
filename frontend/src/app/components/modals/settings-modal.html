@@ -1,23 +1,30 @@
 <div class="settings-card">
-  
   <header class="header">
     <h3>系統設定</h3>
-    <button class="close-btn" (click)="close()">
-      <span class="material-symbols-rounded">close</span>
+    <button
+      type="button"
+      class="icon-btn close-btn"
+      aria-label="關閉"
+      (click)="close()"
+    >
+      <span class="material-symbols-rounded" aria-hidden="true">close</span>
     </button>
   </header>
 
   <form [formGroup]="form" class="settings-body">
-    
     <section class="settings-section">
       <h4 class="section-title">財務與記帳</h4>
 
       <div class="setting-item">
         <div class="setting-info">
-          <label>本位幣</label>
+          <label for="setting-base-currency">本位幣</label>
           <span class="desc">總資產與預設記帳的幣別</span>
         </div>
-        <select formControlName="baseCurrency" class="currency-select">
+        <select
+          id="setting-base-currency"
+          formControlName="baseCurrency"
+          class="setting-select"
+        >
           @for (c of rateStore.currencies(); track c) {
             <option [value]="c">{{ c }}</option>
           }
@@ -26,23 +33,46 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <label>原幣顯示</label>
+          <label for="setting-market-convention">漲跌配色慣例</label>
+          <span class="desc">依地區習慣切換損益正負色彩方向</span>
+        </div>
+        <select
+          id="setting-market-convention"
+          formControlName="marketConvention"
+          class="setting-select"
+        >
+          <option value="tw">台股慣例（紅漲綠跌）</option>
+          <option value="us">美股慣例（綠漲紅跌）</option>
+        </select>
+      </div>
+
+      <div class="setting-item">
+        <div class="setting-info">
+          <label for="setting-show-original">原幣顯示</label>
           <span class="desc">資產顯示外幣原值，關閉則統一折合本位幣</span>
         </div>
-        <label class="switch">
-          <input type="checkbox" formControlName="showOriginalCurrency">
-          <span class="slider round"></span>
+        <label class="switch" for="setting-show-original">
+          <input
+            id="setting-show-original"
+            type="checkbox"
+            formControlName="showOriginalCurrency"
+          />
+          <span class="slider"></span>
         </label>
       </div>
 
       <div class="setting-item">
         <div class="setting-info">
-          <label>自動套用匯率</label>
+          <label for="setting-auto-rate">自動套用匯率</label>
           <span class="desc">新增資產時，自動填入當前參考匯率</span>
         </div>
-        <label class="switch">
-          <input type="checkbox" formControlName="autoFillExchangeRate">
-          <span class="slider round"></span>
+        <label class="switch" for="setting-auto-rate">
+          <input
+            id="setting-auto-rate"
+            type="checkbox"
+            formControlName="autoFillExchangeRate"
+          />
+          <span class="slider"></span>
         </label>
       </div>
     </section>
@@ -52,11 +82,16 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <label>Remote MCP 與個人權杖</label>
+          <label for="setting-pat-btn">Remote MCP 與個人權杖</label>
           <span class="desc">管理 AI 助理連線設定與個人存取權杖</span>
         </div>
-        <button type="button" class="manage-pat-btn" (click)="openPatManagement()">
-          <span class="material-symbols-rounded" aria-hidden="true">key</span>
+        <button
+          id="setting-pat-btn"
+          type="button"
+          class="btn-ghost manage-pat-btn"
+          (click)="openPatManagement()"
+        >
+          <span class="material-symbols-rounded btn-icon" aria-hidden="true">key</span>
           <span>管理權杖</span>
         </button>
       </div>
@@ -65,19 +100,20 @@
     <section class="settings-section">
       <h4 class="section-title">外觀</h4>
 
-      <div class="setting-item disabled-item">
+      <div class="setting-item">
         <div class="setting-info">
-          <label class="with-badge">
-            深色模式
-            <span class="badge coming-soon">coming soon</span>
-          </label>
+          <label for="setting-dark-mode">深色模式</label>
+          <span class="desc">切換冷霧深藍暗色介面主題</span>
         </div>
-        <label class="switch disabled">
-          <input type="checkbox" disabled>
-          <span class="slider round"></span>
+        <label class="switch" for="setting-dark-mode">
+          <input
+            id="setting-dark-mode"
+            type="checkbox"
+            formControlName="darkMode"
+          />
+          <span class="slider"></span>
         </label>
       </div>
     </section>
-
   </form>
 </div>

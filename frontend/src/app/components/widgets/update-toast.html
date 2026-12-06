@@ -12,7 +12,7 @@
         </span>
       </span>
       @if (note(); as entry) {
-        <span class="version-chip">v{{ entry.version }}</span>
+        <span class="version-chip tabular-nums">v{{ entry.version }}</span>
       }
     </div>
 
@@ -43,19 +43,19 @@
 
   <div class="toast-actions">
     @if (mode() === 'whats-new') {
-      <button type="button" class="btn-ghost" (click)="changelogRequested.emit()">
+      <button type="button" class="btn-ghost toast-btn" (click)="changelogRequested.emit()">
         {{ locale() === 'zh-TW' ? '查看更新紀錄' : 'Changelog' }}
       </button>
-      <button type="button" class="btn-primary" (click)="dismissed.emit()">
+      <button type="button" class="btn-primary toast-btn" (click)="dismissed.emit()">
         {{ locale() === 'zh-TW' ? '我知道了' : 'Got it' }}
       </button>
     } @else {
-      <button type="button" class="btn-ghost" (click)="dismissed.emit()">
+      <button type="button" class="btn-ghost toast-btn" (click)="dismissed.emit()">
         {{ locale() === 'zh-TW' ? '稍後' : 'Later' }}
       </button>
       <button
         type="button"
-        class="btn-primary"
+        class="btn-primary toast-btn"
         [disabled]="applying()"
         (click)="reloadRequested.emit()"
       >

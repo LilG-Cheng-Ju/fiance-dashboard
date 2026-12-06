@@ -1,38 +1,93 @@
-import { Component, inject, input, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ModalService } from '../../core/services/modal.service';
 import { AuthStore } from '../../core/store/auth.store';
+import { isImeComposing } from '../../core/utils/ime.utils';
+
+export interface FriendCodePromptData {
+  reason?: string;
+}
 
 @Component({
   selector: 'app-friend-code-prompt',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ReactiveFormsModule],
   templateUrl: './friend-code-prompt.html',
   styleUrls: ['./friend-code-prompt.scss'],
 })
 export class FriendCodePromptComponent {
-  private modalService = inject(ModalService);
-  private authStore = inject(AuthStore);
+  private readonly modalService = inject(ModalService);
+  private readonly authStore = inject(AuthStore);
+  private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
 
-  data = input<unknown>(null);
+  readonly data = input<FriendCodePromptData | null>(null);
 
-  codeControl = new FormControl('', {
+  readonly codeControl = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.minLength(8)],
   });
 
-  isLoading = signal(false);
-  errorMsg = signal<string | null>(null);
-  isSuccess = signal(false);
+  readonly isLoading = signal(false);
+  readonly errorMsg = signal<string | null>(null);
+  readonly isSuccess = signal(false);
+
+  onCodeInput(): void {
+    const trimmed = this.codeControl.value.trim();
+    if (this.errorMsg() && trimmed.length >= 8) {
+      this.errorMsg.set(null);
+    }
+  }
+
+  onCodeBlur(): void {
+    const trimmed = this.codeControl.value.trim();
+    if (trimmed !== this.codeControl.value) {
+      this.codeControl.setValue(trimmed, { emitEvent: false });
+    }
+    if (trimmed.length > 0 && this.codeControl.invalid) {
+      this.errorMsg.set('請輸入至少 8 碼的小G之友序號');
+    }
+  }
+
+  onEnterKey(event: Event): void {
+    if (event instanceof KeyboardEvent && isImeComposing(event)) {
+      return;
+    }
+    event.preventDefault();
+    void this.redeem();
+  }
 
   async redeem(): Promise<void> {
-    if (this.codeControl.invalid || this.isLoading()) return;
+    if (this.isLoading() || this.isSuccess()) {
+      return;
+    }
+
+    const normalized = this.codeControl.value.trim();
+    if (normalized !== this.codeControl.value) {
+      this.codeControl.setValue(normalized, { emitEvent: false });
+    }
+    this.codeControl.markAsTouched();
+
+    if (this.codeControl.invalid) {
+      this.errorMsg.set(
+        normalized.length === 0 ? '請輸入小G之友序號' : '請輸入至少 8 碼的小G之友序號',
+      );
+      this.codeInput()?.nativeElement.focus();
+      return;
+    }
 
     this.isLoading.set(true);
     this.errorMsg.set(null);
 
-    const result = await this.authStore.redeemFriendCode(this.codeControl.value);
+    const result = await this.authStore.redeemFriendCode(normalized);
     this.isLoading.set(false);
 
     if (result.ok) {
