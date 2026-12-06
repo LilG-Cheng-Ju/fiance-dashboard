@@ -1,7 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  linkedSignal,
+  output,
+  signal,
+} from '@angular/core';
 import { AssetType, AssetView } from '../../core/models/asset.model';
 import { Transaction } from '../../core/models/transaction.model';
 import { TransactionItemComponent } from './transaction-item';
+import {
+  TransactionTypeFilter,
+  extractTransactionTypeOptions,
+  filterTransactions,
+  groupTransactionsByMonth,
+} from './transaction-list.utils';
 
 interface ActionButton {
   label: string;
@@ -26,6 +40,40 @@ export class TransactionCollectionComponent {
   readonly actionSelected = output<string>();
   readonly settleTransaction = output<Transaction>();
   readonly deleteTransaction = output<Transaction>();
+
+  // Reset filter state cleanly when switching to another asset detail modal.
+  readonly selectedType = linkedSignal<number, TransactionTypeFilter>({
+    source: () => this.asset().id,
+    computation: () => 'ALL',
+  });
+  readonly searchDraft = linkedSignal<number, string>({
+    source: () => this.asset().id,
+    computation: () => '',
+  });
+  readonly committedQuery = linkedSignal<number, string>({
+    source: () => this.asset().id,
+    computation: () => '',
+  });
+  private readonly isComposing = signal(false);
+
+  readonly typeOptions = computed(() =>
+    extractTransactionTypeOptions(this.transactions(), this.asset().asset_type),
+  );
+
+  readonly filteredTransactions = computed(() =>
+    filterTransactions(
+      this.transactions(),
+      this.asset().asset_type,
+      this.selectedType(),
+      this.committedQuery(),
+    ),
+  );
+
+  readonly monthGroups = computed(() => groupTransactionsByMonth(this.filteredTransactions()));
+
+  readonly hasActiveFilters = computed(
+    () => this.selectedType() !== 'ALL' || this.committedQuery().trim().length > 0,
+  );
 
   readonly buttons = computed<ActionButton[]>(() => {
     switch (this.asset().asset_type) {
@@ -65,6 +113,51 @@ export class TransactionCollectionComponent {
         return [];
     }
   });
+
+  selectType(type: TransactionTypeFilter): void {
+    this.selectedType.set(type);
+  }
+
+  onSearchInput(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.searchDraft.set(value);
+    if (!this.isComposing()) {
+      this.committedQuery.set(value);
+    }
+  }
+
+  onCompositionStart(): void {
+    this.isComposing.set(true);
+  }
+
+  onCompositionEnd(event: CompositionEvent): void {
+    this.isComposing.set(false);
+    const value = (event.target as HTMLInputElement).value;
+    this.searchDraft.set(value);
+    this.committedQuery.set(value);
+  }
+
+  onSearchKeydown(event: KeyboardEvent): void {
+    if (event.isComposing || event.keyCode === 229) {
+      return;
+    }
+    if (event.key === 'Escape' && this.searchDraft().length > 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.clearSearch();
+    }
+  }
+
+  clearSearch(): void {
+    this.isComposing.set(false);
+    this.searchDraft.set('');
+    this.committedQuery.set('');
+  }
+
+  clearFilters(): void {
+    this.selectedType.set('ALL');
+    this.clearSearch();
+  }
 
   handleAction(action: string): void {
     this.actionSelected.emit(action);

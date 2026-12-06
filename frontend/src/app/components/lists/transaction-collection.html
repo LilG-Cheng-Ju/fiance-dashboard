@@ -13,6 +13,60 @@
     }
   </div>
 
+  @if (!loading() && transactions().length > 0) {
+    <div class="filter-toolbar">
+      <div class="search-field">
+        <label class="sr-only" for="tx-search-input">搜尋交易明細</label>
+        <span class="material-symbols-rounded search-icon" aria-hidden="true">search</span>
+        <input
+          id="tx-search-input"
+          type="search"
+          class="search-input"
+          [value]="searchDraft()"
+          placeholder="搜尋備註、類型、日期或金額…"
+          autocomplete="off"
+          (input)="onSearchInput($event)"
+          (compositionstart)="onCompositionStart()"
+          (compositionend)="onCompositionEnd($event)"
+          (keydown)="onSearchKeydown($event)"
+        />
+        @if (searchDraft().length > 0) {
+          <button
+            type="button"
+            class="search-clear-btn"
+            aria-label="清除搜尋關鍵字"
+            (click)="clearSearch()"
+          >
+            <span class="material-symbols-rounded" aria-hidden="true">close</span>
+          </button>
+        }
+      </div>
+
+      @if (typeOptions().length > 2) {
+        <div class="type-chip-row" role="group" aria-label="交易類型篩選">
+          @for (opt of typeOptions(); track opt.value) {
+            <button
+              type="button"
+              class="filter-chip"
+              [class.active]="selectedType() === opt.value"
+              [attr.aria-pressed]="selectedType() === opt.value"
+              (click)="selectType(opt.value)"
+            >
+              <span>{{ opt.label }}</span>
+              <span class="chip-count tabular-nums">{{ opt.count }}</span>
+            </button>
+          }
+        </div>
+      }
+
+      @if (hasActiveFilters()) {
+        <p class="filter-status sr-only" role="status" aria-atomic="true">
+          共 {{ filteredTransactions().length }} 筆符合條件的交易
+        </p>
+      }
+    </div>
+  }
+
   <div class="list-container">
     @if (loading()) {
       <div class="skeleton-list" role="status" aria-busy="true">
@@ -40,16 +94,34 @@
           </button>
         }
       </div>
+    } @else if (filteredTransactions().length === 0) {
+      <div class="empty-state ledger-empty">
+        <span class="material-symbols-rounded empty-icon" aria-hidden="true">filter_list_off</span>
+        <h4 class="empty-title">找不到符合條件的交易</h4>
+        <p class="empty-desc">請調整搜尋關鍵字或切換交易類型篩選。</p>
+        <button type="button" class="btn-ghost" (click)="clearFilters()">清除篩選條件</button>
+      </div>
     } @else {
-      @for (tx of transactions(); track tx.id) {
-        <app-transaction-item
-          [transaction]="tx"
-          [currency]="asset().currency"
-          [assetType]="asset().asset_type"
-          (settle)="handleSettle($event)"
-          (deleteTransaction)="handleDelete($event)"
-        >
-        </app-transaction-item>
+      @for (group of monthGroups(); track group.monthKey) {
+        <section class="month-group" [attr.aria-labelledby]="'tx-month-' + group.monthKey">
+          <header class="month-header">
+            <h4 class="month-title tabular-nums" [id]="'tx-month-' + group.monthKey">
+              {{ group.monthLabel }}
+            </h4>
+            <span class="month-count tabular-nums">{{ group.count }} 筆</span>
+          </header>
+
+          @for (tx of group.transactions; track tx.id) {
+            <app-transaction-item
+              [transaction]="tx"
+              [currency]="asset().currency"
+              [assetType]="asset().asset_type"
+              (settle)="handleSettle($event)"
+              (deleteTransaction)="handleDelete($event)"
+            >
+            </app-transaction-item>
+          }
+        </section>
       }
     }
   </div>
