@@ -1,17 +1,16 @@
-"""Alembic migration environment configuration."""
+"""Alembic migration environment configured from app settings."""
 
 import os
 import sys
 from logging.config import fileConfig
 
 from alembic import context
-from dotenv import load_dotenv
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-load_dotenv()
 
 from src import models as _models  # noqa: E402, F401
+from src.config.settings import get_settings  # noqa: E402
 from src.database import Base, postgres_connect_args  # noqa: E402
 
 config = context.config
@@ -23,11 +22,10 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
-    """Resolve database URL from DATABASE_URL env var or alembic.ini."""
-    db_url = os.getenv("DATABASE_URL")
+    """Resolve database URL from typed Settings (clearing cache for dynamic env)."""
+    get_settings.cache_clear()
+    db_url = get_settings().database_url
     if db_url:
-        if db_url.startswith("postgres://"):
-            db_url = db_url.replace("postgres://", "postgresql://", 1)
         return db_url
 
     ini_url = config.get_main_option("sqlalchemy.url")
@@ -42,6 +40,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        render_as_batch=url.startswith("sqlite"),
     )
 
     with context.begin_transaction():
@@ -62,9 +61,19 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        is_sqlite = connection.dialect.name == "sqlite"
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            render_as_batch=is_sqlite,
+        )
 
         with context.begin_transaction():
+            if connection.dialect.name == "postgresql":
+                # Serialize concurrent Cloud Run instance startups during migration.
+                connection.execute(
+                    text("SELECT pg_advisory_xact_lock(7391846251904218)")
+                )
             context.run_migrations()
 
 

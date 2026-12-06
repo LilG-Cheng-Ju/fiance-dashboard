@@ -7,12 +7,39 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormControl,
+  FormsModule,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { ApiTokenCreated, ApiTokenItem } from '../../core/models/api-token.model';
+import {
+  ApiTokenCreatePayload,
+  ApiTokenCreated,
+  ApiTokenItem,
+} from '../../core/models/api-token.model';
 import { ApiTokenService } from '../../core/services/api-token.service';
 import { ModalService } from '../../core/services/modal.service';
 import { extractErrorMessage } from '../../core/utils/error.utils';
+
+export type AiSurfaceTab = 'mcp' | 'chatgpt';
+export type TokenScopePreset = 'readonly' | 'full';
+export type TokenExpiryOption = 'never' | '30' | '90' | '365';
+
+const READ_ONLY_SCOPES: readonly string[] = [
+  'assets:read',
+  'transactions:read',
+  'snapshots:read',
+];
+
+const FULL_ACCESS_SCOPES: readonly string[] = [
+  'assets:read',
+  'assets:write',
+  'transactions:read',
+  'transactions:write',
+  'snapshots:read',
+];
 
 @Component({
   selector: 'app-pat-management-modal',
@@ -28,19 +55,26 @@ export class PatManagementModalComponent implements OnInit {
   private readonly modalService = inject(ModalService);
   private readonly apiTokenService = inject(ApiTokenService);
 
-  private readonly origin = typeof window !== 'undefined' ? window.location.origin : '';
+  private readonly origin =
+    typeof window !== 'undefined' ? window.location.origin : '';
   readonly mcpUrl = `${this.origin}/mcp`;
   readonly llmsTxtUrl = `${this.origin}/llms.txt`;
+  readonly gptOpenApiUrl = `${this.origin}/gpt-openapi.json`;
 
   readonly nameControl = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.maxLength(100)],
   });
 
+  readonly aiSurfaceTab = signal<AiSurfaceTab>('mcp');
+  readonly scopePreset = signal<TokenScopePreset>('readonly');
+  readonly expiryOption = signal<TokenExpiryOption>('never');
+
   readonly tokens = signal<ApiTokenItem[]>([]);
   readonly createdToken = signal<ApiTokenCreated | null>(null);
   readonly loading = signal(false);
   readonly creating = signal(false);
+  readonly confirmingRevokeId = signal<string | null>(null);
   readonly revokingId = signal<string | null>(null);
   readonly errorMsg = signal<string | null>(null);
   readonly nameError = signal<string | null>(null);
@@ -84,10 +118,21 @@ export class PatManagementModalComponent implements OnInit {
       return;
     }
 
+    const scopes =
+      this.scopePreset() === 'readonly'
+        ? [...READ_ONLY_SCOPES]
+        : [...FULL_ACCESS_SCOPES];
+    const expiresAt = this.resolveExpiryIso(this.expiryOption());
+    const payload: ApiTokenCreatePayload = {
+      name: trimmed,
+      scopes,
+      ...(expiresAt !== null ? { expires_at: expiresAt } : {}),
+    };
+
     this.creating.set(true);
     try {
       const created = await firstValueFrom(
-        this.apiTokenService.createToken({ name: trimmed }),
+        this.apiTokenService.createToken(payload),
       );
       this.createdToken.set(created);
       this.tokens.update((list) => [created, ...list]);
@@ -99,14 +144,19 @@ export class PatManagementModalComponent implements OnInit {
     }
   }
 
-  async revokeToken(tok: ApiTokenItem): Promise<void> {
+  requestRevoke(tok: ApiTokenItem): void {
     if (this.revokingId() !== null) {
       return;
     }
-    const confirmed = confirm(
-      `確定要撤銷權杖「${tok.name}」嗎？撤銷後使用此權杖的助理將立即失效。`,
-    );
-    if (!confirmed) {
+    this.confirmingRevokeId.set(tok.id);
+  }
+
+  cancelRevoke(): void {
+    this.confirmingRevokeId.set(null);
+  }
+
+  async confirmRevoke(tok: ApiTokenItem): Promise<void> {
+    if (this.revokingId() !== null) {
       return;
     }
 
@@ -118,6 +168,7 @@ export class PatManagementModalComponent implements OnInit {
       if (this.createdToken()?.id === tok.id) {
         this.createdToken.set(null);
       }
+      this.confirmingRevokeId.set(null);
     } catch (err: unknown) {
       this.errorMsg.set(extractErrorMessage(err, '撤銷權杖失敗'));
     } finally {
@@ -126,7 +177,7 @@ export class PatManagementModalComponent implements OnInit {
   }
 
   mcpConfigJson(): string {
-    const token = this.createdToken()?.plaintext_token ?? '<YOUR_TOKEN>';
+    const token = this.createdToken()?.plaintext_token ?? '<YOUR_FINANCE_TOKEN>';
     return JSON.stringify(
       {
         mcpServers: {
@@ -141,6 +192,33 @@ export class PatManagementModalComponent implements OnInit {
       null,
       2,
     );
+  }
+
+  quickStartPrompt(): string {
+    return (
+      `Please read the Finance Dashboard API & MCP guide at ${this.llmsTxtUrl} ` +
+      `(Remote MCP endpoint: ${this.mcpUrl}). ` +
+      `I will provide my Personal API Token (fd_pat_...) so you can help me inspect ` +
+      `and manage my multi-currency assets, ledger transactions, and net-worth snapshots.`
+    );
+  }
+
+  customGptInstructions(): string {
+    return [
+      "You are the user's Finance Dashboard personal asset and ledger assistant.",
+      '1. Inspect current holdings and asset IDs via GET /api/assets/ before recording transactions or updates.',
+      '2. Market BUY uses negative amount (total cost) and positive quantity_change; Market SELL uses positive amount (proceeds) and negative quantity_change.',
+      '3. Store LIABILITY and CREDIT_CARD balances as negative numbers; new charges are negative (WITHDRAW) and repayments are positive (DEPOSIT).',
+      '4. For foreign-currency CASH deposits or funded stock purchases, pass source_asset_id and source_amount so balances and FX cost basis stay reconciled.',
+    ].join('\n');
+  }
+
+  isReadOnlyToken(tok: ApiTokenItem): boolean {
+    return !tok.scopes.some((scope) => scope.endsWith(':write'));
+  }
+
+  scopeSummaryLabel(tok: ApiTokenItem): string {
+    return this.isReadOnlyToken(tok) ? '唯讀' : '完整讀寫';
   }
 
   async copyText(key: string, text: string): Promise<void> {
@@ -159,5 +237,14 @@ export class PatManagementModalComponent implements OnInit {
 
   close(): void {
     this.modalService.close();
+  }
+
+  private resolveExpiryIso(option: TokenExpiryOption): string | null {
+    if (option === 'never') {
+      return null;
+    }
+    const days = Number(option);
+    const expires = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    return expires.toISOString();
   }
 }

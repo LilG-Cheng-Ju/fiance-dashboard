@@ -119,6 +119,21 @@ def limit_by_ip(
     return _checker
 
 
+def enforce_user_rate_limit(
+    bucket: str,
+    user_id: str,
+    settings: Settings | None = None,
+    *,
+    max_requests: int | None = None,
+) -> None:
+    """Enforce per-user sliding-window rate limits programmatically (e.g. MCP)."""
+    cfg = settings or get_settings()
+    if not cfg.is_rate_limit_enabled:
+        return
+    limit = _resolve_bucket_limit(cfg, bucket, max_requests)
+    _enforce_key_rate_limit(f"user:{user_id}:{bucket}", limit)
+
+
 def limit_by_user(
     bucket: str,
     *,
@@ -130,9 +145,11 @@ def limit_by_user(
         auth_ctx: Annotated[AuthContext, Depends(require_auth_context)],
         settings: Annotated[Settings, Depends(get_settings)],
     ) -> None:
-        if not settings.is_rate_limit_enabled:
-            return
-        limit = _resolve_bucket_limit(settings, bucket, max_requests)
-        _enforce_key_rate_limit(f"user:{auth_ctx.user.uid}:{bucket}", limit)
+        enforce_user_rate_limit(
+            bucket,
+            auth_ctx.user.uid,
+            settings,
+            max_requests=max_requests,
+        )
 
     return _checker

@@ -7,10 +7,13 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
+from src import database
 from src import mcp as mcp_router
 from src.api import (
     assets,
@@ -21,7 +24,6 @@ from src.api import (
     transactions,
     user,
 )
-from src.config import firebase
 from src.config.settings import Settings, get_settings
 from src.core.logging import configure_logging, request_id_ctx
 
@@ -39,7 +41,6 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     """Build and configure the FastAPI application instance."""
     settings = settings_override or get_settings()
     configure_logging(settings.is_dev)
-    firebase.init_app()
 
     application = FastAPI(
         title=settings.app_name,
@@ -130,6 +131,21 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         if runtime_settings.is_dev:
             payload["env"] = runtime_settings.app_env
         return payload
+
+    @application.get("/readyz", tags=["system"])
+    def readyz(
+        db: Annotated[Session, Depends(database.get_db)],
+    ) -> dict[str, str]:
+        """Verify database connectivity for readiness probes."""
+        try:
+            db.execute(text("SELECT 1"))
+        except Exception as exc:
+            logger.error("Readiness probe failed: %s", type(exc).__name__)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Database unavailable",
+            ) from exc
+        return {"status": "ready"}
 
     return application
 

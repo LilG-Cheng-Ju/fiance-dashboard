@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models
@@ -17,13 +18,11 @@ def _resolve_linked_asset(
     current_user: str,
 ) -> models.Asset:
     """Fetch a user-owned linked asset and reject self-referential transfers."""
-    linked_asset = (
-        db.query(models.Asset)
-        .filter(
+    linked_asset = db.scalar(
+        select(models.Asset).where(
             models.Asset.id == source_asset_id,
             models.Asset.user_id == current_user,
         )
-        .first()
     )
     if not linked_asset:
         raise HTTPException(status_code=404, detail="Source asset not found")

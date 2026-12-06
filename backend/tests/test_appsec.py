@@ -224,7 +224,12 @@ def test_snapshot_capture_all_fails_closed_when_cron_secret_unset_or_wrong(
             headers={"X-Cron-Secret": "cron-secret-value"},
         )
         assert ok_resp.status_code == 200
-        assert ok_resp.json()["details"][0]["status"] == "success"
+        ok_body = ok_resp.json()
+        assert ok_body["total"] == 1
+        assert ok_body["succeeded"] == 1
+        assert ok_body["failed"] == 0
+        assert "details" not in ok_body
+        assert "snap-u1" not in str(ok_body)
 
         def _boom(*_args: object, **_kwargs: object) -> float:
             raise RuntimeError("sensitive internal traceback info")
@@ -235,10 +240,13 @@ def test_snapshot_capture_all_fails_closed_when_cron_secret_unset_or_wrong(
             headers={"X-Cron-Secret": "cron-secret-value"},
         )
         assert err_resp.status_code == 200
-        detail = err_resp.json()["details"][0]
-        assert detail["status"] == "failed"
-        assert detail["error"] == "Snapshot generation failed"
-        assert "sensitive" not in str(detail)
+        err_body = err_resp.json()
+        assert err_body["total"] == 1
+        assert err_body["succeeded"] == 0
+        assert err_body["failed"] == 1
+        assert "details" not in err_body
+        assert "sensitive" not in str(err_body)
+        assert "snap-u1" not in str(err_body)
     finally:
         _close_isolated_client(configured_client, session_b, engine_b)
 
@@ -629,7 +637,9 @@ def test_login_throttling_and_safe_sort_fallback() -> None:
         Settings(app_env="PROD", rate_limit_enabled=False)
     )
     try:
-        recent_login = datetime.now() - timedelta(seconds=30)
+        from src.core.time import utcnow
+
+        recent_login = utcnow() - timedelta(seconds=30)
         user = models.User(
             uid="uid-throttle",
             email="throttle@example.com",
@@ -647,7 +657,7 @@ def test_login_throttling_and_safe_sort_fallback() -> None:
         session.refresh(user)
         assert user.role == models.UserRole.ADMIN
 
-        old_login = datetime.now() - timedelta(seconds=600)
+        old_login = utcnow() - timedelta(seconds=600)
         user.last_login_at = old_login
         session.commit()
         UserService.record_login(session, user, models.UserRole.USER)
@@ -851,14 +861,91 @@ def test_create_engine_from_psycopg_url_and_case_insensitive_app_env() -> None:
 
     psycopg2_url = "postgresql+psycopg2://user:pass@localhost:6543/db"
     assert postgres_connect_args(psycopg2_url) == {}
-    pg2_engine = create_engine_from_url(psycopg2_url)
-    try:
-        assert pg2_engine.dialect.driver == "psycopg2"
-    finally:
-        pg2_engine.dispose()
+
+    legacy_pg = Settings.model_validate(
+        {"database_url": "postgres://user:pass@localhost:6543/db"}
+    )
+    assert legacy_pg.database_url == "postgresql+psycopg://user:pass@localhost:6543/db"
+    bare_pg = Settings.model_validate(
+        {"database_url": "postgresql://user:pass@localhost:6543/db"}
+    )
+    assert bare_pg.database_url == "postgresql+psycopg://user:pass@localhost:6543/db"
 
     prod_settings = Settings.model_validate({"app_env": "prod"})
     assert prod_settings.app_env == "PROD"
     dev_settings = Settings.model_validate({"app_env": " dev "})
     assert dev_settings.app_env == "DEV"
+
+
+def test_user_email_collision_rejects_pk_overwrite_and_security_helpers(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    import logging
+
+    from fastapi import HTTPException
+
+    from src.core.logging import SecretRedactionFilter
+    from src.services.market import (
+        CircuitBreaker,
+        UpstreamUnavailableError,
+        sanitize_external_http_url,
+    )
+    from src.services.user_service import UserService
+
+    existing = UserService.create_user(
+        db_session, "uid-original", "dup@example.com", models.UserRole.USER
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        UserService.get_or_create_user(db_session, "uid-hijack", "dup@example.com")
+    assert exc_info.value.status_code == 409
+    assert UserService.get_user(db_session, "uid-original") is existing
+    assert UserService.get_user(db_session, "uid-hijack") is None
+
+    clean_url = "https://example.com/path"
+    assert sanitize_external_http_url(clean_url) == clean_url
+    assert sanitize_external_http_url("javascript:alert(1)") is None
+    assert sanitize_external_http_url("file:///etc/passwd") is None
+    assert sanitize_external_http_url("https://user:pass@example.com") is None
+
+    ready_resp = client.get("/readyz")
+    assert ready_resp.status_code == 200
+    assert ready_resp.json() == {"status": "ready"}
+
+    redactor = SecretRedactionFilter()
+    record = logging.LogRecord(
+        "test",
+        logging.INFO,
+        __file__,
+        1,
+        "auth=%s pat=%s url=%s",
+        (
+            "Bearer super-secret-jwt",
+            "fd_pat_abc12345",
+            "https://img.logo.dev/a.com?token=pk_secret",
+        ),
+        None,
+    )
+    assert redactor.filter(record)
+    assert "super-secret-jwt" not in record.getMessage()
+    assert "fd_pat_abc12345" not in record.getMessage()
+    assert "pk_secret" not in record.getMessage()
+
+    now_val = [0.0]
+    breaker = CircuitBreaker(
+        "test-yf",
+        failure_threshold=2,
+        recovery_sec=10.0,
+        clock=lambda: now_val[0],
+    )
+    breaker.before_call()
+    breaker.record_failure()
+    breaker.before_call()
+    breaker.record_failure()
+    with pytest.raises(UpstreamUnavailableError):
+        breaker.before_call()
+    now_val[0] = 11.0
+    breaker.before_call()
+    breaker.record_success()
+    assert breaker.state == "closed"
 

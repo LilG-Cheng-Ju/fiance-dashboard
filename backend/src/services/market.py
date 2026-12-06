@@ -1,8 +1,11 @@
 """External market quote, company logo, and FX rate lookup service."""
 
+import threading
 import time
 from collections.abc import Callable
-from typing import Any
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import yfinance as yf
@@ -14,8 +17,12 @@ DEFAULT_MAX_RETRY_ATTEMPTS = 3
 DEFAULT_INITIAL_BACKOFF_SECONDS = 0.5
 DEFAULT_MAX_BACKOFF_SECONDS = 2.0
 DEFAULT_BACKOFF_FACTOR = 2.0
+YFINANCE_CALL_TIMEOUT_SEC = 10.0
+CIRCUIT_BREAKER_FAILURE_THRESHOLD = 5
+CIRCUIT_BREAKER_RECOVERY_SEC = 30.0
 
 _sleep: Callable[[float], None] = time.sleep
+_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="yfinance")
 
 SUPPORTED_CURRENCIES: set[str] = {
     "TWD",
@@ -33,6 +40,131 @@ SUPPORTED_CURRENCIES: set[str] = {
 
 stock_cache = TTLCache(ttl_seconds=60)
 rate_cache = TTLCache(ttl_seconds=300)
+
+
+class UpstreamUnavailableError(RuntimeError):
+    """Raised when an external market upstream circuit breaker is open."""
+
+    def __init__(self, upstream: str) -> None:
+        self.upstream = upstream
+        super().__init__(f"Upstream '{upstream}' is temporarily unavailable")
+
+
+class CircuitBreaker:
+    """Thread-safe consecutive-failure circuit breaker using a monotonic clock."""
+
+    def __init__(
+        self,
+        name: str,
+        failure_threshold: int = CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+        recovery_sec: float = CIRCUIT_BREAKER_RECOVERY_SEC,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self.name = name
+        self.failure_threshold = failure_threshold
+        self.recovery_sec = recovery_sec
+        self._clock = clock
+        self._lock = threading.Lock()
+        self.state: Literal["closed", "open", "half_open"] = "closed"
+        self.failure_count = 0
+        self._opened_at: float | None = None
+        self._half_open_probe_in_flight = False
+
+    def _now(self) -> float:
+        return self._clock() if self._clock is not None else time.monotonic()
+
+    def before_call(self) -> None:
+        """Fail fast while open, allowing one half-open probe after recovery."""
+        with self._lock:
+            if self.state == "half_open":
+                if self._half_open_probe_in_flight:
+                    raise UpstreamUnavailableError(self.name)
+                self._half_open_probe_in_flight = True
+                return
+            if self.state != "open":
+                return
+            if (
+                self._opened_at is not None
+                and self._now() - self._opened_at >= self.recovery_sec
+            ):
+                self.state = "half_open"
+                self._half_open_probe_in_flight = True
+                return
+            raise UpstreamUnavailableError(self.name)
+
+    def record_success(self) -> None:
+        """Reset consecutive failure count and close the circuit."""
+        with self._lock:
+            self.failure_count = 0
+            self._opened_at = None
+            self._half_open_probe_in_flight = False
+            self.state = "closed"
+
+    def record_failure(self) -> None:
+        """Increment failure count and trip the circuit when threshold is reached."""
+        with self._lock:
+            self._half_open_probe_in_flight = False
+            if self.state == "half_open":
+                self.state = "open"
+                self._opened_at = self._now()
+                self.failure_count = self.failure_threshold
+                return
+            self.failure_count += 1
+            if self.failure_count >= self.failure_threshold:
+                self.state = "open"
+                self._opened_at = self._now()
+
+    def abort_probe(self) -> None:
+        """Release the half-open probe slot if a probe does not settle."""
+        with self._lock:
+            self._half_open_probe_in_flight = False
+
+    def reset(self) -> None:
+        """Reset breaker state back to closed (intended for test cleanup)."""
+        with self._lock:
+            self.state = "closed"
+            self.failure_count = 0
+            self._opened_at = None
+            self._half_open_probe_in_flight = False
+
+
+_yfinance_breaker = CircuitBreaker("yfinance")
+
+
+def reset_market_circuit_breakers() -> None:
+    """Reset process-local market circuit breakers (intended for tests)."""
+    _yfinance_breaker.reset()
+
+
+def _run_with_timeout[T](
+    operation: Callable[[], T],
+    timeout_sec: float = YFINANCE_CALL_TIMEOUT_SEC,
+) -> T:
+    """Execute a blocking upstream call under a bounded wall-clock timeout."""
+    future = _executor.submit(operation)
+    try:
+        return future.result(timeout=timeout_sec)
+    except FuturesTimeoutError as exc:
+        future.cancel()
+        raise TimeoutError(f"Upstream call timed out after {timeout_sec}s") from exc
+
+
+def sanitize_external_http_url(url: str | None) -> str | None:
+    """Allow only clean http(s) URLs without embedded credentials or control chars."""
+    if not isinstance(url, str):
+        return None
+    stripped = url.strip()
+    if not stripped or any(ch.isspace() or ord(ch) < 32 for ch in stripped):
+        return None
+
+    parsed = urlparse(stripped)
+    if parsed.scheme.lower() not in {"http", "https"}:
+        return None
+    if not parsed.netloc or parsed.username is not None or parsed.password is not None:
+        return None
+    if not parsed.hostname:
+        return None
+    return stripped
 
 
 def _retry_with_backoff[T](
@@ -86,16 +218,22 @@ def get_stock_data(ticker: str, region: str = "US") -> dict[str, Any]:
     tickers_to_try = normalize_ticker(ticker, region)
 
     for symbol in tickers_to_try:
+        cached_data = stock_cache.get(f"STOCK_{symbol}")
+        if isinstance(cached_data, dict):
+            return cached_data
+
+        _yfinance_breaker.before_call()
+        settled = False
         try:
-            cached_data = stock_cache.get(f"STOCK_{symbol}")
-            if isinstance(cached_data, dict):
-                return cached_data
 
-            stock = yf.Ticker(symbol)
-            price = stock.fast_info.last_price
-            currency = stock.fast_info.currency
+            def _fetch_quote(sym: str = symbol) -> tuple[Any, Any]:
+                stock = yf.Ticker(sym)
+                return stock.fast_info.last_price, stock.fast_info.currency
 
+            price, currency = _run_with_timeout(_fetch_quote)
             if price and currency:
+                _yfinance_breaker.record_success()
+                settled = True
                 result_data: dict[str, Any] = {
                     "symbol": symbol,
                     "price": price,
@@ -103,19 +241,29 @@ def get_stock_data(ticker: str, region: str = "US") -> dict[str, Any]:
                 }
                 stock_cache.set(f"STOCK_{symbol}", result_data)
                 return result_data
+            _yfinance_breaker.record_success()
+            settled = True
         except Exception:
+            _yfinance_breaker.record_failure()
+            settled = True
             continue
+        finally:
+            if not settled:
+                _yfinance_breaker.abort_probe()
 
     raise ValueError(f"Stock not found: {ticker} (region: {region})")
 
 
 def build_logo_url(website: str) -> str | None:
-    """Build a logo.dev URL for a company website when a token is configured."""
-    domain = urlparse(website).netloc.replace("www.", "")
-    token = get_settings().logo_dev_token
-    if token is None or not domain:
+    """Build a logo.dev URL for a validated http(s) website when token is configured."""
+    safe_website = sanitize_external_http_url(website)
+    if safe_website is None:
         return None
-    return f"https://img.logo.dev/{domain}?token={token.get_secret_value()}"
+    hostname = (urlparse(safe_website).hostname or "").removeprefix("www.")
+    token = get_settings().logo_dev_token
+    if token is None or not hostname:
+        return None
+    return f"https://img.logo.dev/{hostname}?token={token.get_secret_value()}"
 
 
 def get_stock_profile(ticker: str, region: str = "US") -> dict[str, str | None]:
@@ -124,16 +272,36 @@ def get_stock_profile(ticker: str, region: str = "US") -> dict[str, str | None]:
 
     for symbol in tickers_to_try:
         try:
-            stock = yf.Ticker(symbol)
-            info = stock.get_info()
-            website = info.get("website") if isinstance(info, dict) else None
-            if not isinstance(website, str) or not website:
+            _yfinance_breaker.before_call()
+        except UpstreamUnavailableError:
+            break
+
+        settled = False
+        try:
+
+            def _fetch_info(sym: str = symbol) -> Any:
+                return yf.Ticker(sym).get_info()
+
+            info = _run_with_timeout(_fetch_info)
+            _yfinance_breaker.record_success()
+            settled = True
+
+            raw_website = info.get("website") if isinstance(info, dict) else None
+            website = sanitize_external_http_url(
+                raw_website if isinstance(raw_website, str) else None
+            )
+            if website is None:
                 continue
 
             logo_url = build_logo_url(website)
             return {"symbol": symbol, "website": website, "logo_url": logo_url}
         except Exception:
+            _yfinance_breaker.record_failure()
+            settled = True
             continue
+        finally:
+            if not settled:
+                _yfinance_breaker.abort_probe()
 
     return {"symbol": ticker, "website": None, "logo_url": None}
 
@@ -155,7 +323,7 @@ def get_exchange_rate(from_curr: str, to_curr: str) -> float:
         usd_to_from = 1.0 if from_code == "USD" else _fetch_yahoo_currency(from_code)
         usd_to_to = 1.0 if to_code == "USD" else _fetch_yahoo_currency(to_code)
         return round(usd_to_to / usd_to_from, 4)
-    except ValueError:
+    except (ValueError, UpstreamUnavailableError):
         raise
     except Exception as exc:
         raise ValueError("Exchange rate lookup failed") from exc
@@ -169,13 +337,29 @@ def _fetch_yahoo_currency(currency: str) -> float:
     if isinstance(cached_price, (int, float)):
         return float(cached_price)
 
+    _yfinance_breaker.before_call()
+    settled = False
+
     def _fetch_once() -> float:
-        ticker = yf.Ticker(symbol)
-        price = ticker.fast_info.last_price
+        def _query_yf() -> Any:
+            ticker = yf.Ticker(symbol)
+            return ticker.fast_info.last_price
+
+        price = _run_with_timeout(_query_yf)
         if not price or price <= 0:
             raise ValueError(f"Exchange rate not found on Yahoo Finance: {symbol}")
         return float(price)
 
-    rate = _retry_with_backoff(_fetch_once)
-    rate_cache.set(f"RATE_{symbol}", rate)
-    return rate
+    try:
+        rate = _retry_with_backoff(_fetch_once)
+        _yfinance_breaker.record_success()
+        settled = True
+        rate_cache.set(f"RATE_{symbol}", rate)
+        return rate
+    except Exception:
+        _yfinance_breaker.record_failure()
+        settled = True
+        raise
+    finally:
+        if not settled:
+            _yfinance_breaker.abort_probe()

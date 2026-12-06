@@ -25,9 +25,11 @@ class Settings(BaseSettings):
 
     # Strictly honored only when app_env == "DEV".
     dev_user_id: str | None = None
+    firebase_credentials_path: str | None = None
     cron_secret: SecretStr | None = None
     owner_emails: str = ""
     admin_emails: str = ""
+    # Publishable logo.dev key (pk_...) embedded in <img> URLs; not a private secret.
     logo_dev_token: SecretStr | None = None
 
     # When None, rate limiting defaults to enabled in PROD and disabled in DEV.
@@ -45,6 +47,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "dev_user_id",
+        "firebase_credentials_path",
         "cron_secret",
         "logo_dev_token",
         "rate_limit_enabled",
@@ -64,9 +67,11 @@ class Settings(BaseSettings):
             stripped = value.strip()
             if not stripped:
                 return "sqlite:///./assets.db"
-            # Legacy Cloud/Heroku connection strings sometimes use postgres://.
+            # Normalize postgres:// and bare postgresql:// to psycopg v3 driver.
             if stripped.startswith("postgres://"):
-                return stripped.replace("postgres://", "postgresql://", 1)
+                return "postgresql+psycopg://" + stripped[len("postgres://") :]
+            if stripped.startswith("postgresql://"):
+                return "postgresql+psycopg://" + stripped[len("postgresql://") :]
             return stripped
         return value
 

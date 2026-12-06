@@ -2,20 +2,17 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from src import database, models, schemas
 from src.core.rate_limit import limit_by_user
-from src.dependencies.auth import (
-    generate_personal_token,
-    require_human_user,
-    utcnow_naive,
-)
+from src.dependencies.auth import require_human_user
+from src.services.token_service import MAX_ACTIVE_TOKENS_PER_USER, TokenService
 
 router = APIRouter(prefix="/tokens", tags=["API Tokens"])
 
-MAX_ACTIVE_TOKENS_PER_USER = 20
+__all__ = ["MAX_ACTIVE_TOKENS_PER_USER", "router"]
 
 
 @router.get("", response_model=list[schemas.ApiTokenResponse])
@@ -24,15 +21,7 @@ def list_tokens(
     current_user: Annotated[models.User, Depends(require_human_user)],
 ) -> list[models.ApiToken]:
     """List active (non-revoked) Personal API Tokens owned by the caller."""
-    return (
-        db.query(models.ApiToken)
-        .filter(
-            models.ApiToken.user_id == current_user.uid,
-            models.ApiToken.revoked_at.is_(None),
-        )
-        .order_by(models.ApiToken.created_at.desc())
-        .all()
-    )
+    return TokenService.list_active_tokens(db, current_user.uid)
 
 
 @router.post(
@@ -47,40 +36,7 @@ def create_token(
     current_user: Annotated[models.User, Depends(require_human_user)],
 ) -> schemas.ApiTokenCreatedResponse:
     """Mint a new Personal API Token (interactive human sessions only)."""
-    active_count = (
-        db.query(models.ApiToken)
-        .filter(
-            models.ApiToken.user_id == current_user.uid,
-            models.ApiToken.revoked_at.is_(None),
-        )
-        .count()
-    )
-    if active_count >= MAX_ACTIVE_TOKENS_PER_USER:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                f"Maximum of {MAX_ACTIVE_TOKENS_PER_USER} active API tokens reached. "
-                "Revoke an existing token before creating a new one."
-            ),
-        )
-
-    plaintext, prefix, token_hash = generate_personal_token()
-    token = models.ApiToken(
-        user_id=current_user.uid,
-        name=payload.name,
-        token_prefix=prefix,
-        token_hash=token_hash,
-        scopes=payload.scopes,
-        expires_at=payload.expires_at,
-    )
-    db.add(token)
-    db.commit()
-    db.refresh(token)
-
-    return schemas.ApiTokenCreatedResponse(
-        **schemas.ApiTokenResponse.model_validate(token).model_dump(),
-        plaintext_token=plaintext,
-    )
+    return TokenService.create_token(db, current_user.uid, payload)
 
 
 @router.delete(
@@ -94,20 +50,4 @@ def revoke_token(
     current_user: Annotated[models.User, Depends(require_human_user)],
 ) -> None:
     """Soft-revoke an active Personal API Token owned by the caller."""
-    token = (
-        db.query(models.ApiToken)
-        .filter(
-            models.ApiToken.id == token_id,
-            models.ApiToken.user_id == current_user.uid,
-            models.ApiToken.revoked_at.is_(None),
-        )
-        .first()
-    )
-    if token is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Token not found",
-        )
-
-    token.revoked_at = utcnow_naive()
-    db.commit()
+    TokenService.revoke_token(db, current_user.uid, token_id)

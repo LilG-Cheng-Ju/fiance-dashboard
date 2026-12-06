@@ -11,7 +11,7 @@ fi
 cd "$(dirname "$0")/.."
 
 echo "Checking model differences against database..."
-python3 -m alembic revision --autogenerate -m "$1"
+uv run alembic revision --autogenerate -m "$1"
 
 echo "Migration script generated under backend/alembic/versions/."
 echo "Next: run ./scripts/update_local_db.sh to update your local database."

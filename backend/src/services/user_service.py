@@ -3,12 +3,14 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import case, select
+from fastapi import HTTPException, status
+from sqlalchemy import case, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from src import models
 from src.config.settings import Settings, get_settings
+from src.core.time import utcnow
 
 _LOGIN_THROTTLE_SECONDS = 300.0
 
@@ -42,7 +44,7 @@ class UserService:
     @staticmethod
     def get_user(db: Session, uid: str) -> models.User | None:
         """Retrieve a user by Firebase UID."""
-        return db.query(models.User).filter(models.User.uid == uid).first()
+        return db.scalar(select(models.User).where(models.User.uid == uid))
 
     @staticmethod
     def get_users(
@@ -55,13 +57,13 @@ class UserService:
         descending: bool = True,
     ) -> list[models.User]:
         """List users with optional email filter, role filter, and safe sorting."""
-        query = db.query(models.User)
+        stmt = select(models.User)
 
         if email_query:
-            query = query.filter(models.User.email.ilike(f"%{email_query}%"))
+            stmt = stmt.where(models.User.email.ilike(f"%{email_query}%"))
 
         if role is not None:
-            query = query.filter(models.User.role == role)
+            stmt = stmt.where(models.User.role == role)
 
         if sort_by == "role":
             role_order = case(
@@ -72,19 +74,19 @@ class UserService:
                 (models.User.role == models.UserRole.USER, 5),
                 else_=6,
             )
-            query = query.order_by(
+            stmt = stmt.order_by(
                 role_order.desc() if descending else role_order.asc(),
                 models.User.last_login_at.desc(),
             )
         else:
             sort_column = _USER_SORT_COLUMNS.get(sort_by, models.User.created_at)
-            query = query.order_by(
+            stmt = stmt.order_by(
                 sort_column.desc() if descending else sort_column.asc()
             )
 
         safe_skip = max(0, skip)
         safe_limit = max(1, min(limit, 200))
-        return query.offset(safe_skip).limit(safe_limit).all()
+        return list(db.scalars(stmt.offset(safe_skip).limit(safe_limit)).all())
 
     @staticmethod
     def determine_role(
@@ -115,7 +117,7 @@ class UserService:
             uid=uid,
             email=email,
             role=role,
-            last_login_at=datetime.now(),
+            last_login_at=utcnow(),
         )
         db.add(user)
         try:
@@ -155,7 +157,7 @@ class UserService:
         target_role: models.UserRole,
     ) -> models.User:
         """Update last_login_at (throttled) and apply JIT privilege upgrades."""
-        now = datetime.now()
+        now = utcnow()
         changed = db.is_modified(user)
 
         # Throttle login timestamp updates to reduce DB write amplification.
@@ -187,16 +189,20 @@ class UserService:
         *,
         settings: Settings | None = None,
     ) -> models.User:
-        """Fetch existing user by UID/email or create one on first authentication."""
+        """Fetch user by UID or create one; reject email collisions on new UID."""
         user = cls.get_user(db, uid)
 
         if not user and email:
-            user_by_email = (
-                db.query(models.User).filter(models.User.email == email).first()
+            user_by_email = db.scalar(
+                select(models.User).where(models.User.email == email)
             )
-            if user_by_email:
-                user_by_email.uid = uid
-                user = user_by_email
+            if user_by_email is not None:
+                # Never overwrite primary key uid on email match: prevents FK breaks
+                # and cross-account takeover when unverified/alternate UIDs share email.
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Email is already associated with another account.",
+                )
 
         target_role = cls.determine_role(email, settings=settings)
 
@@ -215,32 +221,29 @@ class UserService:
     @staticmethod
     def delete_user(db: Session, uid: str) -> bool:
         """Delete a user and all dependent records atomically."""
-        user = db.query(models.User).filter(models.User.uid == uid).first()
+        user = db.scalar(select(models.User).where(models.User.uid == uid))
         if not user:
             return False
 
         try:
-            db.query(models.AssetSnapshot).filter(
-                models.AssetSnapshot.user_id == uid
-            ).delete(synchronize_session=False)
-
-            db.query(models.FriendCode).filter(
-                models.FriendCode.used_by_uid == uid
-            ).update({models.FriendCode.used_by_uid: None}, synchronize_session=False)
+            db.execute(
+                delete(models.AssetSnapshot).where(models.AssetSnapshot.user_id == uid)
+            )
+            db.execute(
+                update(models.FriendCode)
+                .where(models.FriendCode.used_by_uid == uid)
+                .values(used_by_uid=None)
+            )
 
             user_asset_ids = select(models.Asset.id).where(models.Asset.user_id == uid)
-            db.query(models.Transaction).filter(
-                (models.Transaction.user_id == uid)
-                | (models.Transaction.asset_id.in_(user_asset_ids))
-            ).delete(synchronize_session=False)
-
-            db.query(models.Asset).filter(models.Asset.user_id == uid).delete(
-                synchronize_session=False
+            db.execute(
+                delete(models.Transaction).where(
+                    (models.Transaction.user_id == uid)
+                    | (models.Transaction.asset_id.in_(user_asset_ids))
+                )
             )
-
-            db.query(models.ApiToken).filter(models.ApiToken.user_id == uid).delete(
-                synchronize_session=False
-            )
+            db.execute(delete(models.Asset).where(models.Asset.user_id == uid))
+            db.execute(delete(models.ApiToken).where(models.ApiToken.user_id == uid))
 
             db.delete(user)
             db.commit()

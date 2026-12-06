@@ -5,7 +5,7 @@ import logging
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
@@ -13,10 +13,13 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from firebase_admin import auth
 from firebase_admin.auth import InvalidIdTokenError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models
+from src.config import firebase
 from src.config.settings import Settings, get_settings
+from src.core.time import normalize_utc_naive, utcnow
 from src.database import get_db
 from src.services import user_service
 
@@ -57,15 +60,8 @@ class AuthContext:
 
 
 def utcnow_naive() -> datetime:
-    """Return current UTC timestamp as a naive datetime matching DB columns."""
-    return datetime.now(UTC).replace(tzinfo=None)
-
-
-def normalize_utc_naive(dt: datetime) -> datetime:
-    """Normalize an aware or naive datetime to UTC-naive."""
-    if dt.tzinfo is not None:
-        return dt.astimezone(UTC).replace(tzinfo=None)
-    return dt
+    """Backward-compatible alias returning current UTC-naive datetime."""
+    return utcnow()
 
 
 def hash_token(plaintext: str) -> str:
@@ -81,12 +77,18 @@ def generate_personal_token() -> tuple[str, str, str]:
     return plaintext, prefix, hash_token(plaintext)
 
 
+def _ensure_active_user(user: models.User) -> None:
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is inactive",
+        )
+
+
 def _verify_pat(db: Session, raw_token: str) -> AuthContext:
     token_digest = hash_token(raw_token)
-    api_token = (
-        db.query(models.ApiToken)
-        .filter(models.ApiToken.token_hash == token_digest)
-        .first()
+    api_token = db.scalar(
+        select(models.ApiToken).where(models.ApiToken.token_hash == token_digest)
     )
     if api_token is None or api_token.revoked_at is not None:
         raise HTTPException(
@@ -94,7 +96,7 @@ def _verify_pat(db: Session, raw_token: str) -> AuthContext:
             detail="Invalid or revoked API token",
         )
 
-    now = utcnow_naive()
+    now = utcnow()
     if (
         api_token.expires_at is not None
         and normalize_utc_naive(api_token.expires_at) <= now
@@ -104,16 +106,15 @@ def _verify_pat(db: Session, raw_token: str) -> AuthContext:
             detail="API token has expired",
         )
 
-    user = (
-        db.query(models.User)
-        .filter(models.User.uid == api_token.user_id)
-        .first()
+    user = db.scalar(
+        select(models.User).where(models.User.uid == api_token.user_id)
     )
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token owner not found",
         )
+    _ensure_active_user(user)
 
     last_used = (
         normalize_utc_naive(api_token.last_used_at)
@@ -165,6 +166,7 @@ def require_auth_context(
         method = AuthMethod.DEV
     else:
         try:
+            firebase.init_app(settings)
             decoded_token = auth.verify_id_token(raw_token)
             raw_uid = decoded_token.get("uid")
             if not isinstance(raw_uid, str) or not raw_uid:
@@ -188,6 +190,7 @@ def require_auth_context(
     user = user_service.UserService.get_or_create_user(
         db, uid, email, settings=settings
     )
+    _ensure_active_user(user)
     return AuthContext(user=user, method=method, scopes=frozenset(ALL_SCOPES))
 
 

@@ -3,6 +3,7 @@
 import logging
 from datetime import date
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models
@@ -13,7 +14,85 @@ logger = logging.getLogger(__name__)
 
 
 class SnapshotService:
-    """Service methods for computing and upserting daily net-worth snapshots."""
+    """Service methods for computing, upserting, and querying daily snapshots."""
+
+    @staticmethod
+    def list_snapshots(
+        db: Session,
+        user_id: str,
+        start_date: date,
+        end_date: date,
+        *,
+        descending: bool = False,
+        limit: int | None = None,
+    ) -> list[models.AssetSnapshot]:
+        """Return historical daily snapshots for a user within an inclusive range."""
+        order_col = (
+            models.AssetSnapshot.snapshot_date.desc()
+            if descending
+            else models.AssetSnapshot.snapshot_date.asc()
+        )
+        stmt = (
+            select(models.AssetSnapshot)
+            .where(
+                models.AssetSnapshot.user_id == user_id,
+                models.AssetSnapshot.snapshot_date >= start_date,
+                models.AssetSnapshot.snapshot_date <= end_date,
+            )
+            .order_by(order_col)
+        )
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        return list(db.scalars(stmt).all())
+
+    @staticmethod
+    def get_snapshot_for_date(
+        db: Session,
+        user_id: str,
+        snapshot_date: date,
+    ) -> models.AssetSnapshot | None:
+        """Fetch a single daily snapshot for a user and date if present."""
+        return db.scalar(
+            select(models.AssetSnapshot).where(
+                models.AssetSnapshot.user_id == user_id,
+                models.AssetSnapshot.snapshot_date == snapshot_date,
+            )
+        )
+
+    @staticmethod
+    def capture_all_users_snapshots(
+        db: Session,
+        snapshot_date: date,
+    ) -> dict[str, int]:
+        """Compute daily snapshots for all active users and return aggregate counts."""
+        user_ids = list(
+            db.scalars(
+                select(models.User.uid).where(models.User.is_active.is_(True))
+            ).all()
+        )
+        total = len(user_ids)
+        succeeded = 0
+        failed = 0
+
+        logger.info("Starting daily snapshot batch for %d users", total)
+        for uid in user_ids:
+            try:
+                SnapshotService.create_daily_snapshot(db, uid, snapshot_date)
+                succeeded += 1
+            except Exception as exc:
+                db.rollback()
+                failed += 1
+                logger.warning(
+                    "Snapshot generation failed in batch (%s)", type(exc).__name__
+                )
+
+        logger.info(
+            "Daily snapshot batch completed: total=%d succeeded=%d failed=%d",
+            total,
+            succeeded,
+            failed,
+        )
+        return {"total": total, "succeeded": succeeded, "failed": failed}
 
     @staticmethod
     def create_daily_snapshot(
@@ -29,13 +108,13 @@ class SnapshotService:
         """
         target_date = snapshot_date or date.today()
 
-        assets = (
-            db.query(models.Asset)
-            .filter(
-                models.Asset.user_id == user_id,
-                models.Asset.status == models.AssetStatus.ACTIVE,
-            )
-            .all()
+        assets = list(
+            db.scalars(
+                select(models.Asset).where(
+                    models.Asset.user_id == user_id,
+                    models.Asset.status == models.AssetStatus.ACTIVE,
+                )
+            ).all()
         )
 
         total_net_worth = 0.0
@@ -82,8 +161,7 @@ class SnapshotService:
                 except Exception as exc:
                     # Abort snapshot creation rather than saving 1:1 foreign values.
                     logger.error(
-                        "Aborting snapshot for user %s (%s->%s FX failure): %s",
-                        user_id,
+                        "Aborting snapshot (%s->%s FX failure): %s",
                         asset_currency,
                         base_currency,
                         type(exc).__name__,
@@ -106,13 +184,8 @@ class SnapshotService:
                     breakdown.get(asset_type_key, 0.0) + base_market_value
                 )
 
-        existing_snapshot = (
-            db.query(models.AssetSnapshot)
-            .filter(
-                models.AssetSnapshot.user_id == user_id,
-                models.AssetSnapshot.snapshot_date == target_date,
-            )
-            .first()
+        existing_snapshot = SnapshotService.get_snapshot_for_date(
+            db, user_id, target_date
         )
 
         if existing_snapshot:

@@ -97,3 +97,82 @@ def test_valid_firebase_token_provisions_user_and_isolates_assets_and_snapshots(
         json={"name": "Stolen"},
     )
     assert bob_patch.status_code == 404
+
+
+def test_inactive_user_rejected_across_firebase_pat_and_dev_auth(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from collections.abc import Generator
+
+    from main import create_app
+    from src.config.settings import Settings
+    from src.database import get_db
+    from src.dependencies.auth import ALL_SCOPES, generate_personal_token
+
+    db_session.add(
+        models.User(
+            uid="inactive-uid",
+            email="inactive@example.com",
+            role=models.UserRole.USER,
+            is_active=False,
+        )
+    )
+    db_session.add(
+        models.User(
+            uid="dev-inactive",
+            email="dev@local.host",
+            role=models.UserRole.OWNER,
+            is_active=False,
+        )
+    )
+    db_session.flush()
+    plaintext, prefix, token_hash = generate_personal_token()
+    db_session.add(
+        models.ApiToken(
+            user_id="inactive-uid",
+            name="blocked-pat",
+            token_prefix=prefix,
+            token_hash=token_hash,
+            scopes=list(ALL_SCOPES),
+        )
+    )
+    db_session.commit()
+
+    monkeypatch.setattr(
+        fb_auth,
+        "verify_id_token",
+        lambda _tok: {"uid": "inactive-uid", "email": "inactive@example.com"},
+    )
+
+    dev_app = create_app(
+        settings_override=Settings(
+            app_env="DEV",
+            dev_user_id="dev-inactive",
+            rate_limit_enabled=False,
+        )
+    )
+
+    def _override_db() -> Generator[Session, None, None]:
+        yield db_session
+
+    dev_app.dependency_overrides[get_db] = _override_db
+    with TestClient(dev_app) as dev_client:
+        assert (
+            dev_client.get(
+                "/api/users/me", headers={"Authorization": "Bearer fb-tok"}
+            ).status_code
+            == 403
+        )
+        assert (
+            dev_client.get(
+                "/api/assets/", headers={"Authorization": f"Bearer {plaintext}"}
+            ).status_code
+            == 403
+        )
+        assert (
+            dev_client.get(
+                "/api/users/me", headers={"Authorization": "Bearer dev-inactive"}
+            ).status_code
+            == 403
+        )

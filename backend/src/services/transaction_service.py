@@ -1,11 +1,11 @@
 """Transaction recording, querying, and atomic rollback deletion."""
 
-from datetime import datetime
-
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models, schemas
+from src.core.time import utcnow
 from src.services.funding_ledger import apply_funding_credit, apply_funding_deduction
 from src.services.inventory_accounting import (
     MARKET_ASSET_TYPES,
@@ -34,27 +34,29 @@ class TransactionService:
         limit: int = 20,
     ) -> list[models.Transaction]:
         """Return recent transactions for a user-owned asset."""
-        asset = (
-            db.query(models.Asset)
-            .filter(models.Asset.id == asset_id, models.Asset.user_id == current_user)
-            .first()
+        asset = db.scalar(
+            select(models.Asset).where(
+                models.Asset.id == asset_id,
+                models.Asset.user_id == current_user,
+            )
         )
         if not asset:
             raise HTTPException(status_code=404, detail="Asset not found")
 
         safe_limit = max(1, min(limit, 500))
-        return (
-            db.query(models.Transaction)
-            .filter(
-                models.Transaction.asset_id == asset_id,
-                models.Transaction.user_id == current_user,
-            )
-            .order_by(
-                models.Transaction.transaction_date.desc(),
-                models.Transaction.id.desc(),
-            )
-            .limit(safe_limit)
-            .all()
+        return list(
+            db.scalars(
+                select(models.Transaction)
+                .where(
+                    models.Transaction.asset_id == asset_id,
+                    models.Transaction.user_id == current_user,
+                )
+                .order_by(
+                    models.Transaction.transaction_date.desc(),
+                    models.Transaction.id.desc(),
+                )
+                .limit(safe_limit)
+            ).all()
         )
 
     @staticmethod
@@ -64,19 +66,17 @@ class TransactionService:
         current_user: str,
     ) -> models.Transaction:
         """Record a transaction, apply linked transfer if set, and update asset."""
-        asset = (
-            db.query(models.Asset)
-            .filter(
+        asset = db.scalar(
+            select(models.Asset).where(
                 models.Asset.id == tx_in.asset_id,
                 models.Asset.user_id == current_user,
             )
-            .first()
         )
         if not asset:
             raise HTTPException(status_code=404, detail="Asset not found")
 
         try:
-            tx_date = tx_in.transaction_date or datetime.now()
+            tx_date = tx_in.transaction_date or utcnow()
             related_tx_id = tx_in.related_transaction_id
 
             if tx_in.source_asset_id:
@@ -155,27 +155,24 @@ class TransactionService:
             return
         visited.add(transaction_id)
 
-        tx = (
-            db.query(models.Transaction)
+        tx = db.scalar(
+            select(models.Transaction)
             .join(models.Asset)
-            .filter(
+            .where(
                 models.Transaction.id == transaction_id,
                 models.Asset.user_id == current_user,
                 models.Transaction.user_id == current_user,
             )
-            .first()
         )
         if not tx or tx.asset is None:
             raise HTTPException(status_code=404, detail="Transaction not found")
 
         if tx.related_transaction_id and tx.related_transaction_id not in visited:
-            related_tx = (
-                db.query(models.Transaction)
-                .filter(
+            related_tx = db.scalar(
+                select(models.Transaction).where(
                     models.Transaction.id == tx.related_transaction_id,
                     models.Transaction.user_id == current_user,
                 )
-                .first()
             )
             if related_tx:
                 TransactionService._delete_in_session(

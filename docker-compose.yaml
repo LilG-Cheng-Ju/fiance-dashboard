@@ -4,6 +4,9 @@ services:
       context: ./backend
       target: dev
     container_name: finance-dashboard-api
+    env_file:
+      - path: ./backend/.env
+        required: false
     ports:
       - "8000:8000"
     environment:

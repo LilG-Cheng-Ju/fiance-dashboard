@@ -6,7 +6,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src import models
-from src.dependencies.auth import ALL_SCOPES, normalize_utc_naive, utcnow_naive
+from src.core.time import normalize_utc_naive, utcnow
+from src.dependencies.auth import ALL_SCOPES
 
 
 def _normalize_optional_datetime(value: datetime | None) -> datetime | None:
@@ -194,6 +195,7 @@ class UserRead(BaseModel):
     uid: str
     email: str | None = None
     role: models.UserRole
+    is_active: bool = True
     created_at: datetime
     last_login_at: datetime | None = None
     has_seen_friend_code_prompt: bool
@@ -265,7 +267,7 @@ class ApiTokenCreate(BaseModel):
         if value is None:
             return None
         normalized = normalize_utc_naive(value)
-        if normalized <= utcnow_naive():
+        if normalized <= utcnow():
             raise ValueError("expires_at must be in the future")
         return normalized
 

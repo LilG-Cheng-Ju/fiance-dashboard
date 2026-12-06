@@ -16,17 +16,30 @@ os.environ["APP_ENV"] = "PROD"
 os.environ.pop("DEV_USER_ID", None)
 
 from src.config import firebase  # noqa: E402
-from src.database import Base, get_db  # noqa: E402
+from src.config.settings import Settings  # noqa: E402
+from src.core.rate_limit import reset_rate_limiters  # noqa: E402
+from src.database import Base, configure_sqlite_foreign_keys, get_db  # noqa: E402
+from src.services.market import reset_market_circuit_breakers  # noqa: E402
 
 
 # Ensure Firebase Admin does not attempt credential discovery during test import.
-def _noop_init_app() -> None:
+def _noop_init_app(settings: Settings | None = None) -> None:
     return None
 
 
 firebase.init_app = _noop_init_app
 
 from main import app  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_process_state() -> Generator[None, None, None]:
+    """Reset rate limiters and circuit breakers before and after every test."""
+    reset_rate_limiters()
+    reset_market_circuit_breakers()
+    yield
+    reset_rate_limiters()
+    reset_market_circuit_breakers()
 
 
 @pytest.fixture
@@ -37,6 +50,7 @@ def db_session() -> Generator[Session, None, None]:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    configure_sqlite_foreign_keys(engine)
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
     session = TestingSessionLocal()

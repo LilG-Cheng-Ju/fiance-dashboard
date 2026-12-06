@@ -18,6 +18,7 @@ from starlette.types import Message
 
 from mcp import MCPError
 from src.config.settings import Settings, get_settings
+from src.core.rate_limit import enforce_user_rate_limit
 from src.dependencies.auth import AuthContext
 
 logger = logging.getLogger(__name__)
@@ -103,8 +104,12 @@ def dump_model(schema_cls: Any, obj: Any) -> dict[str, Any]:
 
 
 @asynccontextmanager
-async def tool_session(scope: str) -> AsyncIterator[McpRequestContext]:
-    """Enforce PAT scope and ensure clean DB rollback and error mapping."""
+async def tool_session(
+    scope: str,
+    *,
+    rate_limit_bucket: str | None = None,
+) -> AsyncIterator[McpRequestContext]:
+    """Enforce PAT scope, optional rate limits, and clean DB rollback/error mapping."""
     ctx = mcp_ctx.get()
     if ctx is None:
         raise ToolError("MCP request context unavailable.")
@@ -114,6 +119,12 @@ async def tool_session(scope: str) -> AsyncIterator[McpRequestContext]:
             message=f"Missing required scope: {scope}",
         )
     try:
+        if rate_limit_bucket is not None:
+            enforce_user_rate_limit(
+                rate_limit_bucket,
+                ctx.auth_ctx.user.uid,
+                ctx.settings,
+            )
         yield ctx
     except MCPError:
         raise

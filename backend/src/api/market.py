@@ -1,13 +1,13 @@
 """Rate-limited market price and FX exchange rate endpoints."""
 
 import logging
-from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from src import schemas
 from src.core.rate_limit import limit_by_ip
+from src.core.time import utcnow
 from src.services import market
 
 logger = logging.getLogger(__name__)
@@ -28,6 +28,8 @@ def get_stock_price(ticker: str, region: str = "US") -> dict[str, Any]:
             "price": data["price"],
             "currency": data["currency"],
         }
+    except market.UpstreamUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
@@ -46,8 +48,10 @@ def get_exchange_rate(from_curr: str, to_curr: str) -> dict[str, Any]:
             "from_currency": from_curr.upper(),
             "to_currency": to_curr.upper(),
             "rate": rate,
-            "updated_at": datetime.now(),
+            "updated_at": utcnow(),
         }
+    except market.UpstreamUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:

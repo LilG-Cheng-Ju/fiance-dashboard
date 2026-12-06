@@ -5,7 +5,10 @@ import logging
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from mcp.types import ToolAnnotations
+
 from src import models, schemas
+from src.core.rate_limit import enforce_user_rate_limit
 from src.mcp.runtime import (
     AssetTypeLiteral,
     TransactionTypeLiteral,
@@ -22,14 +25,48 @@ from src.services.transaction_service import TransactionService
 
 logger = logging.getLogger(__name__)
 
+_READ_LOCAL_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=True,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=False,
+)
+_READ_EXTERNAL_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=True,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=True,
+)
+_CREATE_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=False,
+    openWorldHint=False,
+)
+_UPDATE_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=False,
+)
+_DELETE_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=True,
+    idempotentHint=True,
+    openWorldHint=False,
+)
 
-@mcp_server.tool()
+
+@mcp_server.tool(annotations=_READ_EXTERNAL_ANNOTATIONS)
 async def get_portfolio_summary(
     base_currency: str = "TWD",
     include_live_prices: bool = True,
 ) -> str:
     """Aggregate active assets into net worth, type breakdown, and asset list."""
     async with tool_session("assets:read") as ctx:
+        if include_live_prices:
+            enforce_user_rate_limit("market", ctx.auth_ctx.user.uid, ctx.settings)
+
         target_currency = base_currency.strip().upper()
         if target_currency not in market.SUPPORTED_CURRENCIES:
             raise ValueError(f"Unsupported base_currency: {target_currency}")
@@ -137,7 +174,7 @@ async def get_portfolio_summary(
         return json_text(summary)
 
 
-@mcp_server.tool()
+@mcp_server.tool(annotations=_READ_LOCAL_ANNOTATIONS)
 async def list_assets(
     asset_type: str | None = None,
     include_archived: bool = False,
@@ -162,7 +199,7 @@ async def list_assets(
         return json_text(await asyncio.to_thread(_run))
 
 
-@mcp_server.tool()
+@mcp_server.tool(annotations=_CREATE_ANNOTATIONS)
 async def create_asset(
     name: str,
     asset_type: AssetTypeLiteral,
@@ -208,14 +245,16 @@ async def create_asset(
         return json_text(await asyncio.to_thread(_run))
 
 
-@mcp_server.tool()
+@mcp_server.tool(annotations=_UPDATE_ANNOTATIONS)
 async def update_asset(
     asset_id: int,
     name: str | None = None,
     symbol: str | None = None,
     include_in_net_worth: bool | None = None,
+    region: str | None = None,
+    note: str | None = None,
 ) -> str:
-    """Partially update editable fields on an owned asset."""
+    """Partially update editable fields or meta_data on an owned asset."""
     async with tool_session("assets:write") as ctx:
         patch: dict[str, Any] = {
             k: v
@@ -226,9 +265,29 @@ async def update_asset(
             }.items()
             if v is not None
         }
-        payload = schemas.AssetUpdate(**patch)
 
         def _run() -> dict[str, Any]:
+            if region is not None or note is not None:
+                existing = next(
+                    (
+                        a
+                        for a in AssetService.get_assets(ctx.db, ctx.auth_ctx.user.uid)
+                        if a.id == asset_id
+                    ),
+                    None,
+                )
+                merged_meta = dict((existing.meta_data if existing else None) or {})
+                if region is not None:
+                    cleaned_region = region.strip().upper()
+                    if cleaned_region:
+                        merged_meta["region"] = cleaned_region
+                    else:
+                        merged_meta.pop("region", None)
+                if note is not None:
+                    merged_meta["note"] = note
+                patch["meta_data"] = merged_meta
+
+            payload = schemas.AssetUpdate(**patch)
             updated = AssetService.update_asset(
                 ctx.db, asset_id, payload, ctx.auth_ctx.user.uid
             )
@@ -237,7 +296,22 @@ async def update_asset(
         return json_text(await asyncio.to_thread(_run))
 
 
-@mcp_server.tool()
+@mcp_server.tool(annotations=_DELETE_ANNOTATIONS)
+async def delete_asset(asset_id: int) -> str:
+    """Permanently delete an owned asset and cascade-delete its transactions."""
+    async with tool_session("assets:write") as ctx:
+
+        def _run() -> dict[str, Any]:
+            AssetService.delete_asset(ctx.db, asset_id, ctx.auth_ctx.user.uid)
+            return {
+                "deleted_asset_id": asset_id,
+                "message": "Asset and associated transactions deleted",
+            }
+
+        return json_text(await asyncio.to_thread(_run))
+
+
+@mcp_server.tool(annotations=_READ_LOCAL_ANNOTATIONS)
 async def list_snapshots(
     start_date: str | None = None,
     end_date: str | None = None,
@@ -258,16 +332,13 @@ async def list_snapshots(
         safe_limit = max(1, min(limit, 500))
 
         def _run() -> list[dict[str, Any]]:
-            rows = (
-                ctx.db.query(models.AssetSnapshot)
-                .filter(
-                    models.AssetSnapshot.user_id == ctx.auth_ctx.user.uid,
-                    models.AssetSnapshot.snapshot_date >= resolved_start,
-                    models.AssetSnapshot.snapshot_date <= resolved_end,
-                )
-                .order_by(models.AssetSnapshot.snapshot_date.desc())
-                .limit(safe_limit)
-                .all()
+            rows = SnapshotService.list_snapshots(
+                ctx.db,
+                ctx.auth_ctx.user.uid,
+                resolved_start,
+                resolved_end,
+                descending=True,
+                limit=safe_limit,
             )
             return [
                 dump_model(schemas.AssetSnapshotResponse, row)
@@ -277,10 +348,10 @@ async def list_snapshots(
         return json_text(await asyncio.to_thread(_run))
 
 
-@mcp_server.tool()
+@mcp_server.tool(annotations=_UPDATE_ANNOTATIONS)
 async def capture_snapshot(snapshot_date: str | None = None) -> str:
     """Compute and upsert the daily net-worth snapshot for the authenticated user."""
-    async with tool_session("assets:write") as ctx:
+    async with tool_session("assets:write", rate_limit_bucket="market") as ctx:
         target_date = (
             date.fromisoformat(snapshot_date.strip())
             if snapshot_date is not None and snapshot_date.strip()
@@ -292,13 +363,8 @@ async def capture_snapshot(snapshot_date: str | None = None) -> str:
             net_worth = SnapshotService.create_daily_snapshot(
                 ctx.db, uid, target_date
             )
-            snapshot = (
-                ctx.db.query(models.AssetSnapshot)
-                .filter(
-                    models.AssetSnapshot.user_id == uid,
-                    models.AssetSnapshot.snapshot_date == target_date,
-                )
-                .first()
+            snapshot = SnapshotService.get_snapshot_for_date(
+                ctx.db, uid, target_date
             )
             if snapshot is not None:
                 return dump_model(schemas.AssetSnapshotResponse, snapshot)
@@ -311,7 +377,7 @@ async def capture_snapshot(snapshot_date: str | None = None) -> str:
         return json_text(await asyncio.to_thread(_run))
 
 
-@mcp_server.tool()
+@mcp_server.tool(annotations=_READ_LOCAL_ANNOTATIONS)
 async def list_asset_transactions(
     asset_id: int,
     limit: int = 50,
@@ -329,7 +395,7 @@ async def list_asset_transactions(
         return json_text(await asyncio.to_thread(_run))
 
 
-@mcp_server.tool()
+@mcp_server.tool(annotations=_CREATE_ANNOTATIONS)
 async def add_transaction(
     asset_id: int,
     transaction_type: TransactionTypeLiteral,
@@ -373,3 +439,64 @@ async def add_transaction(
             return dump_model(schemas.TransactionResponse, tx)
 
         return json_text(await asyncio.to_thread(_run))
+
+
+@mcp_server.tool(annotations=_DELETE_ANNOTATIONS)
+async def delete_transaction(transaction_id: int) -> str:
+    """Delete an owned transaction and roll back its balance and linked transfers."""
+    async with tool_session("transactions:write") as ctx:
+
+        def _run() -> dict[str, Any]:
+            result = TransactionService.delete(
+                ctx.db, transaction_id, ctx.auth_ctx.user.uid
+            )
+            return {"deleted_transaction_id": transaction_id, **result}
+
+        return json_text(await asyncio.to_thread(_run))
+
+
+@mcp_server.tool(annotations=_READ_EXTERNAL_ANNOTATIONS)
+async def get_stock_price(ticker: str, region: str = "US") -> str:
+    """Fetch live market quote and currency for a stock, ETF, crypto, or gold ticker."""
+    async with tool_session("assets:read", rate_limit_bucket="market"):
+        cleaned_ticker = ticker.strip()
+        if not cleaned_ticker:
+            raise ValueError("ticker must not be empty")
+        cleaned_region = region.strip().upper() or "US"
+        data = await asyncio.to_thread(
+            market.get_stock_data, cleaned_ticker, cleaned_region
+        )
+        return json_text(
+            {
+                "ticker": data["symbol"],
+                "price": data["price"],
+                "currency": data["currency"],
+                "region": cleaned_region,
+            }
+        )
+
+
+@mcp_server.tool(annotations=_READ_EXTERNAL_ANNOTATIONS)
+async def get_exchange_rate(
+    from_currency: str,
+    to_currency: str = "TWD",
+) -> str:
+    """Fetch live cross exchange rate between two supported currencies."""
+    async with tool_session("assets:read", rate_limit_bucket="market"):
+        from_code = from_currency.strip().upper()
+        to_code = to_currency.strip().upper()
+        rate = await asyncio.to_thread(market.get_exchange_rate, from_code, to_code)
+        return json_text(
+            {
+                "from_currency": from_code,
+                "to_currency": to_code,
+                "rate": rate,
+            }
+        )
+
+
+@mcp_server.tool(annotations=_READ_LOCAL_ANNOTATIONS)
+async def get_user_profile() -> str:
+    """Return the authenticated user's profile and account role."""
+    async with tool_session("assets:read") as ctx:
+        return json_text(dump_model(schemas.UserRead, ctx.auth_ctx.user))

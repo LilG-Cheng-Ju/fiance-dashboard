@@ -1,6 +1,5 @@
 """Daily net-worth snapshot trigger (cron) and trend query endpoints."""
 
-import logging
 import secrets
 from datetime import date, timedelta
 from typing import Annotated, Any
@@ -13,7 +12,6 @@ from src.config.settings import Settings, get_settings
 from src.dependencies.auth import require_scope
 from src.services.snapshot_service import SnapshotService
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/snapshots", tags=["Snapshots"])
 
 
@@ -48,33 +46,12 @@ def trigger_daily_snapshot(
             detail="Invalid Cron Secret",
         )
 
-    users = db.query(models.User).all()
-    results: list[dict[str, Any]] = []
     snapshot_date = target_date or (date.today() - timedelta(days=1))
-
-    logger.info("Starting daily snapshot batch for %d users", len(users))
-
-    for user in users:
-        try:
-            net_worth = SnapshotService.create_daily_snapshot(
-                db, user.uid, snapshot_date
-            )
-            results.append(
-                {"uid": user.uid, "status": "success", "net_worth": net_worth}
-            )
-        except Exception:
-            db.rollback()
-            logger.exception("Failed snapshot for user %s", user.uid)
-            results.append(
-                {
-                    "uid": user.uid,
-                    "status": "failed",
-                    "error": "Snapshot generation failed",
-                }
-            )
-
-    logger.info("Daily snapshot batch completed")
-    return {"message": "Batch snapshot completed", "details": results}
+    summary = SnapshotService.capture_all_users_snapshots(db, snapshot_date)
+    return {
+        "message": "Daily snapshot capture completed",
+        **summary,
+    }
 
 
 @router.get(
@@ -96,13 +73,9 @@ def get_snapshots(
     resolved_end = end_date or date.today()
     resolved_start = start_date or (resolved_end - timedelta(days=365))
 
-    return (
-        db.query(models.AssetSnapshot)
-        .filter(
-            models.AssetSnapshot.user_id == current_user.uid,
-            models.AssetSnapshot.snapshot_date >= resolved_start,
-            models.AssetSnapshot.snapshot_date <= resolved_end,
-        )
-        .order_by(models.AssetSnapshot.snapshot_date.asc())
-        .all()
+    return SnapshotService.list_snapshots(
+        db,
+        current_user.uid,
+        resolved_start,
+        resolved_end,
     )

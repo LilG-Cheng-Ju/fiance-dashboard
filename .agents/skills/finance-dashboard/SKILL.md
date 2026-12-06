@@ -11,17 +11,18 @@ description: >-
 Use Finance Dashboard's Remote MCP endpoint (`POST <API_URL>/mcp`) or `/api` REST API with `Authorization: Bearer fd_pat_...` to inspect and manage the user's personal finance ledger.
 
 - **Public AI Guide**: `GET <API_URL>/llms.txt`
+- **Curated ChatGPT OpenAPI Schema**: `GET <API_URL>/gpt-openapi.json`
 - **Remote MCP (Streamable HTTP / JSON-RPC 2.0)**: `POST <API_URL>/mcp`
-- **Token Management UI**: Settings -> API Tokens (`GET/POST /api/tokens`, `DELETE /api/tokens/{token_id}`, human session only)
+- **Token Management UI**: Settings -> AI 助理與 API 存取 (`GET/POST /api/tokens`, `DELETE /api/tokens/{token_id}`, human session only)
 
 ## Authentication & Scopes
 
 Send a Personal API Token (`fd_pat_...`) as `Authorization: Bearer fd_pat_...`.
 
-- `assets:read`: `get_portfolio_summary`, `list_assets`, `GET /api/assets/`
-- `assets:write`: `create_asset`, `update_asset`, `capture_snapshot`, `POST/PATCH/DELETE /api/assets/*`
+- `assets:read`: `get_portfolio_summary`, `list_assets`, `get_stock_price`, `get_exchange_rate`, `get_user_profile`, `GET /api/assets/`
+- `assets:write`: `create_asset`, `update_asset`, `delete_asset`, `capture_snapshot`, `POST/PATCH/DELETE /api/assets/*`
 - `transactions:read`: `list_asset_transactions`, `GET /api/assets/{asset_id}/transactions`
-- `transactions:write`: `add_transaction`, `POST/DELETE /api/transactions*`
+- `transactions:write`: `add_transaction`, `delete_transaction`, `POST/DELETE /api/transactions*`
 - `snapshots:read`: `list_snapshots`, `GET /api/snapshots`
 
 PATs are blocked (`403`) on interactive human/admin endpoints (`/api/tokens`, `/api/users/*/role`, `/api/users/me/mark-prompt-seen`, `/api/friend-codes/*`).
@@ -47,16 +48,23 @@ PATs are blocked (`403`) on interactive human/admin endpoints (`/api/tokens`, `/
 - **Liabilities (`LIABILITY`, `CREDIT_CARD`)**: store debt as **negative** balances (e.g. `-1500.0`); new charges use negative `amount` (`WITHDRAW`) and repayments use positive `amount` (`DEPOSIT`).
 - **Foreign-currency `CASH`**: `book_value` tracks native currency balance while `average_cost` tracks weighted-average FX cost basis (`TWD` per 1 foreign unit); supply `source_amount` (in base currency) and `exchange_rate` on `DEPOSIT` or `INITIAL`.
 
-## Remote MCP Tools (8)
+## Remote MCP Tools (13)
 
-1. `get_portfolio_summary(base_currency="TWD", include_live_prices=True)` [`assets:read`]
-2. `list_assets(asset_type=None, include_archived=False)` [`assets:read`]
+All MCP tools include `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and live-market calls enforce per-user `"market"` rate limits.
+
+1. `get_portfolio_summary(base_currency="TWD", include_live_prices=True)` [`assets:read`, read-only]
+2. `list_assets(asset_type=None, include_archived=False)` [`assets:read`, read-only]
 3. `create_asset(name, asset_type, currency="TWD", symbol=None, initial_quantity=0.0, initial_total_cost=0.0, include_in_net_worth=True, region=None, note=None, source_asset_id=None, source_amount=None, exchange_rate=1.0)` [`assets:write`]
-4. `update_asset(asset_id, name=None, symbol=None, include_in_net_worth=None)` [`assets:write`]
-5. `list_snapshots(start_date=None, end_date=None, limit=90)` [`snapshots:read`]
-6. `capture_snapshot(snapshot_date=None)` [`assets:write`]
-7. `list_asset_transactions(asset_id, limit=50)` [`transactions:read`]
-8. `add_transaction(asset_id, transaction_type, amount, quantity_change=0.0, price_at_transaction=None, exchange_rate=1.0, source_asset_id=None, source_amount=None, source_currency=None, note=None, transaction_date=None)` [`transactions:write`]
+4. `update_asset(asset_id, name=None, symbol=None, include_in_net_worth=None, region=None, note=None)` [`assets:write`, idempotent]
+5. `delete_asset(asset_id)` [`assets:write`, destructive]
+6. `list_snapshots(start_date=None, end_date=None, limit=90)` [`snapshots:read`, read-only]
+7. `capture_snapshot(snapshot_date=None)` [`assets:write`, idempotent]
+8. `list_asset_transactions(asset_id, limit=50)` [`transactions:read`, read-only]
+9. `add_transaction(asset_id, transaction_type, amount, quantity_change=0.0, price_at_transaction=None, exchange_rate=1.0, source_asset_id=None, source_amount=None, source_currency=None, note=None, transaction_date=None)` [`transactions:write`]
+10. `delete_transaction(transaction_id)` [`transactions:write`, destructive]
+11. `get_stock_price(ticker, region="US")` [`assets:read`, read-only]
+12. `get_exchange_rate(from_currency, to_currency="TWD")` [`assets:read`, read-only]
+13. `get_user_profile()` [`assets:read`, read-only]
 
 ## Equivalent REST Endpoints
 
@@ -64,6 +72,7 @@ PATs are blocked (`403`) on interactive human/admin endpoints (`/api/tokens`, `/
 - Transactions: `GET /api/assets/{asset_id}/transactions`, `POST /api/transactions`, `DELETE /api/transactions/{transaction_id}`
 - Snapshots: `GET /api/snapshots?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD`
 - Market (public): `GET /api/market/stock/{ticker}?region=US|TW|JP`, `GET /api/market/rate?from_curr=USD&to_curr=TWD`
+- Profile: `GET /api/users/me`
 
 ## Common Workflows
 

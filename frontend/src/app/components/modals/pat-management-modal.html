@@ -15,43 +15,95 @@
     }
 
     <section class="section">
-      <h4 class="section-title">Remote MCP 連線資訊</h4>
-      <p class="section-desc">
-        在 Claude Desktop、Cursor 或其他支援 MCP 的 AI 助理貼上設定，即可透過個人權杖查詢與管理資產。
+      <h4 class="section-title">連線 AI 助理</h4>
+
+      <div class="ai-tabs" role="tablist" aria-label="AI 整合方式">
+        <button
+          type="button"
+          role="tab"
+          class="ai-tab"
+          [class.active]="aiSurfaceTab() === 'mcp'"
+          [attr.aria-selected]="aiSurfaceTab() === 'mcp'"
+          (click)="aiSurfaceTab.set('mcp')"
+        >
+          MCP 桌面工具
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="ai-tab"
+          [class.active]="aiSurfaceTab() === 'chatgpt'"
+          [attr.aria-selected]="aiSurfaceTab() === 'chatgpt'"
+          (click)="aiSurfaceTab.set('chatgpt')"
+        >
+          ChatGPT 助理
+        </button>
+      </div>
+
+      @if (aiSurfaceTab() === 'mcp') {
+        <p class="section-desc">
+          支援 Antigravity、Gemini CLI、Claude Desktop、Cursor 與 Codex，貼上設定或提示詞即可自動載入指南與工具。
+        </p>
+
+        <div class="endpoint-card">
+          <div class="endpoint-info">
+            <span class="endpoint-label">Remote MCP 端點</span>
+            <code class="endpoint-url">{{ mcpUrl }}</code>
+          </div>
+          <button type="button" class="copy-btn" (click)="copyText('mcp', mcpUrl)">
+            <span class="material-symbols-rounded" aria-hidden="true">
+              {{ copiedKey() === 'mcp' ? 'check' : 'content_copy' }}
+            </span>
+            <span>{{ copiedKey() === 'mcp' ? '已複製' : '複製' }}</span>
+          </button>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn-secondary primary-outline" (click)="copyText('mcpJson', mcpConfigJson())">
+            <span class="material-symbols-rounded" aria-hidden="true">
+              {{ copiedKey() === 'mcpJson' ? 'check' : 'data_object' }}
+            </span>
+            <span>{{ copiedKey() === 'mcpJson' ? '已複製 MCP 設定 JSON' : '複製 MCP 設定 JSON' }}</span>
+          </button>
+          <button type="button" class="btn-secondary" (click)="copyText('prompt', quickStartPrompt())">
+            <span class="material-symbols-rounded" aria-hidden="true">
+              {{ copiedKey() === 'prompt' ? 'check' : 'chat' }}
+            </span>
+            <span>{{ copiedKey() === 'prompt' ? '已複製連線提示詞' : '複製連線提示詞' }}</span>
+          </button>
+        </div>
+      } @else {
+        <div class="endpoint-card">
+          <div class="endpoint-info">
+            <span class="endpoint-label">OpenAPI Schema (/gpt-openapi.json)</span>
+            <code class="endpoint-url">{{ gptOpenApiUrl }}</code>
+          </div>
+          <button type="button" class="copy-btn" (click)="copyText('openapi', gptOpenApiUrl)">
+            <span class="material-symbols-rounded" aria-hidden="true">
+              {{ copiedKey() === 'openapi' ? 'check' : 'content_copy' }}
+            </span>
+            <span>{{ copiedKey() === 'openapi' ? '已複製' : '複製' }}</span>
+          </button>
+        </div>
+
+        <ol class="ai-steps">
+          <li>前往 ChatGPT → Explore GPTs → Create → Actions，匯入上方 OpenAPI Schema URL。</li>
+          <li>Authentication 選擇 API Key（Bearer），並貼上你的 <code>fd_pat_...</code> 個人權杖。</li>
+        </ol>
+
+        <div class="action-row">
+          <button type="button" class="btn-secondary primary-outline" (click)="copyText('gptPrompt', customGptInstructions())">
+            <span class="material-symbols-rounded" aria-hidden="true">
+              {{ copiedKey() === 'gptPrompt' ? 'check' : 'assignment' }}
+            </span>
+            <span>{{ copiedKey() === 'gptPrompt' ? '已複製 GPT 指令範本' : '複製 GPT 指令範本' }}</span>
+          </button>
+        </div>
+      }
+
+      <p class="ai-footnote">
+        注意：消費版網頁聊天（如 Claude.ai / Gemini 網頁版）尚未支援靜態 Bearer 權杖，建議使用上方 MCP 桌面工具或 ChatGPT Actions。
       </p>
-
-      <div class="endpoint-card">
-        <div class="endpoint-info">
-          <span class="endpoint-label">Remote MCP URL</span>
-          <code class="endpoint-url">{{ mcpUrl }}</code>
-        </div>
-        <button type="button" class="copy-btn" (click)="copyText('mcp', mcpUrl)">
-          <span class="material-symbols-rounded" aria-hidden="true">
-            {{ copiedKey() === 'mcp' ? 'check' : 'content_copy' }}
-          </span>
-          <span>{{ copiedKey() === 'mcp' ? '已複製' : '複製' }}</span>
-        </button>
-      </div>
-
-      <div class="endpoint-card">
-        <div class="endpoint-info">
-          <span class="endpoint-label">AI 整合指南 (/llms.txt)</span>
-          <code class="endpoint-url">{{ llmsTxtUrl }}</code>
-        </div>
-        <button type="button" class="copy-btn" (click)="copyText('llms', llmsTxtUrl)">
-          <span class="material-symbols-rounded" aria-hidden="true">
-            {{ copiedKey() === 'llms' ? 'check' : 'content_copy' }}
-          </span>
-          <span>{{ copiedKey() === 'llms' ? '已複製' : '複製' }}</span>
-        </button>
-      </div>
-
-      <button type="button" class="btn-secondary" (click)="copyText('mcpJson', mcpConfigJson())">
-        <span class="material-symbols-rounded" aria-hidden="true">
-          {{ copiedKey() === 'mcpJson' ? 'check' : 'data_object' }}
-        </span>
-        <span>{{ copiedKey() === 'mcpJson' ? '已複製 MCP 設定 JSON' : '複製 MCP 設定 JSON' }}</span>
-      </button>
     </section>
 
     <div class="divider"></div>
@@ -71,7 +123,7 @@
           aria-label="權杖名稱"
           [formControl]="nameControl"
           [class.has-error]="nameError() !== null"
-          placeholder="例如：Claude Desktop、Cursor"
+          placeholder="例如：Antigravity、Claude Desktop"
           (input)="nameError.set(null)"
         />
         <button type="submit" class="btn-primary" [disabled]="creating()">
@@ -79,6 +131,43 @@
           <span>{{ creating() ? '建立中...' : '建立權杖' }}</span>
         </button>
       </form>
+
+      <div class="token-options">
+        <div class="scope-group" role="group" aria-label="權限範圍">
+          <button
+            type="button"
+            class="preset-btn"
+            [class.active]="scopePreset() === 'readonly'"
+            (click)="scopePreset.set('readonly')"
+          >
+            唯讀查詢 (建議)
+          </button>
+          <button
+            type="button"
+            class="preset-btn"
+            [class.active]="scopePreset() === 'full'"
+            (click)="scopePreset.set('full')"
+          >
+            完整讀寫
+          </button>
+        </div>
+
+        <label class="expiry-select-wrap">
+          <span class="expiry-label">效期</span>
+          <select
+            aria-label="權杖效期"
+            [ngModel]="expiryOption()"
+            (ngModelChange)="expiryOption.set($event)"
+            name="expiryOption"
+          >
+            <option value="never">永不過期</option>
+            <option value="30">30 天</option>
+            <option value="90">90 天</option>
+            <option value="365">1 年</option>
+          </select>
+        </label>
+      </div>
+
       @if (nameError(); as err) {
         <p class="field-error">{{ err }}</p>
       }
@@ -113,19 +202,53 @@
           @for (tok of activeTokens(); track tok.id) {
             <div class="token-row">
               <div class="token-info">
-                <strong class="token-name">{{ tok.name }}</strong>
+                <div class="token-title-row">
+                  <strong class="token-name">{{ tok.name }}</strong>
+                  <span
+                    class="scope-badge"
+                    [class.scope-write]="!isReadOnlyToken(tok)"
+                  >
+                    {{ scopeSummaryLabel(tok) }}
+                  </span>
+                </div>
                 <span class="token-meta">
-                  {{ tok.token_prefix }}… · {{ tok.created_at.slice(0, 10) }}
+                  {{ tok.token_prefix }}… · 建立 {{ tok.created_at.slice(0, 10) }}
+                  · 最近使用 {{ tok.last_used_at ? tok.last_used_at.slice(0, 10) : '尚未使用' }}
+                  @if (tok.expires_at) {
+                    · 到期 {{ tok.expires_at.slice(0, 10) }}
+                  }
                 </span>
               </div>
-              <button
-                type="button"
-                class="revoke-btn"
-                [disabled]="revokingId() === tok.id"
-                (click)="revokeToken(tok)"
-              >
-                {{ revokingId() === tok.id ? '撤銷中...' : '撤銷' }}
-              </button>
+
+              @if (confirmingRevokeId() === tok.id) {
+                <div class="revoke-confirm-group">
+                  <button
+                    type="button"
+                    class="revoke-confirm-btn"
+                    [disabled]="revokingId() === tok.id"
+                    (click)="confirmRevoke(tok)"
+                  >
+                    {{ revokingId() === tok.id ? '撤銷中...' : '確認撤銷' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="cancel-btn"
+                    [disabled]="revokingId() === tok.id"
+                    (click)="cancelRevoke()"
+                  >
+                    取消
+                  </button>
+                </div>
+              } @else {
+                <button
+                  type="button"
+                  class="revoke-btn"
+                  [disabled]="revokingId() === tok.id"
+                  (click)="requestRevoke(tok)"
+                >
+                  撤銷
+                </button>
+              }
             </div>
           }
         </div>

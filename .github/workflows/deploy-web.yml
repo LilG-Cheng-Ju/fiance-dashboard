@@ -40,20 +40,16 @@ jobs:
           npx ng test --watch=false
           npm run build
 
-      - name: Check Firebase Hosting secret
-        id: secret_check
+      - name: Verify Firebase Hosting secret
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           if [ -z "$FIREBASE_SA" ]; then
-            echo "has_secret=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::FIREBASE_SERVICE_ACCOUNT is not configured; skipping Firebase Hosting deploy."
-          else
-            echo "has_secret=true" >> "$GITHUB_OUTPUT"
+            echo "::error::FIREBASE_SERVICE_ACCOUNT secret is required for Firebase Hosting deployment."
+            exit 1
           fi
 
       - name: Deploy to Firebase Hosting (live)
-        if: steps.secret_check.outputs.has_secret == 'true'
         uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

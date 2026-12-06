@@ -1,16 +1,18 @@
 """Asset lifecycle management and asynchronous logo enrichment."""
 
 import logging
-from datetime import datetime
+from collections.abc import Callable
 
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models, schemas
+from src.core.time import utcnow
 from src.database import SessionLocal
 from src.services.funding_ledger import apply_funding_deduction
 from src.services.inventory_accounting import compute_initial_valuation
-from src.services.market import get_stock_profile
+from src.services.market import get_stock_profile, sanitize_external_http_url
 
 logger = logging.getLogger(__name__)
 
@@ -21,10 +23,10 @@ class AssetService:
     @staticmethod
     def get_assets(db: Session, current_user: str) -> list[models.Asset]:
         """Return all assets owned by the given user."""
-        return (
-            db.query(models.Asset)
-            .filter(models.Asset.user_id == current_user)
-            .all()
+        return list(
+            db.scalars(
+                select(models.Asset).where(models.Asset.user_id == current_user)
+            ).all()
         )
 
     @staticmethod
@@ -43,7 +45,7 @@ class AssetService:
                 )
             )
 
-            tx_time = asset_in.transaction_time or datetime.now()
+            tx_time = asset_in.transaction_time or utcnow()
             related_tx_id: int | None = None
             if asset_in.source_asset_id:
                 deduct_amount = (
@@ -118,10 +120,11 @@ class AssetService:
         current_user: str,
     ) -> models.Asset:
         """Update editable asset fields for an owned asset."""
-        asset = (
-            db.query(models.Asset)
-            .filter(models.Asset.id == asset_id, models.Asset.user_id == current_user)
-            .first()
+        asset = db.scalar(
+            select(models.Asset).where(
+                models.Asset.id == asset_id,
+                models.Asset.user_id == current_user,
+            )
         )
         if not asset:
             raise HTTPException(status_code=404, detail="Asset not found")
@@ -137,10 +140,11 @@ class AssetService:
     @staticmethod
     def delete_asset(db: Session, asset_id: int, current_user: str) -> None:
         """Delete an owned asset and cascade-delete its transactions."""
-        asset = (
-            db.query(models.Asset)
-            .filter(models.Asset.id == asset_id, models.Asset.user_id == current_user)
-            .first()
+        asset = db.scalar(
+            select(models.Asset).where(
+                models.Asset.id == asset_id,
+                models.Asset.user_id == current_user,
+            )
         )
         if not asset:
             raise HTTPException(status_code=404, detail="Asset not found")
@@ -149,11 +153,16 @@ class AssetService:
         db.commit()
 
     @staticmethod
-    def fetch_and_update_logo(asset_id: int) -> None:
-        """Background task populating website and logo_url metadata for a stock."""
-        db = SessionLocal()
+    def fetch_and_update_logo(
+        asset_id: int,
+        session_factory: Callable[[], Session] = SessionLocal,
+    ) -> None:
+        """Background task populating sanitized website and logo_url metadata."""
+        db = session_factory()
         try:
-            asset = db.query(models.Asset).filter(models.Asset.id == asset_id).first()
+            asset = db.scalar(
+                select(models.Asset).where(models.Asset.id == asset_id)
+            )
             if not asset or not asset.symbol:
                 return
 
@@ -172,8 +181,8 @@ class AssetService:
             if not profile:
                 return
 
-            meta_data["website"] = profile.get("website")
-            meta_data["logo_url"] = profile.get("logo_url")
+            meta_data["website"] = sanitize_external_http_url(profile.get("website"))
+            meta_data["logo_url"] = sanitize_external_http_url(profile.get("logo_url"))
             asset.meta_data = meta_data
             db.commit()
         finally:

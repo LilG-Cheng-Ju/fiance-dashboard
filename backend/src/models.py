@@ -2,7 +2,7 @@
 
 import enum
 import uuid
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -16,10 +16,12 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    true,
 )
 from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from src.core.time import utcnow
 from src.database import Base
 
 
@@ -103,7 +105,7 @@ class Transaction(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     asset_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("assets.id"), nullable=True
+        Integer, ForeignKey("assets.id"), nullable=True, index=True
     )
     user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
     transaction_type: Mapped[TransactionType] = mapped_column(
@@ -120,7 +122,7 @@ class Transaction(Base):
     note: Mapped[str | None] = mapped_column(String, nullable=True)
     related_transaction_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     transaction_date: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now, nullable=True
+        DateTime, default=utcnow, nullable=True
     )
 
     asset: Mapped["Asset | None"] = relationship("Asset", back_populates="transactions")
@@ -138,11 +140,14 @@ class User(Base):
     role: Mapped[UserRole] = mapped_column(
         Enum(UserRole), nullable=False, default=UserRole.USER
     )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=true()
+    )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now, nullable=True
+        DateTime, default=utcnow, nullable=True
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now, onupdate=datetime.now, nullable=True
+        DateTime, default=utcnow, onupdate=utcnow, nullable=True
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     has_seen_friend_code_prompt: Mapped[bool] = mapped_column(
@@ -163,11 +168,11 @@ class FriendCode(Base):
     code: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
     is_used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     used_by_uid: Mapped[str | None] = mapped_column(
-        String, ForeignKey("users.uid"), nullable=True
+        String, ForeignKey("users.uid"), nullable=True, index=True
     )
     used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.now, nullable=True
+        DateTime, default=utcnow, nullable=True
     )
 
     used_by_user: Mapped["User | None"] = relationship(
@@ -221,5 +226,5 @@ class ApiToken(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
-        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+        default=utcnow,
     )

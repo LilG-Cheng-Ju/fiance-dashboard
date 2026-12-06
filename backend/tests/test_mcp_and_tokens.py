@@ -537,7 +537,7 @@ def test_remote_mcp_lifecycle_tools_scopes_and_idor(
         )
         assert notif.status_code == 202
 
-        # tools/list returns all 8 expected tools.
+        # tools/list returns all 13 expected tools.
         tools_body = _mcp_post(
             client, alice_pat, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
         )
@@ -547,10 +547,15 @@ def test_remote_mcp_lifecycle_tools_scopes_and_idor(
             "list_assets",
             "create_asset",
             "update_asset",
+            "delete_asset",
             "list_snapshots",
             "capture_snapshot",
             "list_asset_transactions",
             "add_transaction",
+            "delete_transaction",
+            "get_stock_price",
+            "get_exchange_rate",
+            "get_user_profile",
         }
         assert tool_names == expected_tools
 
@@ -1024,3 +1029,182 @@ def test_mcp_ephemeral_fallback_without_lifespan_and_llms_txt_and_cors() -> None
         assert "mcp-protocol-version" in allow_hdrs
     finally:
         _close_client(client, session, engine, entered_lifespan=False)
+
+
+def test_gpt_openapi_schema_new_mcp_tools_annotations_and_rate_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _app, session, engine = _build_client(
+        Settings(
+            app_env="PROD",
+            rate_limit_enabled=True,
+            rate_limit_market_per_min=1,
+        )
+    )
+    try:
+        # 1. /gpt-openapi.json is public and active even in PROD, pruned, <=30 ops.
+        assert client.get("/openapi.json").status_code == 404
+        gpt_resp = client.get(
+            "/gpt-openapi.json", headers={"X-Forwarded-Proto": "https"}
+        )
+        assert gpt_resp.status_code == 200
+        spec = gpt_resp.json()
+        assert spec["servers"][0]["url"].startswith("https://")
+        assert "HTTPBearer" in spec["components"]["securitySchemes"]
+
+        paths = spec["paths"]
+        assert "/api/assets/" in paths
+        assert "/api/transactions" in paths
+        assert "/api/snapshots" in paths
+        assert "/api/users/me" in paths
+        assert "/api/market/stock/{ticker}" in paths
+        for forbidden in (
+            "/api/tokens",
+            "/api/snapshots/capture-all",
+            "/api/users",
+            "/api/users/{uid}/role",
+            "/api/users/me/mark-prompt-seen",
+            "/api/friend-codes/redeem",
+        ):
+            assert forbidden not in paths
+
+        http_methods = {"get", "post", "patch", "put", "delete"}
+        op_count = sum(
+            1
+            for item in paths.values()
+            for method in item
+            if method.lower() in http_methods
+        )
+        assert 1 <= op_count <= 30
+        schemas_dict = spec["components"]["schemas"]
+        assert "ApiTokenCreate" not in schemas_dict
+        assert "FriendCodeCreate" not in schemas_dict
+
+        # 2. Mint a full-access PAT and verify 13 MCP tools + ToolAnnotations.
+        user = UserService.create_user(
+            session, "mcp-u1", "mcpu1@example.com", models.UserRole.USER
+        )
+        plaintext, prefix, token_hash = generate_personal_token()
+        session.add(
+            models.ApiToken(
+                user_id=user.uid,
+                name="mcp-full",
+                token_prefix=prefix,
+                token_hash=token_hash,
+                scopes=list(ALL_SCOPES),
+            )
+        )
+        session.commit()
+        pat_hdrs = {"Authorization": f"Bearer {plaintext}"}
+
+        tools_list = _mcp_post(
+            client,
+            pat_hdrs,
+            {"jsonrpc": "2.0", "id": 100, "method": "tools/list"},
+        )
+        tools_by_name = {
+            t["name"]: t for t in tools_list["result"]["tools"]
+        }
+        assert len(tools_by_name) == 13
+        assert tools_by_name["get_user_profile"]["annotations"]["readOnlyHint"] is True
+        assert tools_by_name["delete_asset"]["annotations"]["destructiveHint"] is True
+        assert (
+            tools_by_name["delete_transaction"]["annotations"]["destructiveHint"]
+            is True
+        )
+
+        # 3. Test new MCP tools: get_user_profile, update_asset(region/note), deletes.
+        profile_res, profile_err = _mcp_tool_call(
+            client, pat_hdrs, "get_user_profile", {}, req_id=101
+        )
+        assert profile_err is False
+        assert profile_res["uid"] == "mcp-u1"
+
+        created_asset, _ = _mcp_tool_call(
+            client,
+            pat_hdrs,
+            "create_asset",
+            {
+                "name": "TSMC",
+                "asset_type": "STOCK",
+                "currency": "TWD",
+                "symbol": "2330",
+                "initial_quantity": 10.0,
+                "initial_total_cost": 10000.0,
+                "region": "TW",
+            },
+            req_id=102,
+        )
+        asset_id = created_asset["id"]
+
+        updated_asset, update_err = _mcp_tool_call(
+            client,
+            pat_hdrs,
+            "update_asset",
+            {"asset_id": asset_id, "region": "US", "note": "long term"},
+            req_id=103,
+        )
+        assert update_err is False
+        assert updated_asset["meta_data"]["region"] == "US"
+        assert updated_asset["meta_data"]["note"] == "long term"
+
+        tx_list, _ = _mcp_tool_call(
+            client,
+            pat_hdrs,
+            "list_asset_transactions",
+            {"asset_id": asset_id},
+            req_id=104,
+        )
+        tx_id = tx_list["items"][0]["id"]
+        del_tx_res, del_tx_err = _mcp_tool_call(
+            client,
+            pat_hdrs,
+            "delete_transaction",
+            {"transaction_id": tx_id},
+            req_id=105,
+        )
+        assert del_tx_err is False
+        assert del_tx_res["deleted_transaction_id"] == tx_id
+
+        del_asset_res, del_asset_err = _mcp_tool_call(
+            client, pat_hdrs, "delete_asset", {"asset_id": asset_id}, req_id=106
+        )
+        assert del_asset_err is False
+        assert del_asset_res["deleted_asset_id"] == asset_id
+
+        # 4. Market MCP tools + per-user rate limit (limit=1 -> second call fails).
+        monkeypatch.setattr(
+            market,
+            "get_stock_data",
+            lambda ticker, region="US": {
+                "symbol": f"{ticker}.{region}",
+                "price": 123.45,
+                "currency": "USD",
+            },
+        )
+        monkeypatch.setattr(
+            market,
+            "get_exchange_rate",
+            lambda from_curr, to_curr: 31.5,
+        )
+        quote_res, quote_err = _mcp_tool_call(
+            client,
+            pat_hdrs,
+            "get_stock_price",
+            {"ticker": "AAPL", "region": "US"},
+            req_id=107,
+        )
+        assert quote_err is False
+        assert quote_res["price"] == 123.45
+
+        rate_res, rate_err = _mcp_tool_call(
+            client,
+            pat_hdrs,
+            "get_exchange_rate",
+            {"from_currency": "USD", "to_currency": "TWD"},
+            req_id=108,
+        )
+        assert rate_err is True
+        assert "Rate limit exceeded" in rate_res["error_text"]
+    finally:
+        _close_client(client, session, engine)
