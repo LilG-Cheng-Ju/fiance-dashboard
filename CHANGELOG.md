@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.1.0 (2026-12-06) — 全新品牌 Growpilot、鋼藍視覺改版與操作體驗升級
+*Growpilot Rebrand, Steel Blue Redesign & UX Upgrade*
+
+- 正式更名為 Growpilot 並換上全新深藍圓環 G 圖示，修正手機主畫面捷徑黑底與分頁圖示顯示
+- 全面改版為克制鋼藍風格，新增深藍總資產淨值主卡、即時資產佔比條，並精簡桌機頂欄與手機底部操作列
+- 修正多幣別圓餅圖符號與報價過期提示，將隱私遮罩延伸至圖表，並全面改用應用內確認對話框與完整鍵盤操作
+
 ## v2.0.2 (2026-12-06) — AI 助理雙介面整合、個人權杖權限與體驗優化
 *AI Assistant Tabs, Scoped Tokens & UX Polish*
 

@@ -1,6 +1,6 @@
 {
-  "name": "g-dashboard",
-  "version": "2.0.2",
+  "name": "growpilot",
+  "version": "2.1.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",

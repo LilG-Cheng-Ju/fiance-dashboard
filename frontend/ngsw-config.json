@@ -28,22 +28,22 @@
     }
   ],
   "appData": {
-    "version": "2.0.2",
+    "version": "2.1.0",
     "date": "2026-12-06",
     "title": {
-      "zh-TW": "AI 助理雙介面整合、個人權杖權限與體驗優化",
-      "en": "AI Assistant Tabs, Scoped Tokens & UX Polish"
+      "zh-TW": "全新品牌 Growpilot、鋼藍視覺改版與操作體驗升級",
+      "en": "Growpilot Rebrand, Steel Blue Redesign & UX Upgrade"
     },
     "changes": {
       "zh-TW": [
-        "AI 助理設定改為「MCP 桌面工具」與「ChatGPT 助理」雙分頁，提供一鍵複製連線提示詞與 OpenAPI Schema",
-        "建立個人權杖支援預設唯讀或完整讀寫權限、效期設定與行內撤銷確認，並擴充即時報價、匯率與資料刪除工具",
-        "精簡右上角頭像選單，點選底部版本號即可直接檢視更新紀錄，同時強化帳號與資料安全保護"
+        "正式更名為 Growpilot 並換上全新深藍圓環 G 圖示，修正手機主畫面捷徑黑底與分頁圖示顯示",
+        "全面改版為克制鋼藍風格，新增深藍總資產淨值主卡、即時資產佔比條，並精簡桌機頂欄與手機底部操作列",
+        "修正多幣別圓餅圖符號與報價過期提示，將隱私遮罩延伸至圖表，並全面改用應用內確認對話框與完整鍵盤操作"
       ],
       "en": [
-        "Redesigned AI assistant setup into MCP Desktop and ChatGPT Assistant tabs with one-click prompts and curated OpenAPI schema",
-        "Added Read-Only/Full-Access presets, optional expiry, and inline revoke confirmation for API tokens, plus live quote, FX, and delete MCP tools",
-        "Streamlined the account menu by opening release notes directly from the version footer, alongside account and data security hardening"
+        "Rebranded to Growpilot with a new deep-navy G-Ring app icon, fixing mobile home-screen backgrounds and browser favicons",
+        "Redesigned the interface in Steel Blue with a dark-navy Net Worth card, live allocation bar, and lighter desktop/mobile navigation",
+        "Fixed multi-currency pie labels and stale quote alerts, extended privacy mode to charts, and replaced browser popups with in-app dialogs"
       ]
     }
   }

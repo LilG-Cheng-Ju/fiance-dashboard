@@ -95,7 +95,7 @@ describe('ReleaseNotesService & ReleaseNotesModalComponent', () => {
       latestVersion: {
         hash: 'new-hash',
         appData: {
-          version: '2.1.0',
+          version: '2.2.0',
           date: '2026-12-20',
           title: {
             'zh-TW': '新增預算追蹤功能',
@@ -113,12 +113,12 @@ describe('ReleaseNotesService & ReleaseNotesModalComponent', () => {
 
     const notice = service.activeNotice();
     expect(notice?.mode).toBe('update-ready');
-    expect(notice?.note?.version).toBe('2.1.0');
+    expect(notice?.note?.version).toBe('2.2.0');
 
     await service.applySwUpdate();
 
-    expect(storedVersionDuringActivate).toBe('2.1.0');
-    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2.1.0');
+    expect(storedVersionDuringActivate).toBe('2.2.0');
+    expect(localStorage.getItem(LAST_SEEN_KEY)).toBe('2.2.0');
     expect(activateUpdateSpy).toHaveBeenCalledTimes(1);
     expect(reloadSpy).toHaveBeenCalledTimes(1);
   });
