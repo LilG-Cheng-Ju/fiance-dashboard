@@ -4,6 +4,7 @@ from collections.abc import Generator
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from src.config.settings import get_settings
@@ -23,6 +24,14 @@ def configure_sqlite_foreign_keys(target_engine: Engine) -> None:
         cursor.close()
 
 
+def postgres_connect_args(database_url: str) -> dict[str, Any]:
+    """Return pooler-safe driver connect_args for PostgreSQL connections."""
+    # SQLAlchemy 2.1 defaults postgresql:// to psycopg v3; disable prepared statements.
+    if make_url(database_url).get_dialect().driver == "psycopg":
+        return {"prepare_threshold": None}
+    return {}
+
+
 def create_engine_from_url(database_url: str) -> Engine:
     """Create a SQLAlchemy engine configured for SQLite or PostgreSQL."""
     if database_url.startswith("sqlite"):
@@ -39,6 +48,7 @@ def create_engine_from_url(database_url: str) -> Engine:
         max_overflow=10,
         pool_pre_ping=True,
         pool_recycle=1800,
+        connect_args=postgres_connect_args(database_url),
     )
 
 

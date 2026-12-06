@@ -17,7 +17,7 @@ from sqlalchemy.pool import StaticPool
 
 from main import create_app
 from src import models
-from src.config.settings import Settings
+from src.config.settings import Settings, get_settings
 from src.core.rate_limit import reset_rate_limiters
 from src.database import Base, configure_sqlite_foreign_keys, get_db
 from src.dependencies.auth import ALL_SCOPES, generate_personal_token, utcnow_naive
@@ -528,7 +528,7 @@ def test_remote_mcp_lifecycle_tools_scopes_and_idor(
             },
         )
         assert init["result"]["serverInfo"]["name"] == "finance-dashboard"
-        assert init["result"]["serverInfo"]["version"] == "2.0.0"
+        assert init["result"]["serverInfo"]["version"] == get_settings().app_version
 
         notif = client.post(
             "/mcp",

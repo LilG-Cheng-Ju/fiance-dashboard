@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 load_dotenv()
 
 from src import models as _models  # noqa: E402, F401
-from src.database import Base  # noqa: E402
+from src.database import Base, postgres_connect_args  # noqa: E402
 
 config = context.config
 
@@ -51,12 +51,14 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = get_url()
+    url = get_url()
+    configuration["sqlalchemy.url"] = url
 
     connectable = engine_from_config(
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=postgres_connect_args(url),
     )
 
     with connectable.connect() as connection:

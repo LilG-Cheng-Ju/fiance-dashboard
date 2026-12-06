@@ -20,7 +20,13 @@ from main import create_app
 from src import models, schemas
 from src.config.settings import Settings
 from src.core.rate_limit import SlidingWindowRateLimiter, reset_rate_limiters
-from src.database import Base, configure_sqlite_foreign_keys, get_db
+from src.database import (
+    Base,
+    configure_sqlite_foreign_keys,
+    create_engine_from_url,
+    get_db,
+    postgres_connect_args,
+)
 from src.dependencies.auth import AuthContext, AuthMethod, require_auth_context
 from src.services import market
 from src.services.asset_service import AssetService
@@ -828,4 +834,31 @@ def test_non_ascii_secrets_and_bearer_tokens_fail_closed_without_500(
         assert auth_resp.status_code == 401
     finally:
         _close_isolated_client(dev_client, session, engine)
+
+
+def test_create_engine_from_psycopg_url_and_case_insensitive_app_env() -> None:
+    for url in (
+        "postgresql://user:pass@localhost:6543/db",
+        "postgresql+psycopg://user:pass@localhost:6543/db",
+    ):
+        assert postgres_connect_args(url) == {"prepare_threshold": None}
+        pg_engine = create_engine_from_url(url)
+        try:
+            assert pg_engine.dialect.name == "postgresql"
+            assert pg_engine.dialect.driver == "psycopg"
+        finally:
+            pg_engine.dispose()
+
+    psycopg2_url = "postgresql+psycopg2://user:pass@localhost:6543/db"
+    assert postgres_connect_args(psycopg2_url) == {}
+    pg2_engine = create_engine_from_url(psycopg2_url)
+    try:
+        assert pg2_engine.dialect.driver == "psycopg2"
+    finally:
+        pg2_engine.dispose()
+
+    prod_settings = Settings.model_validate({"app_env": "prod"})
+    assert prod_settings.app_env == "PROD"
+    dev_settings = Settings.model_validate({"app_env": " dev "})
+    assert dev_settings.app_env == "DEV"
 
