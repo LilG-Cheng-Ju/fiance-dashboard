@@ -28,20 +28,22 @@
     }
   ],
   "appData": {
-    "version": "2.0.1",
-    "date": "2026-12-05",
+    "version": "2.0.2",
+    "date": "2026-12-06",
     "title": {
-      "zh-TW": "雲端資料庫連線與部署穩定度修正",
-      "en": "Cloud Database Connectivity & Deployment Fix"
+      "zh-TW": "AI 助理雙介面整合、個人權杖權限與體驗優化",
+      "en": "AI Assistant Tabs, Scoped Tokens & UX Polish"
     },
     "changes": {
       "zh-TW": [
-        "補齊新版雲端資料庫連線驅動支援，確保後端服務升級與自動遷移順暢啟動",
-        "完善雲端部署權限說明，讓前後端自動發版流程更穩定可靠"
+        "AI 助理設定改為「MCP 桌面工具」與「ChatGPT 助理」雙分頁，提供一鍵複製連線提示詞與 OpenAPI Schema",
+        "建立個人權杖支援預設唯讀或完整讀寫權限、效期設定與行內撤銷確認，並擴充即時報價、匯率與資料刪除工具",
+        "精簡右上角頭像選單，點選底部版本號即可直接檢視更新紀錄，同時強化帳號與資料安全保護"
       ],
       "en": [
-        "Added PostgreSQL psycopg v3 driver and connection-pooler compatibility for cloud startup",
-        "Updated cloud deployment permission guides for smoother automated releases"
+        "Redesigned AI assistant setup into MCP Desktop and ChatGPT Assistant tabs with one-click prompts and curated OpenAPI schema",
+        "Added Read-Only/Full-Access presets, optional expiry, and inline revoke confirmation for API tokens, plus live quote, FX, and delete MCP tools",
+        "Streamlined the account menu by opening release notes directly from the version footer, alongside account and data security hardening"
       ]
     }
   }

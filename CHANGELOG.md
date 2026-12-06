@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.0.2 (2026-12-06) — AI 助理雙介面整合、個人權杖權限與體驗優化
+*AI Assistant Tabs, Scoped Tokens & UX Polish*
+
+- AI 助理設定改為「MCP 桌面工具」與「ChatGPT 助理」雙分頁，提供一鍵複製連線提示詞與 OpenAPI Schema
+- 建立個人權杖支援預設唯讀或完整讀寫權限、效期設定與行內撤銷確認，並擴充即時報價、匯率與資料刪除工具
+- 精簡右上角頭像選單，點選底部版本號即可直接檢視更新紀錄，同時強化帳號與資料安全保護
+
 ## v2.0.1 (2026-12-05) — 雲端資料庫連線與部署穩定度修正
 *Cloud Database Connectivity & Deployment Fix*
 
