@@ -34,6 +34,7 @@ export class LoginComponent {
   readonly authMode = signal<AuthMode>('signin');
   readonly submitted = signal(false);
   readonly showServerError = signal(false);
+  private readonly formRevision = signal(0);
 
   readonly nameBlurred = signal(false);
   readonly emailBlurred = signal(false);
@@ -52,6 +53,7 @@ export class LoginComponent {
   }
 
   readonly nameError = computed(() => {
+    this.formRevision();
     if (this.isLoginMode()) {
       return null;
     }
@@ -64,6 +66,7 @@ export class LoginComponent {
   });
 
   readonly emailError = computed(() => {
+    this.formRevision();
     const val = this.f.email.value.trim();
     const shouldShow = this.submitted() || (this.emailBlurred() && val.length > 0);
     if (!shouldShow || this.f.email.valid) {
@@ -76,6 +79,7 @@ export class LoginComponent {
   });
 
   readonly passwordError = computed(() => {
+    this.formRevision();
     const val = this.f.password.value;
     const shouldShow = this.submitted() || (this.passwordBlurred() && val.length > 0);
     if (!shouldShow || this.f.password.valid) {
@@ -107,12 +111,14 @@ export class LoginComponent {
     if (trimmed.length > 0) {
       this.emailBlurred.set(true);
     }
+    this.bumpRevision();
   }
 
   onPasswordBlur(): void {
     if (this.f.password.value.length > 0) {
       this.passwordBlurred.set(true);
     }
+    this.bumpRevision();
   }
 
   onNameBlur(): void {
@@ -123,12 +129,12 @@ export class LoginComponent {
     if (trimmed.length > 0) {
       this.nameBlurred.set(true);
     }
+    this.bumpRevision();
   }
 
   onFieldInput(): void {
     this.showServerError.set(false);
-    // Re-trigger signal evaluation when typing fixes an error.
-    this.submitted.update((v) => v);
+    this.bumpRevision();
   }
 
   async onSubmit(): Promise<void> {
@@ -144,6 +150,7 @@ export class LoginComponent {
     this.f.displayName.setValue(displayName, { emitEvent: false });
     this.submitted.set(true);
     this.authForm.markAllAsTouched();
+    this.bumpRevision();
 
     if (!this.isLoginMode() && displayName.length === 0) {
       this.displayNameInput()?.nativeElement.focus();
@@ -177,6 +184,10 @@ export class LoginComponent {
     void this.authStore.loginWithGoogle();
   }
 
+  private bumpRevision(): void {
+    this.formRevision.update((v) => v + 1);
+  }
+
   private resetValidationState(): void {
     this.submitted.set(false);
     this.showServerError.set(false);
@@ -184,5 +195,6 @@ export class LoginComponent {
     this.emailBlurred.set(false);
     this.passwordBlurred.set(false);
     this.authForm.reset();
+    this.bumpRevision();
   }
 }

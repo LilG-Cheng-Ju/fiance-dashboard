@@ -33,8 +33,8 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-4);
+  justify-content: center;
+  gap: var(--space-5);
   padding: var(--space-5) var(--space-4);
 }
 
@@ -73,7 +73,7 @@
 
 .hero-headline {
   margin: 0 0 var(--space-1);
-  font-size: 1.4rem;
+  font-size: var(--fs-h1);
   font-weight: 600;
   line-height: 1.25;
   text-wrap: balance;
@@ -84,14 +84,6 @@
   font-size: var(--fs-sm);
   opacity: 0.84;
   line-height: 1.5;
-}
-
-.terminal-index {
-  display: none;
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
-  letter-spacing: 0.12em;
-  opacity: 0.6;
 }
 
 .form-pane {
@@ -117,7 +109,7 @@
 
   h1 {
     margin: 0 0 var(--space-1);
-    font-size: 1.375rem;
+    font-size: var(--fs-h1);
     font-weight: 600;
     color: var(--color-text-primary);
     text-wrap: balance;
@@ -270,25 +262,23 @@
   }
 
   .visual-overlay {
+    justify-content: space-between;
     gap: var(--space-5);
     padding: var(--space-6) 44px;
   }
 
   .visual-main {
     gap: var(--space-5);
+    margin: auto 0;
   }
 
   .hero-headline {
-    font-size: 1.875rem;
+    font-size: var(--fs-kpi);
     margin-bottom: var(--space-2);
   }
 
   .hero-tagline {
     font-size: var(--fs-body);
-  }
-
-  .terminal-index {
-    display: block;
   }
 }
 

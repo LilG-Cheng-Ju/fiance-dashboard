@@ -42,8 +42,6 @@
 
         <app-login-showcase />
       </div>
-
-      <div class="terminal-index">PORTFOLIO · MULTI-CURRENCY FX · LEDGER · SNAPSHOT</div>
     </div>
   </section>
 
@@ -57,23 +55,21 @@
         </p>
       </div>
 
-      <div class="mode-tabs" role="tablist" aria-label="驗證模式切換">
+      <div class="mode-tabs" role="group" aria-label="驗證模式切換">
         <button
           type="button"
-          role="tab"
           class="mode-tab"
           [class.active]="isLoginMode()"
-          [attr.aria-selected]="isLoginMode()"
+          [attr.aria-pressed]="isLoginMode()"
           (click)="switchMode('signin')"
         >
           登入
         </button>
         <button
           type="button"
-          role="tab"
           class="mode-tab"
           [class.active]="!isLoginMode()"
-          [attr.aria-selected]="!isLoginMode()"
+          [attr.aria-pressed]="!isLoginMode()"
           (click)="switchMode('signup')"
         >
           註冊

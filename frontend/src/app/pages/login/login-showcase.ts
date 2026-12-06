@@ -5,7 +5,11 @@ import {
   effect,
   signal,
 } from '@angular/core';
-import { formatCurrencyAmount, formatSignedNumber, getPolaritySymbol } from '../../core/utils/format.utils';
+import {
+  formatCurrencyAmount,
+  formatSignedNumber,
+  getPolaritySymbol,
+} from '../../core/utils/format.utils';
 
 interface ShowcaseAllocation {
   readonly label: string;
@@ -17,7 +21,8 @@ interface ShowcaseLedgerRow {
   readonly symbol: string;
   readonly name: string;
   readonly action: string;
-  readonly amount: string;
+  readonly amount: number;
+  readonly currency: string;
 }
 
 interface ShowcaseSlide {
@@ -45,9 +50,9 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
       { label: '加密貨幣', percent: 14, tone: 'other' },
     ],
     ledger: [
-      { symbol: '2330.TW', name: '台積電', action: '買入', amount: 'TWD 105,200' },
-      { symbol: '0050.TW', name: '元大台灣50', action: '買入', amount: 'TWD 38,400' },
-      { symbol: 'TWD', name: '高利活存帳戶', action: '存入', amount: 'TWD 50,000' },
+      { symbol: '2330.TW', name: '台積電', action: '買入', amount: 105200, currency: 'TWD' },
+      { symbol: '0050.TW', name: '元大台灣50', action: '買入', amount: 38400, currency: 'TWD' },
+      { symbol: 'TWD', name: '高利活存帳戶', action: '存入', amount: 50000, currency: 'TWD' },
     ],
   },
   {
@@ -63,9 +68,9 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
       { label: '美元現金', percent: 15, tone: 'cash' },
     ],
     ledger: [
-      { symbol: 'VTI', name: 'Vanguard Total Stock', action: '買入', amount: 'USD 2,840.00' },
-      { symbol: 'AAPL', name: 'Apple Inc.', action: '買入', amount: 'USD 1,420.50' },
-      { symbol: 'USD', name: '外幣交割戶', action: '存入', amount: 'USD 3,000.00' },
+      { symbol: 'VTI', name: 'Vanguard Total Stock', action: '買入', amount: 2840, currency: 'USD' },
+      { symbol: 'AAPL', name: 'Apple Inc.', action: '買入', amount: 1420.5, currency: 'USD' },
+      { symbol: 'USD', name: '外幣交割戶', action: '存入', amount: 3000, currency: 'USD' },
     ],
   },
   {
@@ -80,9 +85,9 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
       { label: '日圓現金', percent: 46, tone: 'cash' },
     ],
     ledger: [
-      { symbol: '7203.T', name: 'Toyota Motor', action: '買入', amount: 'JPY 485,000' },
-      { symbol: 'JPY', name: '旅日外幣帳戶', action: '轉帳', amount: 'JPY 200,000' },
-      { symbol: '8058.T', name: 'Mitsubishi Corp', action: '賣出', amount: 'JPY 162,400' },
+      { symbol: '7203.T', name: 'Toyota Motor', action: '買入', amount: 485000, currency: 'JPY' },
+      { symbol: 'JPY', name: '旅日外幣帳戶', action: '轉帳', amount: 200000, currency: 'JPY' },
+      { symbol: '8058.T', name: 'Mitsubishi Corp', action: '賣出', amount: 162400, currency: 'JPY' },
     ],
   },
 ];
@@ -93,7 +98,13 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="showcase-stage">
+    <div
+      class="showcase-stage"
+      (mouseenter)="isPaused.set(true)"
+      (mouseleave)="isPaused.set(false)"
+      (focusin)="isPaused.set(true)"
+      (focusout)="onStageFocusOut($event)"
+    >
       @for (slide of [activeSlide()]; track slide.code) {
         <div class="terminal-card showcase-fade">
           <div class="terminal-head">
@@ -136,7 +147,7 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
           <div class="ledger-preview">
             <div class="ledger-title">最近帳本明細</div>
             <ul class="ledger-list">
-              @for (row of slide.ledger; track row.symbol + row.action) {
+              @for (row of formattedLedger(); track row.symbol + row.action) {
                 <li class="ledger-row">
                   <div class="row-left">
                     <span class="row-symbol">{{ row.symbol }}</span>
@@ -144,7 +155,7 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
                   </div>
                   <div class="row-right">
                     <span class="action-pill">{{ row.action }}</span>
-                    <span class="row-amount tabular-nums">{{ row.amount }}</span>
+                    <span class="row-amount tabular-nums">{{ row.formattedAmount }}</span>
                   </div>
                 </li>
               }
@@ -153,14 +164,13 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
         </div>
       }
 
-      <div class="showcase-switcher" role="tablist" aria-label="範例投資組合切換">
+      <div class="showcase-switcher" role="group" aria-label="範例投資組合切換">
         @for (slide of slides; track slide.code; let idx = $index) {
           <button
             type="button"
-            role="tab"
             class="switch-tab"
             [class.active]="activeSlideIndex() === idx"
-            [attr.aria-selected]="activeSlideIndex() === idx"
+            [attr.aria-pressed]="activeSlideIndex() === idx"
             (click)="selectSlide(idx)"
           >
             {{ slide.code }} · {{ slide.label }}
@@ -435,7 +445,6 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
         background-color: var(--color-accent-soft);
         border-color: var(--color-accent);
         color: var(--color-accent-ink);
-        font-weight: 600;
       }
 
       @media (hover: hover) {
@@ -464,7 +473,8 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
 export class LoginShowcaseComponent {
   protected readonly slides = SHOWCASE_SLIDES;
   protected readonly activeSlideIndex = signal(0);
-  private readonly rotationSeed = signal(0);
+  protected readonly rotationStopped = signal(false);
+  protected readonly isPaused = signal(false);
 
   protected readonly activeSlide = computed(
     () => this.slides[this.activeSlideIndex()] ?? this.slides[0],
@@ -486,12 +496,20 @@ export class LoginShowcaseComponent {
 
   protected readonly pnlSymbol = computed(() => getPolaritySymbol(this.activeSlide().pnl));
 
+  protected readonly formattedLedger = computed(() =>
+    this.activeSlide().ledger.map((row) => ({
+      ...row,
+      formattedAmount: formatCurrencyAmount(row.amount, row.currency),
+    })),
+  );
+
   constructor() {
     effect((onCleanup) => {
-      this.rotationSeed();
       if (
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        this.rotationStopped() ||
+        this.isPaused() ||
+        (typeof window !== 'undefined' &&
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
       ) {
         return;
       }
@@ -508,6 +526,15 @@ export class LoginShowcaseComponent {
 
   protected selectSlide(index: number): void {
     this.activeSlideIndex.set(index);
-    this.rotationSeed.update((s) => s + 1);
+    // Stop auto-rotation permanently once the user explicitly picks a preview.
+    this.rotationStopped.set(true);
+  }
+
+  protected onStageFocusOut(event: FocusEvent): void {
+    const current = event.currentTarget as HTMLElement | null;
+    const related = event.relatedTarget as Node | null;
+    if (!current || !related || !current.contains(related)) {
+      this.isPaused.set(false);
+    }
   }
 }
