@@ -209,11 +209,19 @@
     }
   }
 
-  $types: 'stock', 'cash', 'crypto', 'gold', 'liability', 'pending', 'credit_card';
-  @each $type in $types {
+  $type-token-map: (
+    'stock': var(--color-asset-stock),
+    'cash': var(--color-asset-cash),
+    'crypto': var(--color-asset-crypto),
+    'gold': var(--color-asset-gold),
+    'liability': var(--color-asset-liability),
+    'pending': var(--color-asset-pending),
+    'credit_card': var(--color-asset-credit-card),
+  );
+  @each $type, $token in $type-token-map {
     &.type-#{$type} {
       .card-header .status-badge .type-dot {
-        background-color: rgb(var(--theme-#{$type}-rgb));
+        background-color: $token;
       }
     }
   }

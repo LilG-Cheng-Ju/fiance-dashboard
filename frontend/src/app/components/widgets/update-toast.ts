@@ -13,7 +13,6 @@ export class UpdateToastComponent {
   readonly mode = input.required<'update-ready' | 'whats-new'>();
   readonly note = input<ReleaseNoteEntry | null>(null);
   readonly applying = input(false);
-  readonly locale = input<'zh-TW' | 'en'>('zh-TW');
 
   readonly reloadRequested = output<void>();
   readonly changelogRequested = output<void>();
@@ -24,11 +23,10 @@ export class UpdateToastComponent {
     if (!entry) {
       return null;
     }
-    const loc = this.locale();
     return {
       version: entry.version,
-      title: entry.title[loc],
-      changes: entry.changes[loc].slice(0, 3),
+      title: entry.title['zh-TW'],
+      changes: entry.changes['zh-TW'].slice(0, 3),
     };
   });
 }

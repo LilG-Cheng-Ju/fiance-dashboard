@@ -13,8 +13,37 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-html.theme-switching * {
-  transition: none;
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition-duration: 0ms;
+}
+
+.growpilot-dialog-backdrop {
+  background-color: var(--color-scrim);
+}
+
+.growpilot-dialog-panel {
+  max-width: min(92vw, 100%);
+  max-height: 90dvh;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overscroll-behavior: contain;
+  animation: dialog-slide-up 240ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+@keyframes dialog-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 :focus-visible {
@@ -272,5 +301,11 @@ html.theme-switching * {
   .skeleton {
     animation: none;
     opacity: 1;
+  }
+
+  .growpilot-dialog-panel {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
 }

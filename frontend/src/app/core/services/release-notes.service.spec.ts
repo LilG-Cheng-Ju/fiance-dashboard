@@ -123,7 +123,7 @@ describe('ReleaseNotesService & ReleaseNotesModalComponent', () => {
     expect(reloadSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('renders v2.0.0 in ReleaseNotesModalComponent, marks current version seen, and switches language', () => {
+  it('renders unified zh-TW release notes in ReleaseNotesModalComponent and marks current version seen', () => {
     localStorage.setItem(LAST_SEEN_KEY, '0.8.1-beta');
     TestBed.configureTestingModule({
       imports: [ReleaseNotesModalComponent],
@@ -147,17 +147,8 @@ describe('ReleaseNotesService & ReleaseNotesModalComponent', () => {
     expect(host.textContent).toContain('v2.0.0');
     expect(host.textContent).toContain('最新');
     expect(host.textContent).toContain(LATEST_RELEASE_NOTE.title['zh-TW']);
+    expect(host.querySelector('.lang-pill')).toBeNull();
     expect(service.hasUnseenRelease()).toBe(false);
     expect(localStorage.getItem(LAST_SEEN_KEY)).toBe(APP_VERSION);
-
-    const enBtn = Array.from(host.querySelectorAll('.lang-btn')).find(
-      (btn) => btn.textContent?.trim() === 'EN',
-    ) as HTMLButtonElement | undefined;
-    expect(enBtn).toBeDefined();
-    enBtn?.click();
-    fixture.detectChanges();
-
-    expect(host.textContent).toContain('Latest');
-    expect(host.textContent).toContain(LATEST_RELEASE_NOTE.title.en);
   });
 });

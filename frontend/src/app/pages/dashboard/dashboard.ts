@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
-import { CommonModule, DOCUMENT } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { AssetCollectionComponent } from '../../components/cards/asset-collection';
 import { TotalWealthCard } from '../../components/cards/total-wealth-card';
 import { TrendCardComponent } from '../../components/cards/trend-card';
@@ -9,7 +9,6 @@ import { AssetTypePickerComponent } from '../../components/modals/asset-type-pic
 import { FriendCodePromptComponent } from '../../components/modals/friend-code-prompt';
 import { DesktopHeaderComponent } from '../../components/widgets/desktop-header';
 import { MobileNavComponent } from '../../components/widgets/mobile-nav';
-import { ASSET_CONFIG } from '../../core/config/asset.config';
 import { AssetView } from '../../core/models/asset.model';
 import { UserRole } from '../../core/models/user.model';
 import { AssetPerformanceService } from '../../core/services/asset-performance.service';
@@ -39,8 +38,6 @@ import { extractForeignCurrencies, extractTrackedSymbols } from '../../core/util
   styleUrls: ['./dashboard.scss'],
 })
 export class DashboardComponent implements OnInit {
-  private document = inject(DOCUMENT);
-
   readonly assetStore = inject(AssetStore);
   readonly marketStore = inject(MarketStore);
   readonly rateStore = inject(RateStore);
@@ -136,7 +133,6 @@ export class DashboardComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.initThemeVariables();
     void this.loadInitialDashboard();
     this.snapshotStore.loadData();
   }
@@ -185,18 +181,6 @@ export class DashboardComponent implements OnInit {
       this.lastUpdated.set(new Date());
       this.isStale.set(false);
     }
-  }
-
-  private initThemeVariables(): void {
-    (Object.keys(ASSET_CONFIG) as Array<keyof typeof ASSET_CONFIG>).forEach((key) => {
-      const config = ASSET_CONFIG[key];
-      const type = key.toLowerCase();
-      this.setVar(`--theme-${type}-rgb`, config.rgb);
-    });
-  }
-
-  private setVar(name: string, value: string): void {
-    this.document.documentElement.style.setProperty(name, value);
   }
 
   async refreshDashboard(): Promise<void> {

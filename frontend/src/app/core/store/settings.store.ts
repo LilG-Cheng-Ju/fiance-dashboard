@@ -1,13 +1,16 @@
+import { computed, inject } from '@angular/core';
 import {
   patchState,
   signalStore,
   watchState,
+  withComputed,
   withHooks,
   withMethods,
   withState,
 } from '@ngrx/signals';
+import { ThemePreference, ThemeService } from '../services/theme.service';
 
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = ThemePreference;
 export type MarketConvention = 'tw' | 'us';
 
 export interface AppSettings {
@@ -25,7 +28,7 @@ const defaultSettings: AppSettings = {
   baseCurrency: 'TWD',
   showOriginalCurrency: true,
   privacyMode: false,
-  theme: 'light',
+  theme: 'system',
   marketConvention: 'tw',
   autoFillExchangeRate: true,
   widgetsCollapsed: false,
@@ -34,28 +37,18 @@ const defaultSettings: AppSettings = {
 
 const STORAGE_KEY = 'app_settings';
 
-function syncDocumentAttributes(theme: ThemeMode, marketConvention: MarketConvention): void {
+function syncMarketAttribute(marketConvention: MarketConvention): void {
   if (typeof document === 'undefined') {
     return;
   }
-  const root = document.documentElement;
-  root.dataset['theme'] = theme;
-  root.dataset['market'] = marketConvention;
+  document.documentElement.dataset['market'] = marketConvention;
 }
 
-function suppressThemeTransitionBriefly(): void {
-  if (typeof document === 'undefined') {
-    return;
+function parseThemePreference(raw: unknown): ThemeMode | null {
+  if (raw === 'light' || raw === 'dark' || raw === 'system') {
+    return raw;
   }
-  const root = document.documentElement;
-  root.classList.add('theme-switching');
-
-  const cleanup = () => root.classList.remove('theme-switching');
-  if (typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(() => requestAnimationFrame(cleanup));
-  } else {
-    setTimeout(cleanup, 0);
-  }
+  return null;
 }
 
 export const SettingsStore = signalStore(
@@ -63,20 +56,29 @@ export const SettingsStore = signalStore(
 
   withState<AppSettings>(defaultSettings),
 
-  withMethods((store) => ({
+  withComputed((_store, themeService = inject(ThemeService)) => ({
+    resolvedTheme: computed(() => themeService.resolvedTheme()),
+  })),
+
+  withMethods((store, themeService = inject(ThemeService)) => ({
     updateSettings(partialSettings: Partial<AppSettings>): void {
-      if (partialSettings.theme && partialSettings.theme !== store.theme()) {
-        suppressThemeTransitionBriefly();
+      const nextTheme = parseThemePreference(partialSettings.theme);
+      if (nextTheme !== null && nextTheme !== themeService.preference()) {
+        themeService.setPreference(nextTheme);
       }
-      patchState(store, partialSettings);
+      patchState(store, {
+        ...partialSettings,
+        ...(nextTheme !== null ? { theme: nextTheme } : {}),
+      });
     },
 
     setTheme(theme: ThemeMode): void {
-      if (store.theme() === theme) {
-        return;
+      if (themeService.preference() !== theme) {
+        themeService.setPreference(theme);
       }
-      suppressThemeTransitionBriefly();
-      patchState(store, { theme });
+      if (store.theme() !== theme) {
+        patchState(store, { theme });
+      }
     },
 
     setMarketConvention(marketConvention: MarketConvention): void {
@@ -101,27 +103,41 @@ export const SettingsStore = signalStore(
 
   withHooks({
     onInit(store) {
+      const themeService = inject(ThemeService);
+      themeService.init();
+
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
       if (saved) {
         try {
           const parsed = JSON.parse(saved) as Partial<AppSettings>;
-          // Merge with defaults so newly introduced setting keys always initialize safely.
+          const parsedTheme = parseThemePreference(parsed.theme);
+          const resolvedPref =
+            themeService.preference() !== 'system' || parsedTheme === null
+              ? themeService.preference()
+              : parsedTheme;
+
+          if (parsedTheme !== null && parsedTheme !== themeService.preference()) {
+            themeService.setPreference(resolvedPref);
+          }
+
           const merged: AppSettings = {
             ...defaultSettings,
             ...parsed,
-            theme: parsed.theme === 'dark' ? 'dark' : 'light',
+            theme: resolvedPref,
             marketConvention: parsed.marketConvention === 'us' ? 'us' : 'tw',
           };
           patchState(store, merged);
         } catch (error: unknown) {
           console.error('[SettingsStore] Failed to parse local storage settings', error);
         }
+      } else {
+        patchState(store, { theme: themeService.preference() });
       }
 
-      syncDocumentAttributes(store.theme(), store.marketConvention());
+      syncMarketAttribute(store.marketConvention());
 
       watchState(store, (state) => {
-        syncDocumentAttributes(state.theme, state.marketConvention);
+        syncMarketAttribute(state.marketConvention);
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         }

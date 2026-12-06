@@ -207,6 +207,8 @@ describe('DashboardComponent', () => {
     await fixture.whenStable();
 
     expect(fixture.componentInstance.totalWealth()).toBe(10000);
+    expect(document.documentElement.style.getPropertyValue('--theme-stock-rgb')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--theme-cash-rgb')).toBe('');
 
     const view: AssetView = fixture.componentInstance.assetsWithMarketValue()[0];
     fixture.componentInstance.onSelectAsset(view);

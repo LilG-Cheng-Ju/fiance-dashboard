@@ -90,6 +90,15 @@
   --color-chart-credit-card: #B57C47;
   --color-chart-other: #7C6A9E;
 
+  /* 7b. Asset Category Dot Tokens (Paired Light / Dark, >= 4.5:1 on surface-muted) */
+  --color-asset-stock: #0F284E;
+  --color-asset-cash: #526075;
+  --color-asset-crypto: #6B588F;
+  --color-asset-gold: #85682D;
+  --color-asset-pending: #526075;
+  --color-asset-liability: #9A5B25;
+  --color-asset-credit-card: #8F5A24;
+
   /* 8. Role Badges (No Purple Gradients) */
   --color-role-owner-bg: #FEF7EC;
   --color-role-owner-text: #92400E;
@@ -101,17 +110,6 @@
   --color-role-paid-text: var(--color-on-primary);
   --color-role-user-bg: var(--color-surface-muted);
   --color-role-user-text: var(--color-text-secondary);
-
-  --role-owner-bg: var(--color-role-owner-bg);
-  --role-owner-text: var(--color-role-owner-text);
-  --role-admin-bg: var(--color-role-admin-bg);
-  --role-admin-text: var(--color-role-admin-text);
-  --role-friend-bg: var(--color-role-friend-bg);
-  --role-friend-text: var(--color-role-friend-text);
-  --role-paid-bg: var(--color-role-paid-bg);
-  --role-paid-text: var(--color-role-paid-text);
-  --role-user-bg: var(--color-role-user-bg);
-  --role-user-text: var(--color-role-user-text);
 
   /* 9. Typography */
   --font-sans: 'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', system-ui, -apple-system, sans-serif;
@@ -211,6 +209,14 @@
   --color-chart-liability: #D99B5E;
   --color-chart-credit-card: #E2B07E;
   --color-chart-other: #B2A1D1;
+
+  --color-asset-stock: #60A5FA;
+  --color-asset-cash: #94A3B8;
+  --color-asset-crypto: #B2A1D1;
+  --color-asset-gold: #E5BA5C;
+  --color-asset-pending: #94A3B8;
+  --color-asset-liability: #D99B5E;
+  --color-asset-credit-card: #E2B07E;
 
   --color-role-owner-bg: rgba(251, 191, 36, 0.16);
   --color-role-owner-text: #FDE68A;

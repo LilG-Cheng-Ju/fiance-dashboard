@@ -2,54 +2,27 @@
   <header class="header">
     <div class="header-title">
       <span class="material-symbols-rounded title-icon" aria-hidden="true">new_releases</span>
-      <h3>{{ locale() === 'zh-TW' ? '版本更新紀錄' : "What's New" }}</h3>
+      <h3>版本更新紀錄</h3>
     </div>
 
-    <div class="header-actions">
-      <div
-        class="lang-pill"
-        role="group"
-        [attr.aria-label]="locale() === 'zh-TW' ? '切換語言' : 'Language'"
-      >
-        <button
-          type="button"
-          class="lang-btn"
-          [class.active]="locale() === 'zh-TW'"
-          [attr.aria-pressed]="locale() === 'zh-TW'"
-          (click)="setLocale('zh-TW')"
-        >
-          中文
-        </button>
-        <button
-          type="button"
-          class="lang-btn"
-          [class.active]="locale() === 'en'"
-          [attr.aria-pressed]="locale() === 'en'"
-          (click)="setLocale('en')"
-        >
-          EN
-        </button>
-      </div>
-
-      <button
-        type="button"
-        class="icon-btn close-btn"
-        (click)="close()"
-        [attr.aria-label]="locale() === 'zh-TW' ? '關閉' : 'Close'"
-      >
-        <span class="material-symbols-rounded" aria-hidden="true">close</span>
-      </button>
-    </div>
+    <button
+      type="button"
+      class="icon-btn close-btn"
+      (click)="close()"
+      aria-label="關閉"
+    >
+      <span class="material-symbols-rounded" aria-hidden="true">close</span>
+    </button>
   </header>
 
   <div class="release-list">
-    @for (entry of localizedNotes(); track entry.version; let isFirst = $first) {
+    @for (entry of notes(); track entry.version; let isFirst = $first) {
       <article class="release-entry">
         <div class="release-head">
           <div class="version-group">
             <span class="release-version tabular-nums">v{{ entry.version }}</span>
             @if (isFirst) {
-              <span class="latest-badge">{{ locale() === 'zh-TW' ? '最新' : 'Latest' }}</span>
+              <span class="latest-badge">最新</span>
             }
           </div>
           <time class="release-date tabular-nums">{{ entry.date }}</time>

@@ -5,9 +5,9 @@
         <span class="material-symbols-rounded badge-icon" aria-hidden="true">new_releases</span>
         <span>
           @if (mode() === 'update-ready') {
-            {{ locale() === 'zh-TW' ? '發現新版本' : 'New Version Ready' }}
+            發現新版本
           } @else {
-            {{ locale() === 'zh-TW' ? '已更新至新版' : 'Updated' }}
+            已更新至新版
           }
         </span>
       </span>
@@ -19,7 +19,7 @@
     <button
       type="button"
       class="dismiss-btn"
-      [attr.aria-label]="locale() === 'zh-TW' ? '關閉通知' : 'Dismiss'"
+      aria-label="關閉通知"
       (click)="dismissed.emit()"
     >
       <span class="material-symbols-rounded" aria-hidden="true">close</span>
@@ -36,22 +36,20 @@
       </ul>
     }
   } @else {
-    <h4 class="toast-title">
-      {{ locale() === 'zh-TW' ? '新版本已就緒，重新載入即可套用' : 'A new version is ready to reload' }}
-    </h4>
+    <h4 class="toast-title">新版本已就緒，重新載入即可套用</h4>
   }
 
   <div class="toast-actions">
     @if (mode() === 'whats-new') {
       <button type="button" class="btn-ghost toast-btn" (click)="changelogRequested.emit()">
-        {{ locale() === 'zh-TW' ? '查看更新紀錄' : 'Changelog' }}
+        查看更新紀錄
       </button>
       <button type="button" class="btn-primary toast-btn" (click)="dismissed.emit()">
-        {{ locale() === 'zh-TW' ? '我知道了' : 'Got it' }}
+        我知道了
       </button>
     } @else {
       <button type="button" class="btn-ghost toast-btn" (click)="dismissed.emit()">
-        {{ locale() === 'zh-TW' ? '稍後' : 'Later' }}
+        稍後
       </button>
       <button
         type="button"
@@ -60,9 +58,9 @@
         (click)="reloadRequested.emit()"
       >
         @if (applying()) {
-          {{ locale() === 'zh-TW' ? '更新中…' : 'Updating…' }}
+          更新中…
         } @else {
-          {{ locale() === 'zh-TW' ? '立即更新' : 'Reload Now' }}
+          立即更新
         }
       </button>
     }

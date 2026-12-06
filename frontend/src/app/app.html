@@ -1,7 +1,5 @@
 <router-outlet></router-outlet>
 
-<app-modal-container></app-modal-container>
-
 @if (activeNotice(); as notice) {
   <app-update-toast
     [mode]="notice.mode"

@@ -1,7 +1,7 @@
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import { ModalContainerComponent } from '../../components/modals/modal-container';
 import { ModalService } from './modal.service';
 
 @Component({
@@ -18,20 +18,23 @@ class DummyModalComponent {
   readonly data = input<{ label?: string } | null>(null);
 }
 
-describe('ModalService & ModalContainerComponent', () => {
+describe('ModalService (@angular/cdk/dialog)', () => {
+  let service: ModalService;
+  let overlayContainer: OverlayContainer;
+
   beforeEach(() => {
-    TestBed.configureTestingModule({
-      imports: [ModalContainerComponent],
-    });
+    TestBed.configureTestingModule({});
+    service = TestBed.inject(ModalService);
+    overlayContainer = TestBed.inject(OverlayContainer);
   });
 
   afterEach(() => {
+    service.closeAll();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
   });
 
-  it('tracks stack state across open, close, and closeAll', () => {
-    const service = TestBed.inject(ModalService);
+  it('tracks stack state across open, close, and closeAll using CDK DialogRef', () => {
     expect(service.isOpen()).toBe(false);
     expect(service.stack()).toEqual([]);
 
@@ -52,10 +55,7 @@ describe('ModalService & ModalContainerComponent', () => {
     expect(service.stack()).toEqual([]);
   });
 
-  it('derives aria-labelledby from heading when ariaLabel is omitted, dismisses on Escape below cdk-overlay z-index, and restores focus', async () => {
-    const service = TestBed.inject(ModalService);
-    const fixture = TestBed.createComponent(ModalContainerComponent);
-
+  it('renders inside cdk-dialog-container, derives aria-labelledby from heading, handles IME Escape, and restores focus', async () => {
     const opener = document.createElement('button');
     opener.type = 'button';
     opener.textContent = 'Open Modal';
@@ -63,15 +63,13 @@ describe('ModalService & ModalContainerComponent', () => {
     opener.focus();
 
     service.open(DummyModalComponent, { label: 'test' });
-    fixture.detectChanges();
-    await fixture.whenStable();
+    await Promise.resolve();
+    TestBed.tick();
 
-    const hostEl = fixture.nativeElement as HTMLElement;
-    const overlay = hostEl.querySelector<HTMLElement>('.modal-overlay');
-    const dialog = hostEl.querySelector<HTMLElement>('[role="dialog"]');
-    const heading = hostEl.querySelector<HTMLElement>('h3');
+    const containerEl = overlayContainer.getContainerElement();
+    const dialog = containerEl.querySelector<HTMLElement>('[role="dialog"]');
+    const heading = containerEl.querySelector<HTMLElement>('h3');
 
-    expect(overlay?.style.zIndex).toBe('900');
     expect(dialog).not.toBeNull();
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
     expect(heading?.id).toBeTruthy();
@@ -79,15 +77,24 @@ describe('ModalService & ModalContainerComponent', () => {
     expect(dialog?.getAttribute('aria-label')).toBeNull();
 
     // Escape during IME composition must not close the dialog.
-    const imeEscape = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true });
-    document.dispatchEvent(imeEscape);
-    fixture.detectChanges();
+    const imeEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    dialog?.dispatchEvent(imeEscape);
+    await Promise.resolve();
     expect(service.isOpen()).toBe(true);
 
-    const escapeEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
-    document.dispatchEvent(escapeEvent);
+    const escapeEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    dialog?.dispatchEvent(escapeEvent);
     await Promise.resolve();
-    fixture.detectChanges();
+    TestBed.tick();
     expect(service.isOpen()).toBe(false);
 
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -96,15 +103,20 @@ describe('ModalService & ModalContainerComponent', () => {
     opener.remove();
   });
 
-  it('consults close guards on requestClose and keeps modal open when guard returns false', async () => {
-    const service = TestBed.inject(ModalService);
+  it('consults close guards on backdrop click and requestClose before closing CDK Dialog', async () => {
     let allowClose = false;
     const guard = vi.fn(async () => allowClose);
 
     service.open(DummyModalComponent);
     const unregister = service.registerCloseGuard(guard);
+    await Promise.resolve();
+    TestBed.tick();
 
-    expect(await service.requestClose()).toBe(false);
+    const backdrop = overlayContainer
+      .getContainerElement()
+      .querySelector<HTMLElement>('.growpilot-dialog-backdrop');
+    backdrop?.click();
+    await Promise.resolve();
     expect(guard).toHaveBeenCalledTimes(1);
     expect(service.isOpen()).toBe(true);
 

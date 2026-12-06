@@ -1,74 +1,60 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ModalService } from '../../core/services/modal.service';
+import { ThemePreference, ThemeService } from '../../core/services/theme.service';
 import { RateStore } from '../../core/store/exchange-rate.store';
 import { MarketConvention, SettingsStore } from '../../core/store/settings.store';
 import { PatManagementModalComponent } from './pat-management-modal';
 
-type SettingsFormControls = {
-  baseCurrency: FormControl<string>;
-  showOriginalCurrency: FormControl<boolean>;
-  autoFillExchangeRate: FormControl<boolean>;
-  marketConvention: FormControl<MarketConvention>;
-  darkMode: FormControl<boolean>;
-};
+interface ThemeOption {
+  value: ThemePreference;
+  label: string;
+  icon: string;
+}
+
+const THEME_OPTIONS: readonly ThemeOption[] = [
+  { value: 'light', label: '淺色', icon: 'light_mode' },
+  { value: 'dark', label: '深色', icon: 'dark_mode' },
+  { value: 'system', label: '跟隨系統', icon: 'contrast' },
+];
 
 @Component({
   selector: 'app-settings-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule],
+  imports: [],
   templateUrl: './settings-modal.html',
   styleUrls: ['./settings-modal.scss'],
 })
 export class SettingsModalComponent {
-  private readonly fb = inject(FormBuilder);
   private readonly modalService = inject(ModalService);
 
   readonly settingsStore = inject(SettingsStore);
   readonly rateStore = inject(RateStore);
+  readonly themeService = inject(ThemeService);
+  readonly themeOptions = THEME_OPTIONS;
 
-  readonly form: FormGroup<SettingsFormControls>;
+  onBaseCurrencyChange(event: Event): void {
+    const baseCurrency = (event.target as HTMLSelectElement).value;
+    this.settingsStore.updateSettings({ baseCurrency });
+  }
 
-  constructor() {
-    this.form = this.fb.nonNullable.group({
-      baseCurrency: [this.settingsStore.baseCurrency()],
-      showOriginalCurrency: [this.settingsStore.showOriginalCurrency()],
-      autoFillExchangeRate: [this.settingsStore.autoFillExchangeRate()],
-      marketConvention: [this.settingsStore.marketConvention()],
-      darkMode: [this.settingsStore.theme() === 'dark'],
-    });
+  onMarketConventionChange(event: Event): void {
+    const marketConvention = (event.target as HTMLSelectElement).value as MarketConvention;
+    this.settingsStore.setMarketConvention(marketConvention);
+  }
 
-    this.form.controls.baseCurrency.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((baseCurrency) => {
-        this.settingsStore.updateSettings({ baseCurrency });
-      });
+  onShowOriginalChange(event: Event): void {
+    const showOriginalCurrency = (event.target as HTMLInputElement).checked;
+    this.settingsStore.updateSettings({ showOriginalCurrency });
+  }
 
-    this.form.controls.showOriginalCurrency.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((showOriginalCurrency) => {
-        this.settingsStore.updateSettings({ showOriginalCurrency });
-      });
+  onAutoFillRateChange(event: Event): void {
+    const autoFillExchangeRate = (event.target as HTMLInputElement).checked;
+    this.settingsStore.updateSettings({ autoFillExchangeRate });
+  }
 
-    this.form.controls.autoFillExchangeRate.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((autoFillExchangeRate) => {
-        this.settingsStore.updateSettings({ autoFillExchangeRate });
-      });
-
-    this.form.controls.marketConvention.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((convention) => {
-        this.settingsStore.setMarketConvention(convention);
-      });
-
-    this.form.controls.darkMode.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe((isDark) => {
-        this.settingsStore.setTheme(isDark ? 'dark' : 'light');
-      });
+  setTheme(pref: ThemePreference): void {
+    this.settingsStore.setTheme(pref);
   }
 
   openPatManagement(): void {

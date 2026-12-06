@@ -1,6 +1,10 @@
-import { getAssetRgb } from '../config/asset.config';
 import { AssetSnapshot } from '../models/snapshot.model';
-import { ChartTokens, resolveChartSeriesColor, withColorAlpha } from './chart-tokens.utils';
+import {
+  ChartTokens,
+  readChartTokens,
+  resolveChartSeriesColor,
+  withColorAlpha,
+} from './chart-tokens.utils';
 import { getAssetTypeLabel } from './format.utils';
 
 export type TimeRange = '1W' | '1M' | '3M' | '6M' | '1Y' | 'ALL';
@@ -144,11 +148,11 @@ export function buildTrendSeriesData(
   tokens?: ChartTokens,
 ): TrendSeriesItem[] {
   const cappedSeries = visibleSeries.slice(0, MAX_VISIBLE_TREND_SERIES);
+  const resolvedTokens = tokens ?? readChartTokens();
 
   return cappedSeries.map((type) => {
     const isNetWorth = type === 'NET_WORTH';
-    const fallbackRgb = isNetWorth ? '15, 40, 78' : getAssetRgb(type);
-    const resolvedColor = tokens ? resolveChartSeriesColor(type, tokens) : `rgb(${fallbackRgb})`;
+    const resolvedColor = resolveChartSeriesColor(type, resolvedTokens);
     const yAxisIndex: 0 | 1 = isDebtSeries(type) ? 1 : 0;
 
     return {

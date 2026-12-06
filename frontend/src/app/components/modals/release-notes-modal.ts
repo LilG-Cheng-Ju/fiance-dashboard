@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input } from '@angular/core';
 import { RELEASE_NOTES } from '../../core/config/release-notes.generated';
 import { ModalService } from '../../core/services/modal.service';
 import { ReleaseNotesService } from '../../core/services/release-notes.service';
@@ -17,24 +17,17 @@ export class ReleaseNotesModalComponent implements OnInit {
   private readonly modalService = inject(ModalService);
   private readonly releaseNotes = inject(ReleaseNotesService);
 
-  readonly locale = signal<'zh-TW' | 'en'>('zh-TW');
-
-  readonly localizedNotes = computed(() => {
-    const loc = this.locale();
-    return RELEASE_NOTES.map((entry) => ({
+  readonly notes = computed(() =>
+    RELEASE_NOTES.map((entry) => ({
       version: entry.version,
       date: entry.date,
-      title: entry.title[loc],
-      changes: entry.changes[loc],
-    }));
-  });
+      title: entry.title['zh-TW'],
+      changes: entry.changes['zh-TW'],
+    })),
+  );
 
   ngOnInit(): void {
     this.releaseNotes.markCurrentVersionSeen();
-  }
-
-  setLocale(locale: 'zh-TW' | 'en'): void {
-    this.locale.set(locale);
   }
 
   close(): void {

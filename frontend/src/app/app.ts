@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { ModalContainerComponent } from './components/modals/modal-container';
 import { ReleaseNotesModalComponent } from './components/modals/release-notes-modal';
 import { UpdateToastComponent } from './components/widgets/update-toast';
 import { ModalService } from './core/services/modal.service';
@@ -13,7 +12,7 @@ import { SettingsStore } from './core/store/settings.store';
   selector: 'app-root',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, ModalContainerComponent, UpdateToastComponent],
+  imports: [RouterOutlet, UpdateToastComponent],
   templateUrl: './app.html',
 })
 export class AppComponent {

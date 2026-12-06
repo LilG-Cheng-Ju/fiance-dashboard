@@ -65,10 +65,14 @@
     min-width: 0;
     flex: 1;
 
-    label {
+    label,
+    .setting-label {
       font-size: var(--fs-body);
       font-weight: 500;
       color: var(--color-text-primary);
+    }
+
+    label {
       cursor: pointer;
     }
 
@@ -180,7 +184,64 @@
 @media (prefers-reduced-motion: reduce) {
   .setting-select,
   .switch .slider,
-  .switch .slider::before {
+  .switch .slider::before,
+  .theme-option {
     transition: none;
+  }
+}
+
+.theme-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.theme-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+}
+
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+  transition:
+    background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  .option-icon {
+    font-size: 16px;
+  }
+
+  @media (hover: hover) {
+    &:hover:not(.active) {
+      color: var(--color-text-primary);
+    }
+  }
+
+  &.active {
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent-ink);
+    border-color: var(--color-accent-border);
   }
 }

@@ -1,9 +1,6 @@
 @use '@angular/cdk/overlay-prebuilt.css';
 @use 'styles/tokens';
 @use 'styles/primitives';
-@use 'assets/styles/theme';
-
-@include theme.global-styles;
 
 html,
 body {

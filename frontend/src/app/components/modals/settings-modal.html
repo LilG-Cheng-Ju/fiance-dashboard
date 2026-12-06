@@ -11,7 +11,7 @@
     </button>
   </header>
 
-  <form [formGroup]="form" class="settings-body">
+  <div class="settings-body">
     <section class="settings-section">
       <h4 class="section-title">財務與記帳</h4>
 
@@ -22,11 +22,12 @@
         </div>
         <select
           id="setting-base-currency"
-          formControlName="baseCurrency"
+          [value]="settingsStore.baseCurrency()"
+          (change)="onBaseCurrencyChange($event)"
           class="setting-select"
         >
           @for (c of rateStore.currencies(); track c) {
-            <option [value]="c">{{ c }}</option>
+            <option [value]="c" [selected]="c === settingsStore.baseCurrency()">{{ c }}</option>
           }
         </select>
       </div>
@@ -38,11 +39,16 @@
         </div>
         <select
           id="setting-market-convention"
-          formControlName="marketConvention"
+          [value]="settingsStore.marketConvention()"
+          (change)="onMarketConventionChange($event)"
           class="setting-select"
         >
-          <option value="tw">台股慣例（紅漲綠跌）</option>
-          <option value="us">美股慣例（綠漲紅跌）</option>
+          <option value="tw" [selected]="settingsStore.marketConvention() === 'tw'">
+            台股慣例（紅漲綠跌）
+          </option>
+          <option value="us" [selected]="settingsStore.marketConvention() === 'us'">
+            美股慣例（綠漲紅跌）
+          </option>
         </select>
       </div>
 
@@ -55,7 +61,8 @@
           <input
             id="setting-show-original"
             type="checkbox"
-            formControlName="showOriginalCurrency"
+            [checked]="settingsStore.showOriginalCurrency()"
+            (change)="onShowOriginalChange($event)"
           />
           <span class="slider"></span>
         </label>
@@ -70,7 +77,8 @@
           <input
             id="setting-auto-rate"
             type="checkbox"
-            formControlName="autoFillExchangeRate"
+            [checked]="settingsStore.autoFillExchangeRate()"
+            (change)="onAutoFillRateChange($event)"
           />
           <span class="slider"></span>
         </label>
@@ -100,20 +108,32 @@
     <section class="settings-section">
       <h4 class="section-title">外觀</h4>
 
-      <div class="setting-item">
+      <div class="setting-item theme-row">
         <div class="setting-info">
-          <label for="setting-dark-mode">深色模式</label>
-          <span class="desc">切換冷霧深藍暗色介面主題</span>
+          <span class="setting-label" id="setting-theme-label">主題模式</span>
+          <span class="desc">支援淺色、深色或自動跟隨系統外觀</span>
         </div>
-        <label class="switch" for="setting-dark-mode">
-          <input
-            id="setting-dark-mode"
-            type="checkbox"
-            formControlName="darkMode"
-          />
-          <span class="slider"></span>
-        </label>
+        <div
+          class="theme-segmented"
+          role="group"
+          aria-labelledby="setting-theme-label"
+        >
+          @for (option of themeOptions; track option.value) {
+            <button
+              type="button"
+              class="theme-option"
+              [class.active]="themeService.preference() === option.value"
+              [attr.aria-pressed]="themeService.preference() === option.value"
+              (click)="setTheme(option.value)"
+            >
+              <span class="material-symbols-rounded option-icon" aria-hidden="true">
+                {{ option.icon }}
+              </span>
+              <span>{{ option.label }}</span>
+            </button>
+          }
+        </div>
       </div>
     </section>
-  </form>
+  </div>
 </div>

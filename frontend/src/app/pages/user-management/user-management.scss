@@ -238,24 +238,24 @@
   border-radius: var(--radius-xs);
   font-size: var(--fs-xs);
   font-weight: 600;
-  background-color: var(--role-user-bg);
-  color: var(--role-user-text);
+  background-color: var(--color-role-user-bg);
+  color: var(--color-role-user-text);
 
   &[data-role='OWNER'] {
-    background-color: var(--role-owner-bg);
-    color: var(--role-owner-text);
+    background-color: var(--color-role-owner-bg);
+    color: var(--color-role-owner-text);
   }
   &[data-role='ADMIN'] {
-    background-color: var(--role-admin-bg);
-    color: var(--role-admin-text);
+    background-color: var(--color-role-admin-bg);
+    color: var(--color-role-admin-text);
   }
   &[data-role='FRIEND'] {
-    background-color: var(--role-friend-bg);
-    color: var(--role-friend-text);
+    background-color: var(--color-role-friend-bg);
+    color: var(--color-role-friend-text);
   }
   &[data-role='PAID'] {
-    background-color: var(--role-paid-bg);
-    color: var(--role-paid-text);
+    background-color: var(--color-role-paid-bg);
+    color: var(--color-role-paid-text);
   }
 }
 
