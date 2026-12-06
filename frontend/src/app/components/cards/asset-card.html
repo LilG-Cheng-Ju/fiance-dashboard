@@ -1,60 +1,78 @@
-<div class="card-container type-{{ asset().asset_type.toLowerCase() }}">
+<button
+  type="button"
+  class="card-container type-{{ asset().asset_type.toLowerCase() }}"
+  (click)="openDetail()"
+  [attr.aria-label]="asset().name + '（' + typeLabel() + '）詳細資訊'"
+>
   <div class="card-header">
     <div class="header-left">
       <div class="title-row">
         @if (asset().symbol && asset().meta_data?.logo_url) {
-          <img [src]="asset().meta_data?.logo_url" class="asset-logo" alt="logo" loading="lazy">
+          <img
+            [src]="asset().meta_data?.logo_url"
+            class="asset-logo"
+            [alt]="asset().name + ' 圖示'"
+            width="20"
+            height="20"
+            loading="lazy"
+          />
         }
         <h3 class="asset-name">{{ asset().name }}</h3>
       </div>
-      
-      @if (asset().asset_type === 'STOCK') {
+
+      @if (asset().asset_type === 'STOCK' && asset().symbol) {
         <span class="asset-symbol">{{ asset().symbol }}</span>
       }
     </div>
-    <span class="status-badge">{{ asset().asset_type }}</span>
+    <span class="status-badge">{{ typeLabel() }}</span>
   </div>
 
   <div class="card-body">
     <div class="main-data-row">
       <div class="balance-group">
         <span class="currency">{{ displayCurrency() }}</span>
-        <span class="amount">
-          {{ displayAmount() | number: '1.0-0' }}
-        </span>
+        @if (privacyMode()) {
+          <span class="amount tabular-nums">****</span>
+        } @else {
+          <span class="amount tabular-nums">{{ formattedAmount() }}</span>
+        }
       </div>
 
-      @if (pnl() !== 0) {
-        <div class="pnl-wrapper" [class.positive]="pnl() > 0" [class.negative]="pnl() < 0">
-          <span class="arrow">{{ pnl() > 0 ? '▲' : '▼' }}</span>
-          <span class="roi">{{ roi() | number: '1.1-2' }}%</span>
+      @if (!privacyMode() && pnl() !== 0) {
+        <div
+          class="pnl-wrapper tabular-nums"
+          [class.positive]="pnl() > 0"
+          [class.negative]="pnl() < 0"
+        >
+          <span class="arrow" aria-hidden="true">{{ pnlBadge().symbol }}</span>
+          <span class="roi">{{ pnlBadge().roi }}</span>
         </div>
       }
     </div>
   </div>
 
-  <div class="card-footer">
-    @if (asset().asset_type === 'STOCK' && marketPrice()) {
+  <div class="card-footer tabular-nums">
+    @if (privacyMode()) {
+      <span class="detail-item base-currency-tag">隱私遮罩已啟用</span>
+    } @else if (asset().asset_type === 'STOCK' && marketPrice()) {
       <span class="detail-item">{{ asset().quantity | number }} 股</span>
       <span class="divider">/</span>
-      <span class="detail-item price">@ {{ marketPrice() | number: '1.2-2' }}</span>
+      <span class="detail-item price">{{ formattedMarketPrice() }}</span>
     } @else if (asset().asset_type === 'GOLD') {
       <span class="detail-item">
-        {{ asset().quantity | number: '1.2-4' }} 
+        {{ asset().quantity | number: '1.2-4' }}
         {{ asset().meta_data?.unit === 'oz' ? '盎司' : '公克' }}
       </span>
       @if (marketPrice()) {
         <span class="divider">/</span>
-        <span class="detail-item price">@ {{ marketPrice() | number: '1.2-2' }}</span>
+        <span class="detail-item price">{{ formattedMarketPrice() }}</span>
       }
     } @else if (asset().asset_type === 'CASH' && exchangeRate() !== 1) {
       <span class="detail-item">匯率</span>
       <span class="divider">:</span>
-      <span class="detail-item price">{{ exchangeRate() | number: '1.2-2' }}</span>
+      <span class="detail-item price">{{ exchangeRate() | number: '1.2-4' }}</span>
     } @else if (asset().asset_type === 'CASH' && exchangeRate() === 1) {
-      <span class="detail-item" style="opacity: 0.4; font-size: 0.8rem">Base Currency</span>
+      <span class="detail-item base-currency-tag">本位幣</span>
     }
   </div>
-
-  <div class="bg-decoration"></div>
-</div>
+</button>

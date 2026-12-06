@@ -1,68 +1,45 @@
-@use '../../../assets/styles/theme';
-
-$bg-color: #f8fafc;
-$card-bg: #ffffff;
-$primary: #0f284e;
-$primary-hover: #1e3a66;
-$text-main: #1e293b;
-$text-sub: #64748b;
-$border-light: #e2e8f0;
-$radius: 24px;
-
 .app-layout {
-  min-height: 100vh;
-  background-color: var(--bg-main, $bg-color);
+  min-height: 100dvh;
+  background-color: var(--color-bg);
   display: flex;
   flex-direction: column;
 }
 
 .main-content {
-  padding: var(--gap-lg);
+  padding: var(--space-4);
+  padding-bottom: calc(var(--space-6) + 64px + env(safe-area-inset-bottom, 0px));
   max-width: 1600px;
   margin: 0 auto;
   width: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--gap-lg);
-}
+  gap: var(--space-4);
 
-.btn-primary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background-color: var(--primary, $primary);
-  color: var(--text-inverse, white);
-  border: none;
-  padding: 8px 16px;
-  border-radius: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-
-  &:hover {
-    background-color: var(--primary-hover, $primary-hover);
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(15, 40, 78, 0.25);
+  @media (min-width: 768px) {
+    padding: var(--space-5);
+    padding-bottom: var(--space-6);
+    gap: var(--space-5);
   }
 }
 
-.btn-icon {
-  background: transparent;
-  border: none;
-  color: var(--text-sub, $text-sub);
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
+.stale-banner {
+  .banner-text {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
 
-  &:hover {
-    background-color: rgba(0, 0, 0, 0.05);
-    color: var(--text-main, $text-main);
+  .banner-icon {
+    font-size: 1.125rem;
+    flex-shrink: 0;
+  }
+
+  .retry-btn {
+    min-height: 34px;
+    padding: 0 var(--space-3);
+    flex-shrink: 0;
   }
 }
 
@@ -70,37 +47,22 @@ $radius: 24px;
   display: none;
 }
 
-.spacer-bottom {
-  height: 80px;
-}
-
-.card {
-  background: var(--bg-card, $card-bg);
-  border-radius: $radius;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02);
-  border: 1px solid var(--border-light, $border-light);
-  overflow: hidden;
-}
-
-.section-title {
-  font-size: var(--fs-h2);
-  font-weight: 700;
-  color: var(--text-main, $text-main);
-  margin-bottom: 16px;
-}
-
 .header-section {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-lg);
+  gap: var(--space-4);
 
   @media (min-width: 1024px) {
     flex-direction: row;
-    height: 320px;
+    align-items: stretch;
+    min-height: 310px;
+    gap: var(--space-5);
   }
 
   .wealth-wrapper {
     flex: 0 0 35%;
+    min-width: 0;
+
     app-total-wealth-card {
       display: block;
       height: 100%;
@@ -109,7 +71,7 @@ $radius: 24px;
 
   .trend-wrapper {
     flex: 1;
-    padding: 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
   }
@@ -120,8 +82,7 @@ $radius: 24px;
     display: block;
   }
 
-  .mobile-only,
-  .spacer-bottom {
+  .mobile-only {
     display: none;
   }
 }

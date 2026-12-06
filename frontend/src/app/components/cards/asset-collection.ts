@@ -1,6 +1,7 @@
-import { Component, computed, input, output, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AssetView } from '../../core/models/asset.model';
+import { SettingsStore } from '../../core/store/settings.store';
 import { AssetFilterComponent, AssetFilterState } from '../widgets/asset-filter';
 import { AssetCard } from './asset-card';
 
@@ -12,7 +13,11 @@ import { AssetCard } from './asset-card';
   styleUrls: ['./asset-collection.scss'],
 })
 export class AssetCollectionComponent {
+  private readonly settingsStore = inject(SettingsStore);
+
   assets = input.required<AssetView[]>();
+  loading = input<boolean>(false);
+  privacyMode = input<boolean | undefined>(undefined);
 
   addAsset = output<void>();
   selectAsset = output<AssetView>();
@@ -20,7 +25,13 @@ export class AssetCollectionComponent {
   filterComponent = viewChild.required(AssetFilterComponent);
   currentFilter = signal<AssetFilterState>({ type: 'ALL', currency: 'ALL' });
 
-  displayedAssets = computed(() => {
+  readonly skeletonSlots = [1, 2, 3, 4];
+
+  readonly effectivePrivacyMode = computed(
+    () => this.privacyMode() ?? this.settingsStore.privacyMode(),
+  );
+
+  readonly displayedAssets = computed(() => {
     const list = this.assets();
     const filter = this.currentFilter();
 
@@ -37,6 +48,11 @@ export class AssetCollectionComponent {
 
   onFilterChange(newState: AssetFilterState): void {
     this.currentFilter.set(newState);
+  }
+
+  clearFilters(): void {
+    this.filterComponent().reset();
+    this.currentFilter.set({ type: 'ALL', currency: 'ALL' });
   }
 
   openAddAsset(): void {

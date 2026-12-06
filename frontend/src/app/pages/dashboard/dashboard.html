@@ -8,6 +8,23 @@
   </app-desktop-header>
 
   <main class="main-content">
+    @if (refreshError() || assetStore.error()) {
+      <div class="error-banner stale-banner" role="alert">
+        <div class="banner-text">
+          <span class="material-symbols-rounded banner-icon" aria-hidden="true">warning</span>
+          <span>{{ refreshError() || assetStore.error() }}</span>
+        </div>
+        <button
+          type="button"
+          class="btn-ghost retry-btn"
+          [disabled]="isRefreshing()"
+          (click)="refreshDashboard()"
+        >
+          {{ isRefreshing() ? '重試中…' : '重試' }}
+        </button>
+      </div>
+    }
+
     <section class="header-section">
       <div class="wealth-wrapper">
         <app-total-wealth-card
@@ -15,7 +32,9 @@
           [baseCurrency]="settingsStore.baseCurrency()"
           [privacyMode]="settingsStore.privacyMode()"
           [isRefreshing]="isRefreshing()"
+          [loading]="assetStore.isLoading() && assetsWithMarketValue().length === 0"
           [lastUpdated]="lastUpdated()"
+          [isStale]="isStale()"
           (refreshRequested)="refreshDashboard()">
         </app-total-wealth-card>
       </div>
@@ -36,8 +55,8 @@
     </section>
 
     <section class="analytics-section">
-      <app-widget-collection 
-        [assets]="assetsWithMarketValue()" 
+      <app-widget-collection
+        [assets]="assetsWithMarketValue()"
         [loading]="assetStore.isLoading()">
       </app-widget-collection>
     </section>
@@ -45,13 +64,12 @@
     <section class="assets-section">
       <app-asset-collection
         [assets]="assetsWithMarketValue()"
+        [loading]="assetStore.isLoading()"
+        [privacyMode]="settingsStore.privacyMode()"
         (addAsset)="onAddAsset()"
-        (selectAsset)="onSelectAsset($event)"
-      >
+        (selectAsset)="onSelectAsset($event)">
       </app-asset-collection>
     </section>
-
-    <div class="spacer-bottom"></div>
   </main>
 
   <app-mobile-nav

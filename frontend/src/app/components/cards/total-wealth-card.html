@@ -1,75 +1,105 @@
 <div class="wealth-card">
   <div class="content">
-    
     <div class="header">
-      <h3 class="label">總資產淨值</h3>
-      
-      <button class="refresh-btn" (click)="onRefresh()" [class.spinning]="isRefreshing()" title="更新數據">
-        <span class="update-time">{{ lastUpdated() | date:'MM/dd HH:mm' }}</span>
-        <span class="material-symbols-rounded icon">sync</span>
-      </button>
+      <div class="title-group">
+        <h3 class="label">總資產淨值</h3>
+        @if (isStale()) {
+          <span class="stale-badge" role="status">資料可能過期</span>
+        }
+      </div>
+
+      <div class="header-actions">
+        @if (isStale()) {
+          <button
+            type="button"
+            class="retry-chip"
+            [disabled]="isRefreshing()"
+            (click)="onRefresh()"
+          >
+            {{ isRefreshing() ? '更新中…' : '重試' }}
+          </button>
+        }
+        <button
+          type="button"
+          class="refresh-btn"
+          [class.spinning]="isRefreshing()"
+          [disabled]="isRefreshing()"
+          (click)="onRefresh()"
+          aria-label="更新資產與報價"
+        >
+          <span class="update-time tabular-nums">
+            @if (lastUpdated(); as updatedAt) {
+              {{ updatedAt | date: 'MM/dd HH:mm' }}
+            } @else {
+              尚未更新
+            }
+          </span>
+          <span class="material-symbols-rounded icon" aria-hidden="true">sync</span>
+        </button>
+      </div>
     </div>
 
-    <div class="main-number">
-      <span class="currency">{{ baseCurrency() }}</span>
-      @if (privacyMode()) {
-        <span class="amount-hidden">****</span>
-      } @else {
-        <span class="value">{{ totalAmountDisplay() | number:'1.0-0' }}</span>
-      }
-    </div>
+    @if (loading()) {
+      <div class="loading-state" aria-label="載入總資產淨值中">
+        <div class="skeleton skeleton-kpi"></div>
+        <div class="skeleton-stats">
+          <div class="skeleton skeleton-line"></div>
+          <div class="skeleton skeleton-line short"></div>
+        </div>
+      </div>
+    } @else {
+      <div class="main-number">
+        <span class="currency">{{ baseCurrency() }}</span>
+        @if (privacyMode()) {
+          <span class="amount-hidden tabular-nums">****</span>
+        } @else {
+          <span class="value tabular-nums">{{ formattedNetWorth() }}</span>
+        }
+      </div>
 
-    <div class="stats-column">
-      
-      @if (!privacyMode() && totalPnl() !== 0) {
-        <div class="stat-row">
-          <span class="stat-label">未實現損益：</span>
-          <div class="stat-badge" [class.positive]="totalPnl() > 0" [class.negative]="totalPnl() < 0">
-            <span class="arrow">{{ totalPnl() > 0 ? '▲' : '▼' }}</span>
-            <span class="amount">{{ totalPnl() | number:'1.0-0' }}</span>
-            <span class="roi">({{ totalRoi() | number:'1.2-2' }}%)</span>
+      <div class="stats-column">
+        @if (privacyMode()) {
+          <div class="stat-row neutral">
+            <span class="stat-label">未實現損益：</span>
+            <span class="hidden-val">已隱藏</span>
           </div>
-        </div>
-      } @else if (privacyMode()) {
-        <div class="stat-row neutral">
-          <span class="stat-label">未實現損益：</span>
-          <span class="hidden-val">已隱藏</span>
-        </div>
-      }
+          @if (netPending() !== 0) {
+            <div class="stat-row neutral">
+              <span class="stat-label">待結清款項：</span>
+              <span class="hidden-val">已隱藏</span>
+            </div>
+          }
+        } @else {
+          @if (totalPnl() !== 0) {
+            <div class="stat-row">
+              <span class="stat-label">未實現損益：</span>
+              <div
+                class="stat-badge tabular-nums"
+                [class.positive]="totalPnl() > 0"
+                [class.negative]="totalPnl() < 0"
+              >
+                <span class="arrow" aria-hidden="true">{{ formattedPnl().symbol }}</span>
+                <span class="amount">{{ formattedPnl().amount }}</span>
+                <span class="roi">({{ formattedPnl().roi }})</span>
+              </div>
+            </div>
+          }
 
-      @if (netPending() !== 0) {
-        <div class="stat-row">
-          <span class="stat-label">待結清款項：</span>
-          <div class="stat-badge" [class.positive]="netPending() > 0" [class.negative]="netPending() < 0">
-            <span class="amount">
-              {{ netPending() > 0 ? '+' : '' }}{{ netPending() | number:'1.0-0' }}
-            </span>
-          </div>
-        </div>
-      }
-    </div>
-  </div>
-
-  <div class="chart-decoration">
-    <svg viewBox="0 0 300 100" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="moonlight-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" style="stop-color: var(--color-moonlight-blue); stop-opacity: 0.15" />
-          <stop offset="100%" style="stop-color: var(--color-moonlight-blue); stop-opacity: 0.04" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M0,80 C50,80 50,40 100,40 C150,40 150,70 200,70 C250,70 250,20 300,20"
-        fill="none"
-        stroke="var(--color-moonlight-blue)"
-        stroke-opacity="0.25"
-        stroke-width="3"
-      />
-      <path
-        d="M0,80 C50,80 50,40 100,40 C150,40 150,70 200,70 C250,70 250,20 300,20 L300,100 L0,100 Z"
-        fill="url(#moonlight-gradient)"
-        stroke="none"
-      />
-    </svg>
+          @if (netPending() !== 0) {
+            <div class="stat-row">
+              <span class="stat-label">待結清款項：</span>
+              <div
+                class="stat-badge tabular-nums"
+                [class.positive]="netPending() > 0"
+                [class.negative]="netPending() < 0"
+              >
+                <span class="arrow" aria-hidden="true">{{ formattedPending().symbol }}</span>
+                <span class="amount">{{ formattedPending().amount }}</span>
+              </div>
+            </div>
+          }
+        }
+      </div>
+    }
   </div>
 </div>

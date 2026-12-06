@@ -2,19 +2,23 @@
   <div class="header-row">
     <div class="title-group">
       <h3>我的資產庫</h3>
-      <span class="count-badge">{{ displayedAssets().length }}</span>
+      <span class="count-badge tabular-nums" role="status" aria-atomic="true">
+        {{ displayedAssets().length }} 筆
+      </span>
     </div>
 
     <div class="tools-group">
-      <button 
-        class="btn-icon-sm" 
+      <button
+        type="button"
+        class="btn-icon-sm"
         [class.active]="filterComponent().isPanelOpen() || filterComponent().isActive()"
+        [attr.aria-expanded]="filterComponent().isPanelOpen()"
+        aria-label="篩選資產"
         (click)="filterComponent().toggle()"
-        title="篩選資產"
       >
-        <span class="material-symbols-rounded">filter_list</span>
+        <span class="material-symbols-rounded" aria-hidden="true">filter_list</span>
         @if (filterComponent().isActive() && !filterComponent().isPanelOpen()) {
-          <span class="dot"></span>
+          <span class="dot" aria-hidden="true"></span>
         }
       </button>
     </div>
@@ -22,14 +26,44 @@
 
   <app-asset-filter [assets]="assets()" (filterChange)="onFilterChange($event)"></app-asset-filter>
 
-  <div class="grid-layout">
-    @for (asset of displayedAssets(); track asset.id) {
-      <app-asset-card [asset]="asset" (selectAsset)="selectAsset.emit($event)"></app-asset-card>
-    }
-
-    <div class="add-card-btn" role="button" tabindex="0" (click)="openAddAsset()" (keydown.enter)="openAddAsset()">
-      <span class="plus-icon">+</span>
-      <span>新增資產</span>
+  @if (loading() && assets().length === 0) {
+    <div class="grid-layout" aria-label="載入資產列表中">
+      @for (slot of skeletonSlots; track slot) {
+        <div class="skeleton-card" aria-hidden="true">
+          <div class="skeleton skeleton-title"></div>
+          <div class="skeleton skeleton-amount"></div>
+          <div class="skeleton skeleton-footer"></div>
+        </div>
+      }
     </div>
-  </div>
+  } @else if (assets().length === 0) {
+    <div class="empty-state">
+      <span class="material-symbols-rounded empty-icon" aria-hidden="true">account_balance_wallet</span>
+      <h4 class="empty-title">尚未建立任何資產</h4>
+      <p class="empty-desc">新增股票、現金或負債帳戶，開始掌握多幣別資產淨值。</p>
+      <button type="button" class="btn-primary" (click)="openAddAsset()">新增第一筆資產</button>
+    </div>
+  } @else if (displayedAssets().length === 0) {
+    <div class="empty-state">
+      <span class="material-symbols-rounded empty-icon" aria-hidden="true">filter_alt_off</span>
+      <h4 class="empty-title">找不到符合條件的資產</h4>
+      <p class="empty-desc">目前篩選條件沒有符合項目，請調整條件或重設篩選。</p>
+      <button type="button" class="btn-ghost" (click)="clearFilters()">清除篩選條件</button>
+    </div>
+  } @else {
+    <div class="grid-layout">
+      @for (asset of displayedAssets(); track asset.id) {
+        <app-asset-card
+          [asset]="asset"
+          [privacyMode]="effectivePrivacyMode()"
+          (selectAsset)="selectAsset.emit($event)"
+        ></app-asset-card>
+      }
+
+      <button type="button" class="add-card-btn" (click)="openAddAsset()">
+        <span class="material-symbols-rounded plus-icon" aria-hidden="true">add</span>
+        <span>新增資產</span>
+      </button>
+    </div>
+  }
 </div>

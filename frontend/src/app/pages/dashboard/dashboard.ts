@@ -53,7 +53,9 @@ export class DashboardComponent implements OnInit {
   readonly FREE_USER_ASSET_LIMIT = 5;
 
   readonly isRefreshing = signal(false);
-  readonly lastUpdated = signal(new Date());
+  readonly lastUpdated = signal<Date | null>(null);
+  readonly isStale = signal(false);
+  readonly refreshError = signal<string | null>(null);
 
   constructor() {
     effect(() => {
@@ -88,6 +90,35 @@ export class DashboardComponent implements OnInit {
     });
 
     effect(() => {
+      const marketAt = this.marketStore.lastSuccessAt();
+      const rateAt = this.rateStore.lastSuccessAt();
+      const hasError = Boolean(
+        this.assetStore.error() || this.marketStore.error() || this.rateStore.error(),
+      );
+
+      untracked(() => {
+        if (this.isRefreshing()) return;
+
+        if (hasError) {
+          this.isStale.set(true);
+          return;
+        }
+
+        const latest = [marketAt, rateAt]
+          .filter((d): d is Date => d instanceof Date)
+          .sort((a, b) => b.getTime() - a.getTime())[0];
+
+        if (latest) {
+          const current = this.lastUpdated();
+          if (!current || latest.getTime() > current.getTime()) {
+            this.lastUpdated.set(latest);
+          }
+          this.isStale.set(false);
+        }
+      });
+    });
+
+    effect(() => {
       const user = this.authStore.backendUser();
 
       if (
@@ -105,7 +136,7 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.initThemeVariables();
-    void this.assetStore.loadAssets();
+    void this.loadInitialDashboard();
     this.snapshotStore.loadData();
   }
 
@@ -136,6 +167,26 @@ export class DashboardComponent implements OnInit {
       .reduce((sum, a) => sum + a.baseMarketValue, 0);
   });
 
+  private async loadInitialDashboard(): Promise<void> {
+    await this.assetStore.loadAssets();
+    if (this.assetStore.error()) {
+      this.isStale.set(true);
+      this.refreshError.set('資產資料載入失敗，請重試。');
+      return;
+    }
+
+    const activeAssets = this.assetStore.activeAssets();
+    const hasSymbols = extractTrackedSymbols(activeAssets).length > 0;
+    const hasForeign =
+      extractForeignCurrencies(this.assetStore.assets(), this.settingsStore.baseCurrency()).length >
+      0;
+
+    if (!hasSymbols && !hasForeign) {
+      this.lastUpdated.set(new Date());
+      this.isStale.set(false);
+    }
+  }
+
   private initThemeVariables(): void {
     (Object.keys(ASSET_CONFIG) as Array<keyof typeof ASSET_CONFIG>).forEach((key) => {
       const config = ASSET_CONFIG[key];
@@ -151,24 +202,35 @@ export class DashboardComponent implements OnInit {
   async refreshDashboard(): Promise<void> {
     if (this.isRefreshing()) return;
     this.isRefreshing.set(true);
+    this.refreshError.set(null);
 
     try {
       await this.assetStore.loadAssets();
-      this.marketStore.refreshPrices();
+      const assetsOk = !this.assetStore.error();
+      const pricesOk = await this.marketStore.refreshPricesAsync();
+      const foreignCurrencies = extractForeignCurrencies(
+        this.assetStore.assets(),
+        this.settingsStore.baseCurrency(),
+      );
+      const ratesOk = await this.rateStore.loadRatesAsync(
+        foreignCurrencies,
+        this.settingsStore.baseCurrency(),
+        true,
+      );
 
-      const foreignCurrencies = this.rateStore.foreignCurrencies();
-      const base = this.settingsStore.baseCurrency();
-
-      foreignCurrencies.forEach((curr) => {
-        this.rateStore.loadRate({ fromCurr: curr, toCurr: base, force: true });
-      });
-
-      setTimeout(() => {
+      if (assetsOk && pricesOk && ratesOk) {
         this.lastUpdated.set(new Date());
-        this.isRefreshing.set(false);
-      }, 800);
+        this.isStale.set(false);
+        this.refreshError.set(null);
+      } else {
+        this.isStale.set(true);
+        this.refreshError.set('部分報價或匯率更新失敗，目前顯示先前的快取資料。');
+      }
     } catch (error: unknown) {
       console.error('Refresh failed', error);
+      this.isStale.set(true);
+      this.refreshError.set('資料更新失敗，請稍後重試。');
+    } finally {
       this.isRefreshing.set(false);
     }
   }
@@ -182,10 +244,9 @@ export class DashboardComponent implements OnInit {
     const currentCount = this.assetStore.assets().length;
 
     if (!hasPremium && currentCount >= this.FREE_USER_ASSET_LIMIT) {
-      alert(
-        `一般會員最多只能新增 ${this.FREE_USER_ASSET_LIMIT} 筆資產。\n請輸入好友序號或升級以解鎖無限制功能！`,
-      );
-      this.modalService.open(FriendCodePromptComponent);
+      this.modalService.open(FriendCodePromptComponent, {
+        reason: '一般會員最多可建立 5 筆資產，輸入小G之友序號即可解鎖無上限資產庫。',
+      });
       return;
     }
 
