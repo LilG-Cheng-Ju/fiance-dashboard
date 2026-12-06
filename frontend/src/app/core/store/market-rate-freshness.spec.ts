@@ -59,6 +59,68 @@ describe('MarketStore and RateStore truthful freshness', () => {
     expect(store.lastSuccessAt()).not.toBeNull();
   });
 
+  it('MarketStore.startTracking does not re-emit fetchBatchPrices when called with an equivalent symbol list reference', async () => {
+    let fetchCount = 0;
+    const fakeMarketService = {
+      fetchBatchPrices: () => {
+        fetchCount += 1;
+        return of({
+          '2330': {
+            symbol: '2330.TW',
+            price: 1050,
+            currency: 'TWD',
+            change: 10,
+            change_percent: 0.96,
+          },
+          '00679B': {
+            symbol: '00679B.TWO',
+            price: 29.85,
+            currency: 'TWD',
+            change: 0.1,
+            change_percent: 0.34,
+          },
+        });
+      },
+    };
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: MarketService, useValue: fakeMarketService }],
+    });
+
+    const store = TestBed.inject(MarketStore);
+
+    store.startTracking([
+      { ticker: '2330', region: 'TW' },
+      { ticker: '00679B', region: 'TW' },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchCount).toBe(1);
+
+    // Same symbols in a new array reference (and reversed order) must not restart timer(0, ...).
+    store.startTracking([
+      { ticker: '2330', region: 'TW' },
+      { ticker: '00679B', region: 'TW' },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchCount).toBe(1);
+
+    store.startTracking([
+      { ticker: '00679B', region: 'TW' },
+      { ticker: '2330', region: 'TW' },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchCount).toBe(1);
+
+    // Adding a new symbol changes the signature and triggers a fresh fetch.
+    store.startTracking([
+      { ticker: '2330', region: 'TW' },
+      { ticker: '00679B', region: 'TW' },
+      { ticker: 'AAPL', region: 'US' },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchCount).toBe(2);
+  });
+
   it('RateStore.loadRatesAsync updates lastSuccessAt only on fresh fetch and preserves it on cache hit or partial failure', async () => {
     const failCurrencies = new Set<string>();
     const fakeRateService = {

@@ -67,7 +67,7 @@ export class DashboardComponent implements OnInit {
     });
 
     effect(() => {
-      const assets = this.assetStore.assets();
+      const assets = this.assetStore.activeAssets();
       const baseCurr = this.settingsStore.baseCurrency();
       if (assets.length === 0) return;
 
@@ -178,8 +178,7 @@ export class DashboardComponent implements OnInit {
     const activeAssets = this.assetStore.activeAssets();
     const hasSymbols = extractTrackedSymbols(activeAssets).length > 0;
     const hasForeign =
-      extractForeignCurrencies(this.assetStore.assets(), this.settingsStore.baseCurrency()).length >
-      0;
+      extractForeignCurrencies(activeAssets, this.settingsStore.baseCurrency()).length > 0;
 
     if (!hasSymbols && !hasForeign) {
       this.lastUpdated.set(new Date());
@@ -209,7 +208,7 @@ export class DashboardComponent implements OnInit {
       const assetsOk = !this.assetStore.error();
       const pricesOk = await this.marketStore.refreshPricesAsync();
       const foreignCurrencies = extractForeignCurrencies(
-        this.assetStore.assets(),
+        this.assetStore.activeAssets(),
         this.settingsStore.baseCurrency(),
       );
       const ratesOk = await this.rateStore.loadRatesAsync(

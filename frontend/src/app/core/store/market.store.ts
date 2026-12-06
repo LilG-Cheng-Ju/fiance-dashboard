@@ -3,7 +3,7 @@ import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { firstValueFrom, of, pipe, timer } from 'rxjs';
-import { switchMap, tap } from 'rxjs/operators';
+import { distinctUntilChanged, switchMap, tap } from 'rxjs/operators';
 import { StockPrice } from '../models/market.model';
 import { MarketService } from '../services/market.service';
 import { extractErrorMessage } from '../utils/error.utils';
@@ -25,6 +25,16 @@ const initialState: MarketState = {
 };
 
 const FETCH_INTERVAL_MS = 120000;
+
+function buildTrackingSignature(symbols: readonly { ticker: string; region: string }[]): string {
+  return Array.from(
+    new Set(
+      symbols.map((item) => `${item.ticker.trim().toUpperCase()}:${item.region.trim().toUpperCase()}`),
+    ),
+  )
+    .sort()
+    .join('|');
+}
 
 export const MarketStore = signalStore(
   { providedIn: 'root' },
@@ -86,6 +96,9 @@ export const MarketStore = signalStore(
 
       startTracking: rxMethod<{ ticker: string; region: string }[]>(
         pipe(
+          distinctUntilChanged(
+            (prev, curr) => buildTrackingSignature(prev) === buildTrackingSignature(curr),
+          ),
           tap((symbols) => patchState(store, { trackingSymbols: symbols })),
           switchMap((symbols) => {
             if (symbols.length === 0) return of(null);
