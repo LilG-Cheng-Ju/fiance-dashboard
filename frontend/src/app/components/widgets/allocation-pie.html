@@ -1,3 +1,49 @@
-<div class="chart-container">
-  <div echarts [options]="chartOptions" class="echarts-instance" [autoResize]="true"></div>
+<div class="pie-widget">
+  @if (data().length === 0) {
+    <div class="empty-pie">
+      <p class="empty-text">尚無可用於配置分析的資產</p>
+    </div>
+  } @else {
+    <div class="chart-container">
+      <div echarts [options]="chartOptions()" class="echarts-instance" [autoResize]="true"></div>
+    </div>
+
+    <div class="table-actions">
+      <button
+        type="button"
+        class="table-toggle-btn"
+        [attr.aria-expanded]="showTable()"
+        (click)="toggleTable()"
+      >
+        {{ showTable() ? '隱藏明細表' : '檢視明細表' }}
+      </button>
+    </div>
+
+    <div class="summary-table-wrap" [class.sr-only]="!showTable()">
+      <table class="summary-table tabular-nums">
+        <caption class="sr-only">
+          {{ seriesName() }}配置明細
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">項目</th>
+            <th scope="col" class="num-col">金額</th>
+            <th scope="col" class="num-col">佔比</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of tableRows(); track row.name) {
+            <tr>
+              <td>
+                <span class="swatch" [style.background-color]="row.color" aria-hidden="true"></span>
+                {{ row.name }}
+              </td>
+              <td class="num-col">{{ row.formattedValue }}</td>
+              <td class="num-col">{{ row.percentText }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
 </div>

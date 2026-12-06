@@ -1,9 +1,65 @@
 <div class="chart-container">
   @if (isLoading() && dates().length === 0) {
-    <div class="placeholder">讀取中...</div>
+    <div class="skeleton chart-skeleton" aria-label="載入趨勢圖中"></div>
   } @else if (!isLoading() && dates().length === 0) {
-    <div class="placeholder">尚無足夠的快照資料</div>
+    <div class="placeholder empty-chart">
+      <p class="placeholder-title">尚無足夠的快照資料</p>
+      <p class="placeholder-desc">每日快照累積後將顯示淨值歷史趨勢。</p>
+    </div>
+  } @else if (dates().length < 4) {
+    <div class="placeholder summary-fallback">
+      @if (latestPointSummary(); as latest) {
+        <div class="summary-stat">
+          <span class="summary-label">{{ latest.label }}（{{ latest.date }}）</span>
+          <span class="summary-value tabular-nums">{{ latest.formattedValue }}</span>
+        </div>
+      }
+      <p class="placeholder-desc">
+        目前累積 {{ dates().length }} 筆快照，達 4 筆以上將自動呈現趨勢折線。
+      </p>
+    </div>
   } @else {
-    <div echarts [options]="chartOption()" class="chart-instance"></div>
+    <div class="chart-canvas-wrap">
+      <div echarts [options]="chartOption()" class="chart-instance"></div>
+    </div>
+  }
+
+  @if (dates().length > 0 && cappedSeries().length > 0) {
+    <div class="table-actions">
+      <button
+        type="button"
+        class="table-toggle-btn"
+        [attr.aria-expanded]="showTable()"
+        (click)="toggleTable()"
+      >
+        {{ showTable() ? '隱藏快照數據表' : '檢視快照數據表' }}
+      </button>
+    </div>
+
+    <div class="summary-table-wrap" [class.sr-only]="!showTable()">
+      <table class="summary-table tabular-nums">
+        <caption class="sr-only">
+          資產趨勢歷史快照數據表
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">日期</th>
+            @for (item of cappedSeries(); track item.seriesType) {
+              <th scope="col" class="num-col">{{ item.name }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of tableRows(); track row.date) {
+            <tr>
+              <td class="date-col">{{ row.date }}</td>
+              @for (val of row.values; track $index) {
+                <td class="num-col">{{ val }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
   }
 </div>

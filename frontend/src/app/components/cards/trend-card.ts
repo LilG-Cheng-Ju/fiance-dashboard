@@ -1,12 +1,25 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { getAssetRgb } from '../../core/config/asset.config';
-import { ChartSeriesType, TimeRange, TrendSeriesItem } from '../../core/utils/snapshot-chart.utils';
+import { SettingsStore } from '../../core/store/settings.store';
+import { readChartTokens, resolveChartSeriesColor } from '../../core/utils/chart-tokens.utils';
+import {
+  ChartSeriesType,
+  MAX_VISIBLE_TREND_SERIES,
+  TimeRange,
+  TrendLineStyleType,
+  TrendSeriesItem,
+  getSeriesLabel,
+  getSeriesLineStyle,
+} from '../../core/utils/snapshot-chart.utils';
 import { TrendChartComponent } from '../widgets/trend-chart';
 
 interface ChipButton<T> {
   id: T;
   label: string;
+}
+
+interface SeriesChipButton extends ChipButton<ChartSeriesType> {
+  lineType: TrendLineStyleType;
 }
 
 @Component({
@@ -17,6 +30,8 @@ interface ChipButton<T> {
   styleUrls: ['./trend-card.scss'],
 })
 export class TrendCardComponent {
+  readonly settingsStore = inject(SettingsStore);
+
   dates = input.required<string[]>();
   series = input.required<TrendSeriesItem[]>();
   isLoading = input<boolean>(false);
@@ -28,6 +43,8 @@ export class TrendCardComponent {
   seriesToggle = output<ChartSeriesType>();
   collapseToggle = output<void>();
 
+  readonly maxVisibleSeries = MAX_VISIBLE_TREND_SERIES;
+
   readonly timeButtons: ChipButton<TimeRange>[] = [
     { id: '1W', label: '1週' },
     { id: '1M', label: '1個月' },
@@ -37,18 +54,44 @@ export class TrendCardComponent {
     { id: 'ALL', label: '全部' },
   ];
 
-  readonly seriesButtons: ChipButton<ChartSeriesType>[] = [
-    { id: 'NET_WORTH', label: '總資產' },
-    { id: 'STOCK', label: '股票' },
-    { id: 'CASH', label: '現金' },
-    { id: 'CRYPTO', label: '加密貨幣' },
-    { id: 'GOLD', label: '黃金' },
-    { id: 'LIABILITY', label: '負債' },
-    { id: 'CREDIT_CARD', label: '信用卡' },
-  ];
+  readonly seriesButtons: SeriesChipButton[] = (
+    [
+      'NET_WORTH',
+      'STOCK',
+      'CASH',
+      'CRYPTO',
+      'GOLD',
+      'LIABILITY',
+      'CREDIT_CARD',
+    ] as ChartSeriesType[]
+  ).map((id) => ({
+    id,
+    label: getSeriesLabel(id),
+    lineType: getSeriesLineStyle(id),
+  }));
+
+  private readonly chartTokens = computed(() => {
+    this.settingsStore.theme();
+    this.settingsStore.marketConvention();
+    return readChartTokens();
+  });
+
+  readonly isAtSeriesCap = computed(
+    () => this.visibleSeries().length >= this.maxVisibleSeries,
+  );
+
+  isSeriesSelected(id: ChartSeriesType): boolean {
+    return this.visibleSeries().includes(id);
+  }
 
   getChipColor(type: ChartSeriesType): string {
-    if (type === 'NET_WORTH') return '15, 40, 78';
-    return getAssetRgb(type) || '100, 116, 139';
+    return resolveChartSeriesColor(type, this.chartTokens());
+  }
+
+  onToggleSeries(id: ChartSeriesType): void {
+    if (!this.isSeriesSelected(id) && this.isAtSeriesCap()) {
+      return;
+    }
+    this.seriesToggle.emit(id);
   }
 }

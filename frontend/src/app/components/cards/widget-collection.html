@@ -8,21 +8,25 @@
       @if (!settingsStore.widgetsCollapsed()) {
         <button
           #toggleBtn
+          type="button"
           class="btn-icon-sm"
           (click)="widgetStore.toggleSettings()"
           [class.active]="widgetStore.isSettingsOpen()"
-          title="設定顯示圖表"
+          [attr.aria-expanded]="widgetStore.isSettingsOpen()"
+          aria-label="設定顯示圖表"
         >
-          <span class="material-symbols-rounded">tune</span>
+          <span class="material-symbols-rounded" aria-hidden="true">tune</span>
         </button>
       }
 
-      <button 
-        class="btn-icon-sm" 
+      <button
+        type="button"
+        class="btn-icon-sm"
         (click)="settingsStore.toggleWidgetsCollapsed()"
-        [title]="settingsStore.widgetsCollapsed() ? '展開' : '收合'"
+        [attr.aria-expanded]="!settingsStore.widgetsCollapsed()"
+        [attr.aria-label]="settingsStore.widgetsCollapsed() ? '展開概況總覽' : '收合概況總覽'"
       >
-        <span class="material-symbols-rounded">
+        <span class="material-symbols-rounded" aria-hidden="true">
           {{ settingsStore.widgetsCollapsed() ? 'keyboard_arrow_down' : 'keyboard_arrow_up' }}
         </span>
       </button>
@@ -36,15 +40,17 @@
         <div class="toggles-list">
           @for (state of widgetStates(); track state.def.id) {
             <button
+              type="button"
               class="toggle-chip"
               [class.selected]="state.isSelected"
-              [class.disabled]="!state.isAvailable"
+              [disabled]="!state.isAvailable"
+              [attr.aria-pressed]="state.isSelected"
               (click)="toggleWidget(state.def.id, state.isAvailable)"
             >
               @if (state.isSelected) {
-                <span class="material-symbols-rounded check-icon">check</span>
+                <span class="material-symbols-rounded check-icon" aria-hidden="true">check</span>
               } @else if (!state.isAvailable) {
-                <span class="material-symbols-rounded lock-icon">block</span>
+                <span class="material-symbols-rounded lock-icon" aria-hidden="true">block</span>
               }
               {{ state.def.label }}
             </button>
@@ -59,17 +65,32 @@
           <app-widget-card [title]="widget.def.label" [loading]="loading()">
             @switch (widget.def.id) {
               @case ('PIE_ASSET') {
-                <app-allocation-pie [data]="assetPieData()" seriesName="資產分佈">
+                <app-allocation-pie
+                  [data]="assetPieData()"
+                  seriesName="資產分佈"
+                  [baseCurrency]="settingsStore.baseCurrency()"
+                  [privacyMode]="settingsStore.privacyMode()"
+                >
                 </app-allocation-pie>
               }
 
               @case ('PIE_TW') {
-                <app-allocation-pie [data]="twStockData()" seriesName="台股配置">
+                <app-allocation-pie
+                  [data]="twStockData()"
+                  seriesName="台股配置"
+                  baseCurrency="TWD"
+                  [privacyMode]="settingsStore.privacyMode()"
+                >
                 </app-allocation-pie>
               }
 
               @case ('PIE_US') {
-                <app-allocation-pie [data]="usStockData()" seriesName="美股配置">
+                <app-allocation-pie
+                  [data]="usStockData()"
+                  seriesName="美股配置"
+                  baseCurrency="USD"
+                  [privacyMode]="settingsStore.privacyMode()"
+                >
                 </app-allocation-pie>
               }
             }

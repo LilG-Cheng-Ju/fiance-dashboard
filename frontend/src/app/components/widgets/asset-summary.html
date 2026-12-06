@@ -1,70 +1,94 @@
-<div class="summary-card" [style.--asset-color]="themeColor()">
+<div class="summary-card">
   <div class="top-grid">
     <div class="grid-item">
       <span class="label">{{ valueLabel() }} ({{ asset().displayCurrency }})</span>
-      <span class="amount">{{ asset().displayAmount | number:'1.0-2' }}</span>
+      @if (effectivePrivacyMode()) {
+        <span class="amount tabular-nums">****</span>
+      } @else {
+        <span class="amount tabular-nums">{{ formattedDisplayAmount() }}</span>
+      }
     </div>
 
     @if (showHoldings()) {
       <div class="grid-item">
         <span class="label">持有數量</span>
-        <span class="quantity">
-          {{ asset().quantity | number }} 
-          <span class="unit">{{ asset().meta_data?.unit || '' }}</span>
-        </span>
+        @if (effectivePrivacyMode()) {
+          <span class="quantity tabular-nums">****</span>
+        } @else {
+          <span class="quantity tabular-nums">
+            {{ asset().quantity | number }}
+            <span class="unit">{{ asset().meta_data?.unit || '' }}</span>
+          </span>
+        }
       </div>
     }
   </div>
 
-  <div class="stats-grid">
+  <div class="stats-grid tabular-nums">
     @if (isMarketAsset()) {
       <div class="stat-item">
         <div class="stat-label">平均成本</div>
-        <div class="stat-val">{{ asset().average_cost | number:'1.2-4' }}</div>
+        <div class="stat-val">
+          {{ effectivePrivacyMode() ? '****' : formattedAverageCost() }}
+        </div>
       </div>
-      
+
       <div class="stat-item">
         <div class="stat-label">{{ marketPriceLabel() }}</div>
-        <div class="stat-val">{{ asset().marketPrice | number:'1.2-2' }}</div>
+        <div class="stat-val">
+          {{ effectivePrivacyMode() ? '****' : formattedMarketPrice() }}
+        </div>
       </div>
     }
 
     @if (isForeign() && asset().avgExchangeRate) {
       <div class="stat-item">
         <div class="stat-label">成本匯率</div>
-        <div class="stat-val">{{ asset().avgExchangeRate | number:'1.2-2' }}</div>
+        <div class="stat-val">{{ asset().avgExchangeRate | number: '1.2-4' }}</div>
       </div>
     }
 
     @if (isForeign()) {
       <div class="stat-item">
         <div class="stat-label">目前匯率</div>
-        <div class="stat-val">{{ asset().exchangeRate | number:'1.2-2' }}</div>
+        <div class="stat-val">{{ asset().exchangeRate | number: '1.2-4' }}</div>
       </div>
     }
 
     @if (showPnl() && asset().unrealizedPnl !== undefined) {
       <div class="stat-item">
         <div class="stat-label">{{ isCashLike() ? '匯差損益' : '帳面損益 (價差)' }}</div>
-        <div class="stat-badge" 
-             [class.positive]="asset().unrealizedPnl > 0" 
-             [class.negative]="asset().unrealizedPnl < 0">
-          <span class="arrow">{{ asset().unrealizedPnl > 0 ? '▲' : '▼' }}</span>
-          <span class="amount">{{ asset().unrealizedPnl | number:'1.0-0' }}</span>
-          <span class="roi">({{ asset().returnRate | number:'1.1-2' }}%)</span>
-        </div>
+        @if (effectivePrivacyMode()) {
+          <div class="stat-val muted">已隱藏</div>
+        } @else {
+          <div
+            class="stat-badge"
+            [class.positive]="unrealizedPnlDisplay().value > 0"
+            [class.negative]="unrealizedPnlDisplay().value < 0"
+          >
+            <span class="arrow" aria-hidden="true">{{ unrealizedPnlDisplay().symbol }}</span>
+            <span class="amount">{{ unrealizedPnlDisplay().amount }}</span>
+            <span class="roi">({{ unrealizedPnlDisplay().roi }})</span>
+          </div>
+        }
       </div>
 
       @if (asset().totalPnl !== undefined && !isCashLike() && isForeign()) {
         <div class="stat-item">
           <div class="stat-label">總損益 (含匯差)</div>
-          <div class="stat-badge"
-               [class.positive]="asset().totalPnl! > 0" 
-               [class.negative]="asset().totalPnl! < 0">
-            <span class="arrow">{{ asset().totalPnl! > 0 ? '▲' : '▼' }}</span>
-            <span class="amount">{{ asset().totalPnl | number:'1.0-0' }}</span>
-            <span class="roi">({{ asset().totalReturnRate | number:'1.1-2' }}%)</span>
-          </div>
+          @if (effectivePrivacyMode()) {
+            <div class="stat-val muted">已隱藏</div>
+          } @else {
+            <div
+              class="stat-badge"
+              [class.positive]="totalPnlDisplay().value > 0"
+              [class.negative]="totalPnlDisplay().value < 0"
+            >
+              <span class="arrow" aria-hidden="true">{{ totalPnlDisplay().symbol }}</span>
+              <span class="amount">{{ totalPnlDisplay().amount }}</span>
+              <span class="roi">({{ totalPnlDisplay().roi }})</span>
+            </div>
+          }
         </div>
       }
     }

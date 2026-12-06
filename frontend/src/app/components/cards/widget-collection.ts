@@ -9,11 +9,16 @@ import {
   viewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { getAssetRgb } from '../../core/config/asset.config';
 import { WIDGET_REGISTRY, WidgetId } from '../../core/config/widget.config';
 import { AssetType, AssetView } from '../../core/models/asset.model';
 import { SettingsStore } from '../../core/store/settings.store';
 import { WidgetStore } from '../../core/store/widget.store';
+import {
+  getStockPaletteSteps,
+  readChartTokens,
+  resolveAssetCategoryColor,
+} from '../../core/utils/chart-tokens.utils';
+import { getAssetTypeLabel } from '../../core/utils/format.utils';
 import { AllocationPieComponent, PieChartData } from '../widgets/allocation-pie';
 import { WidgetCardComponent } from './widget-card';
 
@@ -32,8 +37,14 @@ export class WidgetCollectionComponent {
   readonly settingsStore = inject(SettingsStore);
   readonly registry = WIDGET_REGISTRY;
 
-  toggleBtnRef = viewChild.required<ElementRef>('toggleBtn');
+  toggleBtnRef = viewChild<ElementRef>('toggleBtn');
   settingsPanelRef = viewChild<ElementRef>('settingsPanel');
+
+  private readonly chartTokens = computed(() => {
+    this.settingsStore.theme();
+    this.settingsStore.marketConvention();
+    return readChartTokens();
+  });
 
   constructor() {
     effect(() => {
@@ -50,7 +61,7 @@ export class WidgetCollectionComponent {
 
     const target = event.target as Node;
     const clickedInsidePanel = this.settingsPanelRef()?.nativeElement.contains(target);
-    const clickedOnButton = this.toggleBtnRef().nativeElement.contains(target);
+    const clickedOnButton = this.toggleBtnRef()?.nativeElement.contains(target);
 
     if (!clickedInsidePanel && !clickedOnButton) {
       this.widgetStore.closeSettings();
@@ -59,6 +70,7 @@ export class WidgetCollectionComponent {
 
   readonly assetPieData = computed<PieChartData[]>(() => {
     const assets = this.assets();
+    const tokens = this.chartTokens();
     const excludedTypes = [AssetType.CREDIT_CARD, AssetType.LIABILITY, AssetType.PENDING];
 
     const grouped = assets
@@ -75,31 +87,32 @@ export class WidgetCollectionComponent {
         {} as Record<string, number>,
       );
 
-    return Object.keys(grouped).map((key) => {
-      const colorRgb = getAssetRgb(key);
-      return {
-        name: key,
-        value: grouped[key],
-        color: colorRgb ? `rgba(${colorRgb}, 1)` : undefined,
-      };
-    });
+    return Object.keys(grouped).map((key) => ({
+      name: getAssetTypeLabel(key),
+      value: grouped[key],
+      color: resolveAssetCategoryColor(key, tokens),
+    }));
   });
 
   readonly twStockData = computed<PieChartData[]>(() => {
+    const steps = getStockPaletteSteps(this.chartTokens());
     return this.assets()
       .filter((a) => a.asset_type === AssetType.STOCK && a.currency === 'TWD')
-      .map((a) => ({
+      .map((a, index) => ({
         name: a.name,
         value: a.nativeMarketValue || 0,
+        color: steps[index % steps.length],
       }));
   });
 
   readonly usStockData = computed<PieChartData[]>(() => {
+    const steps = getStockPaletteSteps(this.chartTokens());
     return this.assets()
       .filter((a) => a.asset_type === AssetType.STOCK && a.currency === 'USD')
-      .map((a) => ({
+      .map((a, index) => ({
         name: a.name,
         value: a.nativeMarketValue || 0,
+        color: steps[index % steps.length],
       }));
   });
 

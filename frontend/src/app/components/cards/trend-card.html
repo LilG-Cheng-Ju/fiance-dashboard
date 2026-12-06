@@ -3,23 +3,29 @@
     <div class="header-top">
       <h3>資產趨勢</h3>
 
-      <button 
-        class="btn-icon mobile-collapse-btn" 
+      <button
+        type="button"
+        class="btn-icon mobile-collapse-btn"
         (click)="collapseToggle.emit()"
-        [title]="collapsed() ? '展開' : '收合'">
-        <span class="material-symbols-rounded">
+        [attr.aria-expanded]="!collapsed()"
+        [attr.aria-label]="collapsed() ? '展開資產趨勢' : '收合資產趨勢'"
+      >
+        <span class="material-symbols-rounded" aria-hidden="true">
           {{ collapsed() ? 'keyboard_arrow_down' : 'keyboard_arrow_up' }}
         </span>
       </button>
     </div>
-    
+
     @if (!collapsed()) {
-      <div class="time-toggles">
+      <div class="time-toggles" role="group" aria-label="時間區間">
         @for (btn of timeButtons; track btn.id) {
-          <button 
-            class="chip" 
+          <button
+            type="button"
+            class="chip"
             [class.active]="timeRange() === btn.id"
-            (click)="timeRangeChange.emit(btn.id)">
+            [attr.aria-pressed]="timeRange() === btn.id"
+            (click)="timeRangeChange.emit(btn.id)"
+          >
             {{ btn.label }}
           </button>
         }
@@ -28,27 +34,43 @@
   </div>
 
   @if (!collapsed()) {
-  <div class="card-body fade-in">
-    <div class="chart-wrapper">
-      <app-trend-chart
-        [dates]="dates()"
-        [series]="series()"
-        [isLoading]="isLoading()">
-      </app-trend-chart>
-    </div>
+    <div class="card-body fade-in">
+      <div class="chart-wrapper">
+        <app-trend-chart
+          [dates]="dates()"
+          [series]="series()"
+          [isLoading]="isLoading()"
+          [baseCurrency]="settingsStore.baseCurrency()"
+          [privacyMode]="settingsStore.privacyMode()"
+        >
+        </app-trend-chart>
+      </div>
 
-    <div class="series-group">
-      @for (btn of seriesButtons; track btn.id) {
-        <button 
-          class="chip series-chip"
-          [class.active]="visibleSeries().includes(btn.id)"
-          (click)="seriesToggle.emit(btn.id)"
-          [style.--chip-color]="getChipColor(btn.id)">
-          <span class="dot"></span>
-          {{ btn.label }}
-        </button>
-      }
+      <div class="series-panel">
+        <div class="series-group" role="group" aria-label="趨勢線顯示項目">
+          @for (btn of seriesButtons; track btn.id) {
+            <button
+              type="button"
+              class="chip series-chip"
+              [class.active]="isSeriesSelected(btn.id)"
+              [attr.aria-pressed]="isSeriesSelected(btn.id)"
+              [disabled]="!isSeriesSelected(btn.id) && isAtSeriesCap()"
+              (click)="onToggleSeries(btn.id)"
+              [style.--chip-color]="getChipColor(btn.id)"
+            >
+              <span
+                class="line-swatch"
+                [class]="'line-swatch type-' + btn.lineType"
+                aria-hidden="true"
+              ></span>
+              <span class="chip-label">{{ btn.label }}</span>
+            </button>
+          }
+        </div>
+        @if (isAtSeriesCap()) {
+          <span class="cap-hint">已達上限 {{ maxVisibleSeries }} 線</span>
+        }
+      </div>
     </div>
-  </div>
   }
 </div>

@@ -1,8 +1,15 @@
-import { Component, effect, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { EChartsOption, PieSeriesOption } from 'echarts';
-import { CallbackDataParams, TopLevelFormatterParams } from 'echarts/types/dist/shared';
+import { TopLevelFormatterParams } from 'echarts/types/dist/shared';
 import { NgxEchartsModule } from 'ngx-echarts';
+import { SettingsStore } from '../../core/store/settings.store';
+import {
+  ChartTokens,
+  getStockPaletteSteps,
+  readChartTokens,
+} from '../../core/utils/chart-tokens.utils';
+import { formatCurrencyAmount } from '../../core/utils/format.utils';
 
 export interface PieChartData {
   name: string;
@@ -10,16 +17,13 @@ export interface PieChartData {
   color?: string;
 }
 
-const CHART_STYLE = {
-  colors: {
-    primary: '#2563eb',
-    textMain: '#1e293b',
-    textSub: '#64748b',
-    border: '#e2e8f0',
-    bgTooltip: 'rgba(255, 255, 255, 0.95)',
-  },
-  fonts: { base: 12 },
-};
+export interface PieTableRow {
+  name: string;
+  value: number;
+  formattedValue: string;
+  percentText: string;
+  color: string;
+}
 
 function escapeHtml(text: string): string {
   return text
@@ -38,126 +42,146 @@ function escapeHtml(text: string): string {
   styleUrls: ['./allocation-pie.scss'],
 })
 export class AllocationPieComponent {
+  private readonly settingsStore = inject(SettingsStore);
+
   data = input.required<PieChartData[]>();
   seriesName = input<string>('數據分佈');
+  baseCurrency = input<string>('TWD');
+  privacyMode = input<boolean | undefined>(undefined);
 
-  chartOptions: EChartsOption = {};
+  readonly showTable = signal(false);
 
-  constructor() {
-    effect(() => {
-      const data = this.data();
-      if (data && data.length > 0) {
-        this.updateChart(data);
-      }
-    });
-  }
+  private readonly effectivePrivacyMode = computed(
+    () => this.privacyMode() ?? this.settingsStore.privacyMode(),
+  );
 
-  private updateChart(data: PieChartData[]): void {
-    const baseSeries = this.getBasePieSeries();
-    const chartSeries: PieSeriesOption = {
-      ...baseSeries,
-      name: this.seriesName(),
-      data: data.map((item) => ({
+  private readonly chartTokens = computed(() => {
+    this.settingsStore.theme();
+    this.settingsStore.marketConvention();
+    return readChartTokens();
+  });
+
+  readonly tableRows = computed<PieTableRow[]>(() => {
+    const items = this.data();
+    const tokens = this.chartTokens();
+    const steps = getStockPaletteSteps(tokens);
+    const total = items.reduce((sum, item) => sum + Math.max(0, Number(item.value || 0)), 0);
+    const masked = this.effectivePrivacyMode();
+    const currency = this.baseCurrency();
+
+    return items.map((item, idx) => {
+      const value = Math.max(0, Number(item.value || 0));
+      const percent = total > 0 ? (value / total) * 100 : 0;
+      return {
         name: item.name,
-        value: item.value,
-        itemStyle: item.color
-          ? {
-              color: item.color,
-              borderColor: item.color,
-              borderWidth: 1,
-              opacity: 0.85,
-            }
-          : undefined,
-      })),
+        value,
+        formattedValue: masked ? '已隱藏' : formatCurrencyAmount(value, currency),
+        percentText: `${percent.toFixed(1)}%`,
+        color: item.color ?? steps[idx % steps.length],
+      };
+    });
+  });
+
+  readonly chartOptions = computed<EChartsOption>(() => {
+    const items = this.data();
+    const tokens = this.chartTokens();
+    const steps = getStockPaletteSteps(tokens);
+    const currency = this.baseCurrency();
+    const masked = this.effectivePrivacyMode();
+
+    if (!items || items.length === 0) {
+      return {};
+    }
+
+    const chartSeries: PieSeriesOption = {
+      name: this.seriesName(),
+      type: 'pie',
+      radius: ['42%', '70%'],
+      center: ['50%', '40%'],
+      avoidLabelOverlap: true,
+      itemStyle: {
+        borderRadius: 6,
+        borderColor: tokens.surface,
+        borderWidth: 2,
+      },
+      labelLine: { show: false },
+      label: { show: false },
+      emphasis: {
+        scale: true,
+        scaleSize: 4,
+        label: { show: false },
+      },
+      data: items.map((item, idx) => {
+        const sliceColor = item.color ?? steps[idx % steps.length];
+        return {
+          name: item.name,
+          value: item.value,
+          itemStyle: {
+            color: sliceColor,
+          },
+        };
+      }),
     };
 
-    this.chartOptions = {
-      ...this.getBaseChartLayout(),
-      series: [chartSeries],
-    };
-  }
-
-  private getBaseChartLayout(): EChartsOption {
     return {
       tooltip: {
         trigger: 'item',
         confine: true,
-        backgroundColor: CHART_STYLE.colors.bgTooltip,
-        borderColor: CHART_STYLE.colors.border,
+        backgroundColor: tokens.surface,
+        borderColor: tokens.border,
         borderWidth: 1,
         padding: [8, 12],
         textStyle: {
-          color: CHART_STYLE.colors.textMain,
-          fontSize: CHART_STYLE.fonts.base,
+          color: tokens.textPrimary,
+          fontSize: 12,
+          fontFamily: "'Inter', sans-serif",
         },
-        formatter: (params: TopLevelFormatterParams) => this.formatTooltip(params),
+        extraCssText: 'font-variant-numeric: tabular-nums;',
+        formatter: (params: TopLevelFormatterParams) =>
+          this.formatTooltip(params, tokens, currency, masked),
       },
       legend: {
-        bottom: '0%',
+        type: 'scroll',
+        bottom: 0,
         left: 'center',
         icon: 'circle',
+        itemWidth: 10,
+        itemHeight: 10,
         itemGap: 10,
         textStyle: {
-          fontSize: 13,
-          color: CHART_STYLE.colors.textSub,
+          fontSize: 12,
+          fontWeight: 500,
+          color: tokens.text,
         },
       },
+      series: [chartSeries],
     };
+  });
+
+  toggleTable(): void {
+    this.showTable.update((v) => !v);
   }
 
-  private getBasePieSeries(): PieSeriesOption {
-    return {
-      type: 'pie',
-      radius: ['40%', '70%'],
-      center: ['50%', '42%'],
-      avoidLabelOverlap: false,
-      itemStyle: {
-        borderRadius: 8,
-        borderColor: '#fff',
-        borderWidth: 2,
-      },
-      labelLine: { show: false },
-      label: {
-        show: true,
-        position: 'inner',
-        color: '#fff',
-        fontSize: 12,
-        fontWeight: 'bold',
-        formatter: (params: CallbackDataParams) => {
-          const percent = params.percent ?? 0;
-          return percent < 8 ? '' : `${percent.toFixed(0)}%`;
-        },
-      },
-      emphasis: {
-        itemStyle: {
-          shadowBlur: 10,
-          shadowOffsetX: 0,
-          shadowColor: 'rgba(0, 0, 0, 0.2)',
-        },
-        scale: true,
-        scaleSize: 5,
-        label: { show: false },
-      },
-    };
-  }
-
-  private formatTooltip(params: TopLevelFormatterParams): string {
+  private formatTooltip(
+    params: TopLevelFormatterParams,
+    tokens: ChartTokens,
+    currency: string,
+    masked: boolean,
+  ): string {
     const item = Array.isArray(params) ? params[0] : params;
     if (!item) return '';
 
     const numericValue = Number(item.value ?? 0);
-    const valueFormatted = new Intl.NumberFormat().format(Math.round(numericValue));
+    const valueText = masked ? '金額已隱藏' : formatCurrencyAmount(numericValue, currency);
     const safeName = escapeHtml(item.name ?? '');
     const marker = typeof item.marker === 'string' ? item.marker : '';
-    const percent = item.percent ?? 0;
+    const percent = Number(item.percent ?? 0).toFixed(1);
 
     return `
-      <div style="font-weight: 600; margin-bottom: 4px;">${safeName}</div>
-      <div style="font-size: 11px; color: ${CHART_STYLE.colors.textSub};">
-        ${marker} $${valueFormatted}
-        <span style="float: right; margin-left: 10px; font-weight: bold; color: ${CHART_STYLE.colors.primary};">
-          ${percent}%
-        </span>
+      <div style="font-weight: 600; margin-bottom: 4px; color: ${tokens.textPrimary};">${safeName}</div>
+      <div style="font-size: 12px; color: ${tokens.text}; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+        <span>${marker} ${escapeHtml(valueText)}</span>
+        <span style="font-weight: 600; color: ${tokens.accentInk};">${percent}%</span>
       </div>
     `;
   }

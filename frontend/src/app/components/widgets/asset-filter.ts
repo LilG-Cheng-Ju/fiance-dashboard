@@ -1,6 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Asset, AssetType } from '../../core/models/asset.model';
+import { getAssetTypeLabel } from '../../core/utils/format.utils';
 
 export interface AssetFilterState {
   type: AssetType | 'ALL';
@@ -24,13 +25,13 @@ export class AssetFilterComponent {
 
   availableTypes = computed(() => [
     { label: '全部', value: 'ALL' },
-    { label: '現金 / 存款', value: AssetType.CASH },
-    { label: '股票 / 基金', value: AssetType.STOCK },
-    { label: '加密貨幣', value: AssetType.CRYPTO },
-    { label: '黃金', value: AssetType.GOLD },
-    { label: '待結算', value: AssetType.PENDING },
-    { label: '負債', value: AssetType.LIABILITY },
-    { label: '信用卡', value: AssetType.CREDIT_CARD },
+    { label: getAssetTypeLabel(AssetType.CASH), value: AssetType.CASH },
+    { label: getAssetTypeLabel(AssetType.STOCK), value: AssetType.STOCK },
+    { label: getAssetTypeLabel(AssetType.CRYPTO), value: AssetType.CRYPTO },
+    { label: getAssetTypeLabel(AssetType.GOLD), value: AssetType.GOLD },
+    { label: getAssetTypeLabel(AssetType.PENDING), value: AssetType.PENDING },
+    { label: getAssetTypeLabel(AssetType.LIABILITY), value: AssetType.LIABILITY },
+    { label: getAssetTypeLabel(AssetType.CREDIT_CARD), value: AssetType.CREDIT_CARD },
   ]);
 
   availableCurrencies = computed(() => {
@@ -57,6 +58,14 @@ export class AssetFilterComponent {
     const newFilter = this.pendingFilter();
     this.activeFilter.set(newFilter);
     this.filterChange.emit(newFilter);
+    this.isPanelOpen.set(false);
+  }
+
+  reset(): void {
+    const initial: AssetFilterState = { type: 'ALL', currency: 'ALL' };
+    this.pendingFilter.set(initial);
+    this.activeFilter.set(initial);
+    this.filterChange.emit(initial);
     this.isPanelOpen.set(false);
   }
 

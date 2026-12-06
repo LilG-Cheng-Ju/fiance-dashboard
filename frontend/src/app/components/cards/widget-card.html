@@ -6,13 +6,13 @@
 
   <div class="card-body">
     @if (loading()) {
-      <div class="state-overlay loading">
-        <div class="spinner"></div>
-        <span>載入中...</span>
+      <div class="state-overlay loading" aria-label="載入圖表中">
+        <div class="skeleton skeleton-donut"></div>
+        <div class="skeleton skeleton-legend"></div>
       </div>
     } @else if (error()) {
-      <div class="state-overlay error">
-        <span class="material-symbols-rounded icon">error</span>
+      <div class="state-overlay error" role="alert">
+        <span class="material-symbols-rounded icon" aria-hidden="true">error</span>
         <span>{{ error() }}</span>
       </div>
     } @else {

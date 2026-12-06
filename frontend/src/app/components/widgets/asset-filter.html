@@ -1,13 +1,16 @@
 @if (isPanelOpen()) {
-  <div class="filter-panel">
+  <div class="filter-panel" role="region" aria-label="資產篩選條件">
     <div class="filter-group">
-      <label>資產類別</label>
-      <div class="chip-container">
+      <span class="group-label" id="filter-type-label">資產類別</span>
+      <div class="chip-container" role="group" aria-labelledby="filter-type-label">
         @for (opt of availableTypes(); track opt.value) {
-          <button 
-            class="chip" 
+          <button
+            type="button"
+            class="chip"
             [class.selected]="pendingFilter().type === opt.value"
-            (click)="setPendingType(opt.value)">
+            [attr.aria-pressed]="pendingFilter().type === opt.value"
+            (click)="setPendingType(opt.value)"
+          >
             {{ opt.label }}
           </button>
         }
@@ -15,13 +18,16 @@
     </div>
 
     <div class="filter-group">
-      <label>幣別</label>
-      <div class="chip-container">
+      <span class="group-label" id="filter-currency-label">幣別</span>
+      <div class="chip-container" role="group" aria-labelledby="filter-currency-label">
         @for (curr of availableCurrencies(); track curr) {
-          <button 
-            class="chip" 
+          <button
+            type="button"
+            class="chip"
             [class.selected]="pendingFilter().currency === curr"
-            (click)="setPendingCurrency(curr)">
+            [attr.aria-pressed]="pendingFilter().currency === curr"
+            (click)="setPendingCurrency(curr)"
+          >
             {{ curr === 'ALL' ? '全部' : curr }}
           </button>
         }
@@ -29,8 +35,8 @@
     </div>
 
     <div class="panel-actions">
-      <button class="btn-text" (click)="cancel()">取消</button>
-      <button class="btn-primary" (click)="applyFilter()">套用篩選</button>
+      <button type="button" class="btn-ghost" (click)="cancel()">取消</button>
+      <button type="button" class="btn-primary" (click)="applyFilter()">套用篩選</button>
     </div>
   </div>
 }

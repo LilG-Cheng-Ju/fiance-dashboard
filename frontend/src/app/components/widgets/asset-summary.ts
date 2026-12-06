@@ -1,7 +1,12 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { AssetType, AssetView } from '../../core/models/asset.model';
-import { getAssetRgb } from '../../core/config/asset.config';
+import { SettingsStore } from '../../core/store/settings.store';
+import {
+  formatCurrencyAmount,
+  formatSignedNumber,
+  getPolaritySymbol,
+} from '../../core/utils/format.utils';
 
 @Component({
   selector: 'app-asset-summary',
@@ -11,12 +16,17 @@ import { getAssetRgb } from '../../core/config/asset.config';
   styleUrls: ['./asset-summary.scss'],
 })
 export class AssetSummaryComponent {
+  private readonly settingsStore = inject(SettingsStore);
+
   asset = input.required<AssetView>();
   baseCurrency = input<string>('TWD');
+  privacyMode = input<boolean | undefined>(undefined);
 
-  themeColor = computed(() => getAssetRgb(this.asset().asset_type));
+  readonly effectivePrivacyMode = computed(
+    () => this.privacyMode() ?? this.settingsStore.privacyMode(),
+  );
 
-  isCashLike = computed(() => {
+  readonly isCashLike = computed(() => {
     const type = this.asset().asset_type;
     return [
       AssetType.CASH,
@@ -26,32 +36,23 @@ export class AssetSummaryComponent {
     ].includes(type);
   });
 
-  isForeign = computed(() => this.asset().currency !== this.baseCurrency());
+  readonly isForeign = computed(() => this.asset().currency !== this.baseCurrency());
 
-  isMarketAsset = computed(() => {
+  readonly isMarketAsset = computed(() => {
     const type = this.asset().asset_type;
     return [AssetType.STOCK, AssetType.CRYPTO, AssetType.GOLD].includes(type);
   });
 
-  showHoldings = computed(() => !this.isCashLike());
+  readonly showHoldings = computed(() => !this.isCashLike());
 
-  avgCostLabel = computed(() => {
-    if (this.isCashLike()) {
-      return this.asset().asset_type === AssetType.CASH && this.isForeign()
-        ? '平均匯率'
-        : null;
-    }
-    return '平均成本';
-  });
-
-  showPnl = computed(() => {
+  readonly showPnl = computed(() => {
     if (this.isCashLike()) {
       return this.asset().asset_type === AssetType.CASH && this.isForeign();
     }
     return true;
   });
 
-  valueLabel = computed(() => {
+  readonly valueLabel = computed(() => {
     switch (this.asset().asset_type) {
       case AssetType.LIABILITY:
         return '待還餘額';
@@ -66,7 +67,47 @@ export class AssetSummaryComponent {
     }
   });
 
-  marketPriceLabel = computed(() =>
+  readonly marketPriceLabel = computed(() =>
     this.asset().asset_type === AssetType.GOLD ? '目前金價' : '目前市價',
   );
+
+  readonly formattedDisplayAmount = computed(() =>
+    formatCurrencyAmount(this.asset().displayAmount, this.asset().displayCurrency),
+  );
+
+  readonly formattedAverageCost = computed(() =>
+    formatCurrencyAmount(this.asset().average_cost, this.asset().currency, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 4,
+    }),
+  );
+
+  readonly formattedMarketPrice = computed(() =>
+    formatCurrencyAmount(this.asset().marketPrice || 0, this.asset().currency, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }),
+  );
+
+  readonly unrealizedPnlDisplay = computed(() => {
+    const pnl = this.asset().unrealizedPnl ?? 0;
+    const roi = this.asset().returnRate ?? 0;
+    return {
+      value: pnl,
+      symbol: getPolaritySymbol(pnl),
+      amount: formatCurrencyAmount(pnl, this.asset().displayCurrency, { showSign: true }),
+      roi: `${formatSignedNumber(roi, 2)}%`,
+    };
+  });
+
+  readonly totalPnlDisplay = computed(() => {
+    const pnl = this.asset().totalPnl ?? 0;
+    const roi = this.asset().totalReturnRate ?? 0;
+    return {
+      value: pnl,
+      symbol: getPolaritySymbol(pnl),
+      amount: formatCurrencyAmount(pnl, this.baseCurrency(), { showSign: true }),
+      roi: `${formatSignedNumber(roi, 2)}%`,
+    };
+  });
 }
