@@ -96,7 +96,7 @@ html.theme-switching * {
 
 .btn-danger {
   background-color: var(--color-danger);
-  color: #FFFFFF;
+  color: var(--color-on-danger);
 
   @media (hover: hover) {
     &:hover:not(:disabled) {
