@@ -1,27 +1,31 @@
 <div class="modal-header">
-  
   <div class="header-left">
-    
-    <span class="type-badge" 
-          [style.color]="'rgb(' + themeColor() + ')'" 
-          [style.background-color]="'rgba(' + themeColor() + ', 0.1)'">
-      {{ asset().asset_type }}
-    </span>
+    <span class="type-badge">{{ assetTypeLabel() }}</span>
 
     <div class="name-wrapper">
       @if (isEditingName()) {
-        <input 
-          type="text" 
-          [formControl]="nameControl" 
-          class="name-input" 
-          (keydown.enter)="saveName()"
+        <label class="sr-only" for="asset-rename-input">資產名稱</label>
+        <input
+          #renameInput
+          id="asset-rename-input"
+          type="text"
+          [formControl]="nameControl"
+          class="name-input"
+          (keydown.enter)="onRenameEnter($event)"
+          (keydown.escape)="cancelEditName()"
           (blur)="saveName()"
-          autoFocus
-        >
+        />
       } @else {
         <h2 class="name">{{ asset().name }}</h2>
-        <button class="icon-btn edit-btn" (click)="startEditName()" title="Rename">
-          <span class="material-symbols-rounded">edit</span>
+        <button
+          #editBtn
+          type="button"
+          class="icon-btn edit-btn"
+          (click)="startEditName()"
+          title="重新命名"
+          aria-label="重新命名"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">edit</span>
         </button>
       }
     </div>
@@ -31,37 +35,45 @@
     }
 
     <div class="net-worth-toggle">
-      <span class="label">計入總資產：</span>
+      <label class="label" for="asset-net-worth-toggle">計入總資產：</label>
       <label class="switch">
-        <input 
-          type="checkbox" 
-          [checked]="asset().include_in_net_worth" 
+        <input
+          id="asset-net-worth-toggle"
+          type="checkbox"
+          [checked]="asset().include_in_net_worth"
           (change)="onToggleNetWorth($event)"
-        >
+        />
         <span class="slider"></span>
       </label>
     </div>
-
   </div>
 
   <div class="header-right">
-    <button class="icon-btn delete-btn" (click)="onDeleteAsset()" title="Delete Asset">
-      <span class="material-symbols-rounded">delete</span>
+    <button
+      type="button"
+      class="icon-btn delete-btn"
+      (click)="onDeleteAsset()"
+      title="刪除資產"
+      aria-label="刪除資產"
+    >
+      <span class="material-symbols-rounded" aria-hidden="true">delete</span>
     </button>
-    
-    <button class="icon-btn close-btn" (click)="close()" title="Close">
-      <span class="material-symbols-rounded">close</span>
+
+    <button
+      type="button"
+      class="icon-btn close-btn"
+      (click)="close()"
+      title="關閉"
+      aria-label="關閉"
+    >
+      <span class="material-symbols-rounded" aria-hidden="true">close</span>
     </button>
   </div>
-
 </div>
 
 <div class="modal-body">
   <div class="left-column">
     <app-asset-summary [asset]="asset()" [baseCurrency]="settingsStore.baseCurrency()"></app-asset-summary>
-    <div class="chart-section">
-      <p>📈 Price Trend (Coming Soon)</p>
-    </div>
   </div>
 
   <div class="right-column history-section">
@@ -71,7 +83,8 @@
       [loading]="transactionStore.isLoading()"
       (actionSelected)="onTransactionAction($event)"
       (settleTransaction)="onSettleTransaction($event)"
-      (deleteTransaction)="onDeleteTransaction($event)">
+      (deleteTransaction)="onDeleteTransaction($event)"
+    >
     </app-transaction-collection>
   </div>
 </div>

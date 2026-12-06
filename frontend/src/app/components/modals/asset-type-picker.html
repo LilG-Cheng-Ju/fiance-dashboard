@@ -1,25 +1,24 @@
 <div class="picker-card">
   <header class="header">
     <h3>新增資產</h3>
-    <button class="close-btn" (click)="close()">
-      <span class="material-symbols-rounded">close</span>
+    <button type="button" class="icon-btn close-btn" (click)="close()" aria-label="關閉">
+      <span class="material-symbols-rounded" aria-hidden="true">close</span>
     </button>
   </header>
 
   <div class="options-grid">
     @for (item of options; track item.type) {
-      <button 
-        class="option-btn" 
+      <button
+        type="button"
+        class="option-btn"
         [class.locked]="isLocked(item.type)"
-        (click)="selectType(item.type)" 
-        [style.--theme-rgb]="item.rgb">
-        <div class="icon-box">
-          <span 
-            class="material-symbols-rounded"
-            style="font-variation-settings: 'wght' 600;">
+        (click)="selectType(item.type)"
+      >
+        <span class="icon-box" aria-hidden="true">
+          <span class="material-symbols-rounded">
             {{ isLocked(item.type) ? 'lock' : item.icon }}
           </span>
-        </div>
+        </span>
 
         <span class="label">{{ item.label }}</span>
       </button>
@@ -27,9 +26,9 @@
   </div>
 
   @if (!authStore.hasPremiumAccess()) {
-    <div class="upgrade-hint" (click)="openUpgrade()">
-      <span class="material-symbols-rounded icon">stars</span>
-      <span>升級 Pro 或輸入序號，解鎖所有資產類型</span>
-    </div>
+    <button type="button" class="upgrade-hint" (click)="openUpgrade()">
+      <span class="material-symbols-rounded icon" aria-hidden="true">stars</span>
+      <span>升級方案或輸入序號，解鎖所有資產類型</span>
+    </button>
   }
 </div>

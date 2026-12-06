@@ -1,12 +1,14 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { getLocalISODate } from '../../core/helpers/date.helper';
 import { AssetView, TransactionType } from '../../core/models/asset.model';
 import { Transaction, TransactionCreate } from '../../core/models/transaction.model';
 import { ModalService } from '../../core/services/modal.service';
+import { ToastService } from '../../core/services/toast.service';
 import { AssetStore } from '../../core/store/asset.store';
 import { TransactionStore } from '../../core/store/transaction.store';
+import { formatCurrencyAmount, getPolaritySymbol } from '../../core/utils/format.utils';
 import { InfoTooltipComponent } from '../widgets/info-tooltip';
 
 export interface SettleModalData {
@@ -17,41 +19,55 @@ export interface SettleModalData {
 @Component({
   selector: 'app-settle-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, InfoTooltipComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CommonModule, FormsModule, DatePipe, InfoTooltipComponent],
   templateUrl: './settle-modal.html',
   styleUrls: ['./settle-modal.scss'],
 })
 export class SettleModalComponent {
-  data = input.required<SettleModalData>();
+  readonly data = input.required<SettleModalData>();
 
-  private modalService = inject(ModalService);
-  private assetStore = inject(AssetStore);
-  private transactionStore = inject(TransactionStore);
+  private readonly modalService = inject(ModalService);
+  private readonly toastService = inject(ToastService);
+  private readonly assetStore = inject(AssetStore);
+  private readonly transactionStore = inject(TransactionStore);
 
-  selectedTargetId = signal<number | null>(null);
-  isSubmitting = signal(false);
+  readonly selectedTargetId = signal<number | null>(null);
+  readonly isSubmitting = signal(false);
+  readonly errorMsg = signal<string | null>(null);
 
-  tx = computed(() => this.data().transaction);
-  pendingAsset = computed(() => this.data().asset);
+  readonly tx = computed(() => this.data().transaction);
+  readonly pendingAsset = computed(() => this.data().asset);
 
-  availableTargets = computed(() => {
+  readonly availableTargets = computed(() => {
     const currency = this.pendingAsset().currency;
     return this.assetStore.cashAssets().filter((a) => a.currency === currency);
   });
 
-  direction = computed(() => (this.tx().amount > 0 ? 'INFLOW' : 'OUTFLOW'));
+  readonly direction = computed(() => (this.tx().amount > 0 ? 'INFLOW' : 'OUTFLOW'));
 
-  actionLabel = computed(() => {
+  readonly actionLabel = computed(() => {
     const action = this.direction() === 'INFLOW' ? '去向' : '來源';
     return `資金${action}`;
+  });
+
+  readonly formattedAmount = computed(() => {
+    const amt = this.tx().amount;
+    const symbol = getPolaritySymbol(amt);
+    const formatted = formatCurrencyAmount(amt, this.pendingAsset().currency, { showSign: true });
+    return symbol ? `${symbol} ${formatted}` : formatted;
   });
 
   close(): void {
     this.modalService.close();
   }
 
-  async confirm(): Promise<void> {
-    if (this.isSubmitting()) return;
+  async submitSettlement(): Promise<void> {
+    if (this.isSubmitting()) {
+      return;
+    }
+
+    this.errorMsg.set(null);
     this.isSubmitting.set(true);
 
     const targetId = this.selectedTargetId();
@@ -63,7 +79,8 @@ export class SettleModalComponent {
       );
       if (!created) {
         this.isSubmitting.set(false);
-        alert('結清失敗，請稍後再試');
+        this.errorMsg.set('結清失敗，無法寫入連動帳戶紀錄，請稍後重試。');
+        this.toastService.error('結清失敗，請稍後再試');
         return;
       }
     }
@@ -71,7 +88,8 @@ export class SettleModalComponent {
     const deleted = await this.transactionStore.deleteTransaction(originalTx.id);
     if (!deleted) {
       this.isSubmitting.set(false);
-      alert('結清失敗，請稍後再試');
+      this.errorMsg.set('結清失敗，無法更新待結清項目，請稍後重試。');
+      this.toastService.error('結清失敗，請稍後再試');
       return;
     }
 

@@ -1,20 +1,21 @@
-@use '../../../assets/styles/theme';
-
 :host {
   display: block;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
 }
 
 .tx-item {
   display: flex;
-  /* Top-align rows so multi-line notes stay anchored cleanly. */
   align-items: flex-start;
-  padding: 12px var(--card-padding);
-  border-bottom: 1px solid var(--color-slate-100);
-  transition: background 0.2s;
-  gap: var(--gap-md);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border-soft);
+  transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  gap: var(--space-3);
 
-  &:hover {
-    background-color: var(--color-slate-50);
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--color-bg);
+    }
   }
 
   .tx-date {
@@ -22,69 +23,70 @@
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
-    padding-top: 0; 
     min-width: 48px;
     width: 48px;
     flex-shrink: 0;
-    
+
     .date-day {
-      font-size: 0.95rem;
-      font-weight: 700;
-      color: var(--text-main);
-      line-height: 1.2;
-      font-family: monospace;
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      color: var(--color-text-primary);
+      line-height: 1.25;
+      font-family: var(--font-mono);
     }
 
     .date-year {
-      font-size: 0.7rem;
-      color: var(--text-sub);
-      line-height: 1;
-      font-family: monospace;
+      font-size: var(--fs-xs);
+      color: var(--color-text-muted);
+      line-height: 1.2;
+      font-family: var(--font-mono);
     }
   }
 
   .tx-details {
     flex: 1;
-    /* Allow flex child to shrink below intrinsic note width so long notes wrap. */
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1);
 
     .tx-header {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--space-2);
       flex-wrap: wrap;
     }
 
     .tx-type {
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 6px;
-      background-color: var(--color-slate-100);
-      color: var(--text-main);
-      
-      &.type-buy { color: #dc2626; background-color: rgba(220, 38, 38, 0.1); }
-      &.type-sell { color: #059669; background-color: rgba(5, 150, 105, 0.1); }
-      &.type-deposit { color: #059669; background-color: rgba(5, 150, 105, 0.1); }
-      &.type-withdraw { color: var(--text-main); }
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      padding: 2px var(--space-2);
+      border-radius: var(--radius-xs);
+      background-color: var(--color-surface-muted);
+      color: var(--color-text-secondary);
+
+      &.is-accent {
+        background-color: var(--color-accent-soft);
+        color: var(--color-accent-ink);
+      }
     }
 
     .linked-badge {
-      color: var(--text-sub);
-      display: flex;
+      color: var(--color-text-muted);
+      display: inline-flex;
       align-items: center;
-      span { font-size: 16px; }
+
+      span {
+        font-size: 16px;
+      }
     }
 
     .tx-note {
-      font-size: var(--fs-small);
-      color: var(--text-sub);
-      line-height: 1.5;
-      white-space: pre-wrap; 
-      word-break: break-word;
+      font-size: var(--fs-sm);
+      color: var(--color-text-secondary);
+      line-height: 1.45;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
   }
 
@@ -95,28 +97,33 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 2px;
-    padding-top: 2px;
 
     .main-amt {
-      font-size: var(--fs-body);
-      font-weight: 700;
+      font-size: var(--fs-sm);
+      font-weight: 600;
       display: block;
       white-space: nowrap;
-      
-      &.inflow { color: #dc2626; }
-      &.outflow { color: #059669; }
-      
-      .currency, .unit {
-        font-size: 0.75em;
-        color: var(--text-sub);
-        font-weight: normal;
+      color: var(--color-text-primary);
+
+      &.inflow {
+        color: var(--color-positive-ink);
+      }
+
+      &.outflow {
+        color: var(--color-negative-ink);
+      }
+
+      .unit {
+        font-size: var(--fs-xs);
+        color: var(--color-text-secondary);
+        font-weight: 400;
         margin-left: 2px;
       }
     }
 
     .sub-amt {
-      font-size: 0.75rem;
-      color: var(--text-sub);
+      font-size: var(--fs-xs);
+      color: var(--color-text-secondary);
       display: block;
       white-space: nowrap;
     }
@@ -125,70 +132,80 @@
   .tx-actions {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-left: 8px;
+    gap: var(--space-1);
+    margin-left: var(--space-1);
     justify-content: center;
+    flex-shrink: 0;
   }
 
-  .settle-btn, .delete-btn-text {
-    width: 60px;
-    display: flex;
+  .settle-btn,
+  .delete-btn-text {
+    min-width: 56px;
+    min-height: 28px;
+    display: inline-flex;
     justify-content: center;
     align-items: center;
-    padding: 4px 0;
-    border-radius: 6px;
-    font-size: var(--fs-small);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-xs);
+    font-family: var(--font-sans);
+    font-size: var(--fs-xs);
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s;
+    touch-action: manipulation;
+    transition:
+      background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+      color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+      border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
   }
 
   .settle-btn {
     border: none;
-    background-color: var(--primary);
-    color: white;
-    
-    &:hover {
-      background-color: var(--primary-hover);
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--color-primary-hover);
+      }
     }
   }
 
   .delete-btn-text {
-    border: 1px solid var(--border-light);
-    background-color: white;
-    color: var(--text-sub);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text-secondary);
 
-    &:hover {
-      background-color: #fef2f2;
-      color: #ef4444;
-      border-color: #fca5a5;
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--color-danger-soft);
+        color: var(--color-danger-ink);
+        border-color: var(--color-danger);
+      }
     }
   }
 
   .icon-btn-delete {
-    background: transparent;
-    border: none;
-    color: var(--color-slate-300);
-    cursor: pointer;
-    padding: 8px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s;
-    margin: auto 0;
+    min-width: 36px;
+    min-height: 36px;
+    color: var(--color-text-muted);
 
-    &:hover {
-      color: #ef4444;
-      background-color: #fef2f2;
+    @media (hover: hover) {
+      &:hover {
+        color: var(--color-danger-ink);
+        background-color: var(--color-danger-soft);
+      }
     }
-    
-    span { font-size: 20px; }
+
+    span {
+      font-size: 18px;
+    }
   }
 }
 
-.material-symbols-rounded {
-  font-variation-settings: 
-  'wght' 300,
-  'opsz' 24
+@media (prefers-reduced-motion: reduce) {
+  .tx-item,
+  .settle-btn,
+  .delete-btn-text {
+    transition: none;
+  }
 }

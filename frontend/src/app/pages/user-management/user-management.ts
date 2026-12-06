@@ -1,17 +1,20 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { DatePipe, SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { FriendCodeManagementModalComponent } from '../../components/modals/friend-code-management';
 import { UserRole } from '../../core/models/user.model';
+import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { ModalService } from '../../core/services/modal.service';
 import { AuthStore } from '../../core/store/auth.store';
-import { UserManagementStore } from '../../core/store/user-management.store';
+import { UserManagementStore, UserSortColumn } from '../../core/store/user-management.store';
+import { getUserRoleLabel } from '../../core/utils/format.utils';
 
 @Component({
   selector: 'app-user-management',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, DatePipe, SlicePipe],
   providers: [UserManagementStore],
   templateUrl: './user-management.html',
   styleUrls: ['./user-management.scss'],
@@ -19,12 +22,14 @@ import { UserManagementStore } from '../../core/store/user-management.store';
 export class UserManagementComponent implements OnInit {
   readonly store = inject(UserManagementStore);
   readonly authStore = inject(AuthStore);
-  private router = inject(Router);
-  private modalService = inject(ModalService);
+  private readonly router = inject(Router);
+  private readonly modalService = inject(ModalService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
 
-  UserRole = UserRole;
-  roles = Object.values(UserRole);
-  editingUid = signal<string | null>(null);
+  readonly UserRole = UserRole;
+  readonly roles = Object.values(UserRole);
+  readonly editingUid = signal<string | null>(null);
+  readonly getRoleLabel = getUserRoleLabel;
 
   ngOnInit(): void {
     this.store.loadUsers();
@@ -35,7 +40,7 @@ export class UserManagementComponent implements OnInit {
   }
 
   goBack(): void {
-    this.router.navigate(['/dashboard']);
+    void this.router.navigate(['/dashboard']);
   }
 
   openFriendCodeModal(): void {
@@ -47,6 +52,18 @@ export class UserManagementComponent implements OnInit {
     this.store.setSearchQuery(input.value);
   }
 
+  clearFilters(): void {
+    this.store.setSearchQuery('');
+    this.store.setFilterRole(null);
+  }
+
+  getAriaSort(column: UserSortColumn): 'ascending' | 'descending' | 'none' {
+    if (this.store.sortBy() !== column) {
+      return 'none';
+    }
+    return this.store.sortOrder() === 'asc' ? 'ascending' : 'descending';
+  }
+
   startEdit(uid: string): void {
     this.editingUid.set(uid);
   }
@@ -55,21 +72,32 @@ export class UserManagementComponent implements OnInit {
     this.editingUid.set(null);
   }
 
-  saveRole(uid: string, selectElem: HTMLSelectElement): void {
+  async saveRole(uid: string, email: string, selectElem: HTMLSelectElement): Promise<void> {
     const newRole = selectElem.value as UserRole;
+    const accepted = await this.confirmDialog.openConfirm({
+      title: '變更使用者權限',
+      message: `確定要將「${email}」的角色變更為「${getUserRoleLabel(newRole)}」嗎？`,
+      confirmText: '確認變更',
+      cancelText: '取消',
+      tone: 'primary',
+    });
 
-    if (confirm(`Are you sure you want to change this user's role to ${newRole}?`)) {
+    if (accepted) {
       this.store.updateUserRole({ uid, role: newRole });
     }
     this.editingUid.set(null);
   }
 
-  onDeleteUser(uid: string, email: string): void {
-    const confirmed = confirm(
-      `Are you sure you want to delete user ${email}? This action cannot be undone.`,
-    );
+  async onDeleteUser(uid: string, email: string): Promise<void> {
+    const accepted = await this.confirmDialog.openConfirm({
+      title: '刪除使用者',
+      message: `確定要刪除使用者「${email}」嗎？此操作無法復原。`,
+      confirmText: '確認刪除',
+      cancelText: '取消',
+      tone: 'danger',
+    });
 
-    if (confirmed) {
+    if (accepted) {
       this.store.deleteUser(uid);
     }
   }
@@ -88,17 +116,26 @@ export class UserManagementComponent implements OnInit {
     return this.authStore.user()?.uid === uid;
   }
 
-  getUserStatus(lastLoginStr?: string, createdStr?: string): 'Active' | 'Inactive' | 'New' {
-    if (!lastLoginStr) return 'New';
+  getUserStatus(
+    lastLoginStr?: string,
+    createdStr?: string,
+  ): { key: 'active' | 'inactive' | 'new'; label: string } {
+    if (!lastLoginStr) {
+      return { key: 'new', label: '新加入' };
+    }
 
     const lastLogin = new Date(lastLoginStr).getTime();
-    const created = new Date(createdStr!).getTime();
+    const created = createdStr ? new Date(createdStr).getTime() : lastLogin;
     const now = Date.now();
     const daysSinceLogin = (now - lastLogin) / (1000 * 60 * 60 * 24);
     const daysSinceCreated = (now - created) / (1000 * 60 * 60 * 24);
 
-    if (daysSinceCreated < 7 && daysSinceLogin < 7) return 'New';
-    if (daysSinceLogin > 30) return 'Inactive';
-    return 'Active';
+    if (daysSinceCreated < 7 && daysSinceLogin < 7) {
+      return { key: 'new', label: '新加入' };
+    }
+    if (daysSinceLogin > 30) {
+      return { key: 'inactive', label: '未活躍' };
+    }
+    return { key: 'active', label: '活躍' };
   }
 }

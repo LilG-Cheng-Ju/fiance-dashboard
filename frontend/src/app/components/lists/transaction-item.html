@@ -1,60 +1,74 @@
 <div class="tx-item">
-  <div class="tx-date">
-    <span class="date-day">{{ transaction().transaction_date | date:'MM/dd' }}</span>
-    <span class="date-year">{{ transaction().transaction_date | date:'yyyy' }}</span>
+  <div class="tx-date tabular-nums">
+    <span class="date-day">{{ transaction().transaction_date | date: 'MM/dd' }}</span>
+    <span class="date-year">{{ transaction().transaction_date | date: 'yyyy' }}</span>
   </div>
-  
+
   <div class="tx-details">
     <div class="tx-header">
-      <span class="tx-type" [class]="typeClass()">{{ typeLabel() }}</span>
+      <span class="tx-type" [class.is-accent]="isAccentType()">{{ typeLabel() }}</span>
       @if (transaction().related_transaction_id) {
-        <span class="linked-badge">
-          <span class="material-symbols-rounded">link</span>
+        <span class="linked-badge" title="連動帳戶交易" aria-label="連動帳戶交易">
+          <span class="material-symbols-rounded" aria-hidden="true">link</span>
         </span>
       }
     </div>
-    <div class="tx-note">{{ transaction().note || '-' }}</div>
+    <div class="tx-note">{{ transaction().note || '—' }}</div>
   </div>
 
-  <div class="tx-amounts">
-    @if (isMarketAsset()) {
-      <span class="main-amt" 
-            [class.inflow]="transaction().quantity_change > 0" 
-            [class.outflow]="transaction().quantity_change < 0">
-        {{ transaction().quantity_change > 0 ? '+' : '' }}{{ transaction().quantity_change | number }} 
+  <div class="tx-amounts tabular-nums">
+    @if (settingsStore.privacyMode()) {
+      <span class="main-amt">••••••</span>
+      @if (isMarketAsset() || transaction().source_amount) {
+        <span class="sub-amt">••••</span>
+      }
+    } @else if (isMarketAsset()) {
+      <span
+        class="main-amt"
+        [class.inflow]="transaction().quantity_change > 0"
+        [class.outflow]="transaction().quantity_change < 0"
+      >
+        {{ signedMainQuantity() }}
         <span class="unit">單位</span>
       </span>
 
-      <span class="sub-amt">
-        {{ transaction().amount | number }} {{ currency() }}
-      </span>
+      <span class="sub-amt">{{ formattedSubAmount() }}</span>
     } @else {
-      <span class="main-amt" 
-            [class.inflow]="transaction().amount > 0" 
-            [class.outflow]="transaction().amount < 0">
-        {{ transaction().amount > 0 ? '+' : '' }}{{ transaction().amount | number }} 
-        <span class="currency">{{ currency() }}</span>
+      <span
+        class="main-amt"
+        [class.inflow]="transaction().amount > 0"
+        [class.outflow]="transaction().amount < 0"
+      >
+        {{ signedMainAmount() }}
       </span>
 
       @if (transaction().source_amount) {
-        <span class="sub-amt">
-          {{ transaction().source_amount | number }} {{ transaction().source_currency }}
-        </span>
+        <span class="sub-amt">{{ formattedSourceAmount() }}</span>
       }
     }
   </div>
 
   <div class="tx-actions">
     @if (showSettleBtn()) {
-      <button class="settle-btn" (click)="settle.emit(transaction())">
+      <button type="button" class="settle-btn" (click)="settle.emit(transaction())">
         結清
       </button>
-      <button class="delete-btn-text" (click)="deleteTransaction.emit(transaction().id)">
+      <button
+        type="button"
+        class="delete-btn-text"
+        (click)="deleteTransaction.emit(transaction().id)"
+      >
         刪除
       </button>
     } @else {
-      <button class="icon-btn-delete" (click)="deleteTransaction.emit(transaction().id)" title="刪除交易">
-        <span class="material-symbols-rounded">delete</span>
+      <button
+        type="button"
+        class="icon-btn icon-btn-delete"
+        (click)="deleteTransaction.emit(transaction().id)"
+        title="刪除交易"
+        aria-label="刪除交易"
+      >
+        <span class="material-symbols-rounded" aria-hidden="true">delete</span>
       </button>
     }
   </div>

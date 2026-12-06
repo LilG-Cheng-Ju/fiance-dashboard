@@ -22,6 +22,7 @@ import {
 import { ApiTokenService } from '../../core/services/api-token.service';
 import { ModalService } from '../../core/services/modal.service';
 import { extractErrorMessage } from '../../core/utils/error.utils';
+import { isImeComposing } from '../../core/utils/ime.utils';
 
 export type AiSurfaceTab = 'mcp' | 'chatgpt';
 export type TokenScopePreset = 'readonly' | 'full';
@@ -98,6 +99,12 @@ export class PatManagementModalComponent implements OnInit {
       this.errorMsg.set(extractErrorMessage(err, '無法載入權杖清單'));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  onNameEnter(event: Event): void {
+    if (isImeComposing(event as KeyboardEvent)) {
+      event.preventDefault();
     }
   }
 

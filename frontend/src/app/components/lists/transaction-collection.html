@@ -1,26 +1,53 @@
 <div class="collection-container">
   <div class="action-header">
     @for (btn of buttons(); track btn.action) {
-      <button class="action-btn" [class]="btn.class" (click)="handleAction(btn.action)">
-        <span class="material-symbols-rounded">{{ btn.icon }}</span>
-        {{ btn.label }}
+      <button
+        type="button"
+        class="action-btn"
+        [class]="btn.variant"
+        (click)="handleAction(btn.action)"
+      >
+        <span class="material-symbols-rounded" aria-hidden="true">{{ btn.icon }}</span>
+        <span>{{ btn.label }}</span>
       </button>
     }
   </div>
 
   <div class="list-container">
     @if (loading()) {
-      <div class="empty-state">Loading...</div>
+      <div class="skeleton-list" aria-busy="true" aria-label="載入交易紀錄中…">
+        @for (row of [1, 2, 3, 4]; track row) {
+          <div class="skeleton-row">
+            <div class="skeleton skeleton-date"></div>
+            <div class="skeleton-mid">
+              <div class="skeleton skeleton-badge"></div>
+              <div class="skeleton skeleton-note"></div>
+            </div>
+            <div class="skeleton skeleton-amt"></div>
+          </div>
+        }
+      </div>
     } @else if (transactions().length === 0) {
-      <div class="empty-state">No transactions yet</div>
+      <div class="empty-state ledger-empty">
+        <span class="material-symbols-rounded empty-icon" aria-hidden="true">receipt_long</span>
+        <h4 class="empty-title">尚無交易紀錄</h4>
+        <p class="empty-desc">新增交易以開始追蹤成本基礎與損益變化。</p>
+        @if (buttons().length > 0) {
+          <button type="button" class="btn-primary" (click)="handlePrimaryEmptyAction()">
+            <span class="material-symbols-rounded" aria-hidden="true">add</span>
+            <span>新增第一筆交易</span>
+          </button>
+        }
+      </div>
     } @else {
       @for (tx of transactions(); track tx.id) {
-        <app-transaction-item 
-          [transaction]="tx" 
+        <app-transaction-item
+          [transaction]="tx"
           [currency]="asset().currency"
           [assetType]="asset().asset_type"
           (settle)="handleSettle($event)"
-          (deleteTransaction)="handleDelete($event)">
+          (deleteTransaction)="handleDelete($event)"
+        >
         </app-transaction-item>
       }
     }
