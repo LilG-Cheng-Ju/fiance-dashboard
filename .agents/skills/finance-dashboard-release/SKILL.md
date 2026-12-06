@@ -58,4 +58,4 @@ If the release adds or updates REST endpoints, schemas, accounting rules, or MCP
 
 - Use Conventional Commits in English with the version in the summary, e.g. `feat: release remote MCP and personal API tokens (v2.0.0)`.
 - Never stage `.env`, `*.db`, `.venv/`, `dist/`, or `node_modules/`.
-- Only create git tags (`git tag vX.Y.Z`) or push to `origin` when explicitly requested. Pushing a `v*` tag triggers `release.yml`, `deploy-api.yml` (Cloud Run), and `deploy-web.yml` (Firebase Hosting) — see `docs/DEPLOY.md` for required secrets.
+- Only create git tags (`git tag vX.Y.Z`) or push to `origin` when explicitly requested. Pushing a `v*` tag triggers `release.yml`, `deploy-web.yml` (Firebase Hosting), and Cloud Run's native Cloud Build continuous deployment trigger — see `docs/DEPLOY.md` for one-time setup.

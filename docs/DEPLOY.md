@@ -1,15 +1,15 @@
 # Finance Dashboard 部署與 Tag 自動發版指南
 
-本專案已對齊 Tripilot（旅遊平台）的雲端架構與 CI/CD 流程：
+本專案已完全對齊 Tripilot（旅遊平台）的雲端架構與自動發版流程：
 
-- **前端（`frontend/`）**：Firebase Hosting（專案 `finance-dashboard-487816`），已透過 `firebase.json` 將 `/api/**`、`/mcp`、`/llms.txt` 轉發到 Cloud Run。
-- **後端（`backend/`）**：Google Cloud Run 服務 `finance-backend`（區域 `asia-east1`，使用 `backend/Dockerfile` 預設 `prod` image，**啟動時會自動執行 `alembic upgrade head`** 完成資料庫欄位更新）。
+- **前端（`frontend/`）**：Firebase Hosting（專案 `finance-dashboard-487816`），已透過 `firebase.json` 將 `/api/**`、`/mcp`、`/llms.txt` 轉發到 Cloud Run。由 GitHub Actions [`deploy-web.yml`](../.github/workflows/deploy-web.yml) 自動建置部署。
+- **後端（`backend/`）**：Google Cloud Run 服務 `finance-backend`（區域 `asia-east1`，使用 `backend/Dockerfile` 預設 `prod` image，**啟動時會自動執行 `alembic upgrade head`** 完成資料庫欄位更新）。由 **Cloud Run 內建的持續部署（Cloud Build 連結 GitHub）** 在推送 Tag 時自動建置部署。
 - **資料庫**：PostgreSQL（例如 Supabase）。
 
-只要完成以下「**一次性的環境變數與 GitHub Secret 設定**」，未來每次推上版本標籤（例如 `git tag v2.0.1 && git push origin v2.0.1`），就會同時自動觸發：
+只要完成以下一次性的設定，未來每次推上版本標籤（例如 `git tag v2.0.0 && git push origin v2.0.0`），就會同時自動觸發：
 1. **GitHub Release**：從 `releases.json` 擷取中英文更新日誌建立發版頁面（[`.github/workflows/release.yml`](../.github/workflows/release.yml)）
-2. **後端自動部署**：跑完 lint / type-check / pytest 後部署 `backend/` 到 Cloud Run `finance-backend`（[`.github/workflows/deploy-api.yml`](../.github/workflows/deploy-api.yml)）
-3. **前端自動部署**：跑完驗證並編譯 Angular PWA 後部署到 Firebase Hosting（[`.github/workflows/deploy-web.yml`](../.github/workflows/deploy-web.yml)）
+2. **後端自動部署**：Google Cloud Run 透過 Cloud Build 監聽 `^v.*` Tag，自動用 `/backend/Dockerfile` 打包並部署至 `finance-backend`
+3. **前端自動部署**：GitHub Actions 跑完驗證並編譯 Angular PWA 後，自動部署到 Firebase Hosting（[`.github/workflows/deploy-web.yml`](../.github/workflows/deploy-web.yml)）
 
 ---
 
@@ -18,23 +18,23 @@
 | 類型 | 存放位置 | 用途 | 你需要設哪些 |
 |---|---|---|---|
 | **環境變數（Env Vars）** | Google Cloud Run 控制台（後端容器執行時讀取） | 告訴後端連哪個資料庫、誰是系統擁有者、允許哪些網域連線 | `APP_ENV`、`DATABASE_URL`、`CORS_ORIGINS`、`CRON_SECRET`、`OWNER_EMAILS`（選填 `ADMIN_EMAILS`、`LOGO_DEV_TOKEN`） |
-| **GitHub Secret** | GitHub Repo 的 Settings 裡（GitHub Actions 機器人執行時讀取） | 讓 GitHub Actions 有權限代表你部署到 Firebase Hosting 與 Cloud Run | `FIREBASE_SERVICE_ACCOUNT`（或另設 `GCP_SA_KEY`） |
+| **GitHub Secret** | GitHub Repo 的 Settings 裡（GitHub Actions 機器人執行時讀取） | 讓 GitHub Actions 有權限部署新版前端到 Firebase Hosting | `FIREBASE_SERVICE_ACCOUNT`（**只需這一個**，後端由 Cloud Run 原生持續部署處理，不需在 GitHub 放 `GCP_SA_KEY`） |
 
-> `backend/Dockerfile` 在容器啟動時會自動執行 `alembic upgrade head`，且 `deploy-api.yml` 使用 `env_vars_update_strategy: merge`，因此 Cloud Run 設定過的環境變數在每次自動部署後都會保留，**不需在 GitHub Secrets 重複放資料庫密碼**。
+> `backend/Dockerfile` 在容器啟動時會自動執行 `alembic upgrade head`，且 Cloud Run 透過持續部署重建修訂版本時會保留原有環境變數，**不需在 GitHub Secrets 重複放資料庫密碼**。
 
 ---
 
 ## 步驟 1：設定 Cloud Run 後端環境變數（一次性）
 
-前往 **Google Cloud Console -> Cloud Run -> `finance-backend`（`asia-east1`）-> Edit & deploy new revision -> Variables & Secrets**：
+前往 **Google Cloud Console -> Cloud Run -> `finance-backend`（`asia-east1`）-> 編輯並部署新修訂版本 (Edit & deploy new revision) -> 變數與密鑰 (Variables & Secrets)**：
 
 | 變數名稱 | 建議設定值 | 說明 |
 |---|---|---|
 | `APP_ENV` | `PROD` | 啟用正式模式（關閉 Swagger、啟用限流與安全標頭）。 |
 | `DATABASE_URL` | `postgresql://...` | 正式 PostgreSQL 連線字串；建議存入 **Google Secret Manager** 掛載。 |
 | `CORS_ORIGINS` | `https://finance-dashboard-487816.web.app,https://finance-dashboard-487816.firebaseapp.com` | 允許呼叫 API 的前端網址（多筆以半形逗號分隔，禁止 `*`）。 |
-| `CRON_SECRET` | 32 位以上隨機字串 | 供 Cloud Scheduler 呼叫 `POST /api/snapshots/capture-all` 時帶入 `X-Cron-Secret` 標頭。可用 `openssl rand -hex 32` 產生。 |
-| `OWNER_EMAILS` | 你的 Gmail（例如 `example@gmail.com`） | 自動取得系統 `OWNER` 權限。 |
+| `CRON_SECRET` | 32 位以上隨機字串 | 供 Cloud Scheduler（`X-Cron-Secret` 標頭）呼叫 `POST /api/snapshots/capture-all` 使用。 |
+| `OWNER_EMAILS` | *(選填，保底名單)* | 你的 Gmail；既有資料庫中的 `OWNER` 權限不會被洗掉。 |
 | `ADMIN_EMAILS` | *(選填)* | 其他管理員信箱（多筆逗號分隔）。 |
 | `LOGO_DEV_TOKEN` | *(選填)* | 股票公司 Logo 顯示用 Publishable Token。 |
 
@@ -42,23 +42,38 @@
 
 ---
 
-## 步驟 2：設定 GitHub Secrets 以啟用 Tag 自動部署（一次性）
+## 步驟 2：開啟 Cloud Run「持續部署」追蹤 Tag（對齊 Tripilot，一次性）
 
-1. 在 Google Cloud Console 進入 **IAM & Admin -> Service Accounts**：
-   - 使用現有部署用 Service Account，或建立一個專供 GitHub Actions 使用的帳號，並賦予：
-     - **Cloud Run Admin**（`roles/run.admin`）
-     - **Cloud Build Editor**（`roles/cloudbuild.builds.editor`）或 **Artifact Registry Writer** + **Storage Admin**
-     - **Service Account User**（`roles/iam.serviceAccountUser`）
-     - **Firebase Hosting Admin**（`roles/firebasehosting.admin`）
-   - 在該 Service Account 的 **Keys -> Add Key -> Create new key -> JSON** 下載金鑰內容。
-2. 到 GitHub Repository 頁面，依序點擊 **Settings -> Secrets and variables -> Actions -> New repository secret**：
-   - Name 填入 `FIREBASE_SERVICE_ACCOUNT`
-   - Secret 貼上剛剛下載的整份 JSON 內容並儲存。
-   - （`deploy-web.yml` 與 `deploy-api.yml` 皆支援直接使用 `FIREBASE_SERVICE_ACCOUNT`；若你想拆開前後端權限，也可另外建立 `GCP_SA_KEY`，`deploy-api.yml` 會優先讀取它。）
+這步就像你在 Tripilot 設定的一樣，直接在 Google Cloud 網頁點幾下即可，完全不需在 GitHub 手動設定 GCP 金鑰：
+
+1. 進入 **Google Cloud Console -> Cloud Run -> `finance-backend`（`asia-east1`）**。
+2. 點選上方或「來源 / 觸發條件」分頁的 **「設定持續部署 (Set up continuous deployment)」**：
+   - **存放區 (Repository)**：連結 GitHub 倉庫 `LilG-Cheng-Ju/fiance-dashboard`
+   - **分支 / 標記規則 (Trigger type)**：選擇 **推送新標記 (Push new tag)**，正規表示式填 `^v.*`
+   - **建置類型 (Build type)**：選擇 **Dockerfile**
+   - **來源位置 (Source location)**：填入 `/backend/Dockerfile`
+3. 儲存後，Google Cloud Build 就會在每次推送 `v*` 標籤時自動建置並部署 `finance-backend`。
+
+> 小提醒：`backend/Dockerfile` 的最後一個 stage 為 `prod`（non-root、會自動執行 `alembic upgrade head` 並監聽 Cloud Run `$PORT`），因此 Cloud Build 預設就會打包正確的正式版映像檔，且 `.dockerignore` 會自動忽略 `.venv/` 與測試檔。
 
 ---
 
-## 步驟 3：日常發版流程（打 Tag 即自動上下線）
+## 步驟 3：設定 GitHub Secret 讓前端自動部署到 Firebase（一次性）
+
+因為前端是由 GitHub Actions 的 [`deploy-web.yml`](../.github/workflows/deploy-web.yml) 部署，只需把 Firebase Hosting 部署權限放進 GitHub Secret：
+
+1. 在本機專案執行 Firebase 官方精靈，或使用既有 Firebase Hosting Admin Service Account 金鑰 JSON（與 Tripilot 使用 `FIREBASE_SERVICE_ACCOUNT` 的方式相同）：
+   ```bash
+   firebase init hosting:github
+   ```
+   或在 **Google Cloud Console -> IAM 與管理 -> 服務帳戶**，選取具備 **Firebase Hosting Admin**（與 **Service Usage Consumer**）權限的帳號下載 JSON 金鑰。
+2. 到 GitHub Repo 頁面 -> **Settings -> Secrets and variables -> Actions -> New repository secret**：
+   - **Name**：`FIREBASE_SERVICE_ACCOUNT`
+   - **Secret**：貼上整份 JSON 金鑰內容並儲存。
+
+---
+
+## 步驟 4：日常發版流程（打 Tag 即自動上下線）
 
 版本號與更新日誌以根目錄 [`releases.json`](../releases.json) 為單一真相來源（可搭配 `.agents/skills/finance-dashboard-release/SKILL.md` 清單操作）：
 
@@ -72,7 +87,7 @@ git tag v2.0.0
 git push origin v2.0.0
 ```
 
-推送 `v*` 標籤後，可至 GitHub **Actions** 分頁查看三個自動部署與發版工作流程同時執行。
+推送 `v*` 標籤後，**Cloud Build** 會自動更新後端 Cloud Run，而 **GitHub Actions** 會同步跑 `Release` 與 `Deploy Web to Firebase Hosting`。
 
 ---
 

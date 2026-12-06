@@ -87,7 +87,7 @@ node scripts/sync-releases.mjs --check
 
 ## Deployment & Tag Auto-Release
 
-Pushing a semantic version tag (`v*`) automatically triggers GitHub Release creation (`.github/workflows/release.yml`), Cloud Run backend deployment (`.github/workflows/deploy-api.yml`), and Firebase Hosting frontend deployment (`.github/workflows/deploy-web.yml`).
+Pushing a semantic version tag (`v*`) automatically triggers GitHub Release creation (`.github/workflows/release.yml`), Firebase Hosting frontend deployment (`.github/workflows/deploy-web.yml`), and Google Cloud Run native continuous deployment (`finance-backend` via Cloud Build on `^v.*` tags).
 
-- Full setup guide (Cloud Run env vars, GitHub Secrets, local testing): [`docs/DEPLOY.md`](docs/DEPLOY.md)
+- Full setup guide (Cloud Run env vars & continuous deployment, `FIREBASE_SERVICE_ACCOUNT`, local testing): [`docs/DEPLOY.md`](docs/DEPLOY.md)
 - Backend env template: [`backend/.env.example`](backend/.env.example)
