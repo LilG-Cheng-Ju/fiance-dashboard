@@ -1,101 +1,91 @@
+// Pure compatibility alias layer mapping legacy variables to src/styles/_tokens.scss.
+// Feature components should migrate to semantic --color-* tokens directly.
+
 @mixin global-styles {
   :root {
-    --color-moonlight-blue: #0f284e;
-    --color-blue-light: #1e3a66;
+    --color-moonlight-blue: var(--color-primary);
+    --color-blue-light: var(--color-primary-hover);
 
-    --color-slate-50: #f8fafc;
-    --color-slate-100: #f1f5f9;
-    --color-slate-200: #e2e8f0;
-    --color-slate-300: #cbd5e1;
-    --color-slate-400: #94a3b8;
-    --color-slate-500: #64748b;
-    --color-slate-800: #1e293b;
-    --color-white: #ffffff;
+    --color-slate-50: var(--color-bg);
+    --color-slate-100: var(--color-surface-muted);
+    --color-slate-200: var(--color-border);
+    --color-slate-300: var(--color-input-border);
+    --color-slate-400: var(--color-text-muted);
+    --color-slate-500: var(--color-text-secondary);
+    --color-slate-800: var(--color-text-primary);
+    --color-white: var(--color-surface);
 
-    --color-success: #10b981;
-    --color-danger: #ef4444;
-    --color-indigo: #4f46e5;
-    
+    --color-success: var(--color-positive);
+    --color-danger: var(--color-danger);
+
     // Layout
-    --card-padding: 24px;
-    --modal-padding: 24px;
-    
-    --input-height: 48px;
-    --input-padding: 12px 14px;
-    
-    // Typography
-    --fs-hero: 3.5rem;
-    --fs-h1: 1.5rem;
-    --fs-h2: 1.25rem;
-    --fs-body: 1rem;
-    --fs-small: 0.85rem;
-    --fs-tiny: 0.75rem;
-    
-    // Spacing
-    --gap-lg: 24px;
-    --gap-md: 16px;
-    --gap-sm: 8px;
+    --card-padding: var(--space-5);
+    --modal-padding: var(--space-5);
 
-    // Semantic Variables
-    --primary: var(--color-moonlight-blue);
-    --primary-hover: var(--color-blue-light);
+    --input-height: var(--control-height);
+    --input-padding: 10px 14px;
 
-    --success: var(--color-success);
+    // Typography aliases (non-colliding legacy names)
+    --fs-hero: var(--fs-kpi);
+    --fs-small: var(--fs-sm);
+    --fs-tiny: var(--fs-xs);
+
+    // Spacing aliases
+    --gap-lg: var(--space-5);
+    --gap-md: var(--space-4);
+    --gap-sm: var(--space-2);
+
+    // Semantic aliases
+    --primary: var(--color-primary);
+    --primary-hover: var(--color-primary-hover);
+    --success: var(--color-positive);
     --danger: var(--color-danger);
-    --indigo: var(--color-indigo);
 
-    --bg-main: var(--color-slate-50);
-    --bg-card: var(--color-white);
-    --bg-glass: rgba(255, 255, 255, 0.9);
+    --bg-main: var(--color-bg);
+    --bg-card: var(--color-surface);
+    --bg-glass: var(--color-surface);
 
-    --text-main: var(--color-slate-800);
-    --text-sub: var(--color-slate-500);
-    --text-inverse: var(--color-white);
+    --text-main: var(--color-text-primary);
+    --text-sub: var(--color-text-secondary);
+    --text-inverse: var(--color-on-primary);
 
-    --border-light: var(--color-slate-200);
+    --border-light: var(--color-border);
 
-    // Header specific
-    --header-gradient-start: rgba(255, 255, 255, 0.66);
-    --header-gradient-end: rgba(255, 255, 255, 0.48);
-    --header-glass-opacity: 0.6;
-    --header-shadow: 0 2px 12px rgba(15, 40, 78, 0.06);
-    --header-border: rgba(226, 232, 240, 0.8);
+    // Header aliases (solid surface, zero glassmorphism gradient)
+    --header-gradient-start: var(--color-surface);
+    --header-gradient-end: var(--color-surface);
+    --header-glass-opacity: 1;
+    --header-shadow: var(--shadow-card);
+    --header-border: var(--color-border);
 
-    // User Roles
-    --role-owner-bg: #fef3c7;
-    --role-owner-text: #d97706;
-    --role-admin-bg: #e0e7ff;
-    --role-admin-text: #4338ca;
-    --role-friend-bg: #dcfce7;
-    --role-friend-text: #15803d;
-    --role-paid-bg: linear-gradient(135deg, #6366f1, #8b5cf6);
-    --role-paid-text: #ffffff;
-    --role-user-bg: var(--color-slate-100);
-    --role-user-text: var(--color-slate-500);
+    // User Role aliases (resolved from _tokens.scss)
+    --role-owner-bg: var(--color-role-owner-bg);
+    --role-owner-text: var(--color-role-owner-text);
+    --role-admin-bg: var(--color-role-admin-bg);
+    --role-admin-text: var(--color-role-admin-text);
+    --role-friend-bg: var(--color-role-friend-bg);
+    --role-friend-text: var(--color-role-friend-text);
+    --role-paid-bg: var(--color-role-paid-bg);
+    --role-paid-text: var(--color-role-paid-text);
+    --role-user-bg: var(--color-role-user-bg);
+    --role-user-text: var(--color-role-user-text);
   }
 
   @media (max-width: 768px) {
     :root {
-      --card-padding: 16px;
-      --modal-padding: 16px;
+      --card-padding: var(--space-4);
+      --modal-padding: var(--space-4);
 
-      --input-height: 42px;
+      --input-height: var(--control-height);
       --input-padding: 10px 12px;
 
-      --fs-hero: 2.2rem;
-      --fs-h1: 1.05rem;
-      --fs-h2: 0.95rem;
-      --fs-body: 0.85rem;
-      --fs-small: 0.75rem;
-      --fs-tiny: 0.65rem;
-
-      --gap-lg: 16px;
-      --gap-md: 12px;
+      --gap-lg: var(--space-4);
+      --gap-md: var(--space-3);
     }
   }
 }
 
-// SCSS Variables
+// Legacy SCSS variables
 $primary: var(--primary);
 $bg-color: var(--bg-main);
 $text-main: var(--text-main);
@@ -108,6 +98,6 @@ $header-glass-opacity: var(--header-glass-opacity);
 $header-shadow: var(--header-shadow);
 $header-border: var(--header-border);
 
-$card-bg: #ffffff;
-$radius: 24px;
-$gap: 24px;
+$card-bg: var(--color-surface);
+$radius: var(--radius-lg);
+$gap: var(--space-4);

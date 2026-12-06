@@ -1,0 +1,197 @@
+:root {
+  color-scheme: light;
+
+  /* 1. Canvas & Surface Hierarchy */
+  --color-bg: #F7F9FC;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #EEF2F7;
+
+  /* 2. Hairline Borders */
+  --color-border-soft: rgba(15, 40, 78, 0.06);
+  --color-border: rgba(15, 40, 78, 0.11);
+  --color-input-border: rgba(15, 40, 78, 0.18);
+  --color-border-strong: rgba(15, 40, 78, 0.28);
+
+  /* 3. Text Ink Hierarchy */
+  --color-text-primary: #141C2B;
+  --color-text-secondary: #526075;
+  --color-text-muted: #5E6D82;
+
+  /* 4. Brand & Steel Blue Accent */
+  --color-primary: #0F284E;
+  --color-on-primary: #FFFFFF;
+  --color-primary-hover: #183A6B;
+  --color-accent: #1D5FA7;
+  --color-accent-ink: #174B87;
+  --color-accent-soft: #EDF4FC;
+
+  /* 5. Semantic Alerts (Non-Polarity) */
+  --color-danger: #B91C1C;
+  --color-danger-ink: #991B1B;
+  --color-danger-soft: #FEF2F2;
+  --color-warning: #B45309;
+  --color-warning-ink: #92400E;
+  --color-warning-soft: #FEF7EC;
+
+  /* 6. Market Polarity Primitives */
+  --color-market-red: #C83E3B;
+  --color-market-red-ink: #A62F2C;
+  --color-market-red-soft: #FDF2F2;
+  --color-market-green: #157A5B;
+  --color-market-green-ink: #106349;
+  --color-market-green-soft: #EEF8F4;
+
+  /* 7. Chart Categorical Palette (Decoupled from Polarity) */
+  --color-chart-net-worth: #0F284E;
+  --color-chart-stock-1: #0F284E;
+  --color-chart-stock-2: #1D5FA7;
+  --color-chart-stock-3: #4B7FB8;
+  --color-chart-cash: #64748B;
+  --color-chart-liability: #9A5B25;
+  --color-chart-credit-card: #B57C47;
+  --color-chart-other: #7C6A9E;
+
+  /* 8. Role Badges (No Purple Gradients) */
+  --color-role-owner-bg: #FEF7EC;
+  --color-role-owner-text: #92400E;
+  --color-role-admin-bg: var(--color-accent-soft);
+  --color-role-admin-text: var(--color-accent-ink);
+  --color-role-friend-bg: #E8EFF8;
+  --color-role-friend-text: #1E3A6B;
+  --color-role-paid-bg: var(--color-primary);
+  --color-role-paid-text: var(--color-on-primary);
+  --color-role-user-bg: var(--color-surface-muted);
+  --color-role-user-text: var(--color-text-secondary);
+
+  --role-owner-bg: var(--color-role-owner-bg);
+  --role-owner-text: var(--color-role-owner-text);
+  --role-admin-bg: var(--color-role-admin-bg);
+  --role-admin-text: var(--color-role-admin-text);
+  --role-friend-bg: var(--color-role-friend-bg);
+  --role-friend-text: var(--color-role-friend-text);
+  --role-paid-bg: var(--color-role-paid-bg);
+  --role-paid-text: var(--color-role-paid-text);
+  --role-user-bg: var(--color-role-user-bg);
+  --role-user-text: var(--color-role-user-text);
+
+  /* 9. Typography */
+  --font-sans: 'Inter', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --fs-kpi: 2rem;
+  --fs-h1: 1.25rem;
+  --fs-h2: 1.0625rem;
+  --fs-body: 0.9375rem;
+  --fs-sm: 0.8125rem;
+  --fs-xs: 0.75rem;
+  --fs-micro: 0.6875rem;
+
+  /* 10. Spacing & Control Geometry */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --control-height: 40px;
+  --topbar-height: 60px;
+
+  /* 11. Role-Based Radii */
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+
+  /* 12. Elevation Shadows */
+  --shadow-card: 0 1px 2px rgba(15, 40, 78, 0.04);
+  --shadow-float: 0 10px 28px rgba(15, 40, 78, 0.12);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #10151D;
+  --color-surface: #171E29;
+  --color-surface-muted: #1F2836;
+
+  --color-border-soft: rgba(226, 232, 240, 0.07);
+  --color-border: rgba(226, 232, 240, 0.12);
+  --color-input-border: rgba(226, 232, 240, 0.20);
+  --color-border-strong: rgba(226, 232, 240, 0.30);
+
+  --color-text-primary: rgba(241, 245, 249, 0.90);
+  --color-text-secondary: #9BA8BC;
+  --color-text-muted: #8494AB;
+
+  --color-primary: #60A5FA;
+  --color-on-primary: #0B1320;
+  --color-primary-hover: #93C5FD;
+  --color-accent: #60A5FA;
+  --color-accent-ink: #93C5FD;
+  --color-accent-soft: rgba(96, 165, 250, 0.16);
+
+  --color-danger: #F87171;
+  --color-danger-ink: #FCA5A5;
+  --color-danger-soft: rgba(248, 113, 113, 0.16);
+  --color-warning: #FBBF24;
+  --color-warning-ink: #FDE68A;
+  --color-warning-soft: rgba(251, 191, 36, 0.16);
+
+  --color-market-red: #F87171;
+  --color-market-red-ink: #FCA5A5;
+  --color-market-red-soft: rgba(248, 113, 113, 0.16);
+  --color-market-green: #34D399;
+  --color-market-green-ink: #6EE7B7;
+  --color-market-green-soft: rgba(52, 211, 153, 0.16);
+
+  --color-chart-net-worth: #E2EBF6;
+  --color-chart-stock-1: #93C5FD;
+  --color-chart-stock-2: #60A5FA;
+  --color-chart-stock-3: #3B82F6;
+  --color-chart-cash: #94A3B8;
+  --color-chart-liability: #D99B5E;
+  --color-chart-credit-card: #E2B07E;
+  --color-chart-other: #B2A1D1;
+
+  --color-role-owner-bg: rgba(251, 191, 36, 0.16);
+  --color-role-owner-text: #FDE68A;
+  --color-role-friend-bg: rgba(148, 163, 184, 0.18);
+  --color-role-friend-text: #CBD5E1;
+
+  --shadow-card: none;
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Market Polarity Scopes (Default: Taiwan red-up / green-down) */
+:root,
+:root[data-market='tw'] {
+  --color-positive: var(--color-market-red);
+  --color-positive-ink: var(--color-market-red-ink);
+  --color-positive-soft: var(--color-market-red-soft);
+  --color-negative: var(--color-market-green);
+  --color-negative-ink: var(--color-market-green-ink);
+  --color-negative-soft: var(--color-market-green-soft);
+}
+
+:root[data-market='us'] {
+  --color-positive: var(--color-market-green);
+  --color-positive-ink: var(--color-market-green-ink);
+  --color-positive-soft: var(--color-market-green-soft);
+  --color-negative: var(--color-market-red);
+  --color-negative-ink: var(--color-market-red-ink);
+  --color-negative-soft: var(--color-market-red-soft);
+}
+
+@media (max-width: 768px) {
+  :root {
+    --fs-kpi: 1.625rem;
+  }
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-height: 44px;
+  }
+}
