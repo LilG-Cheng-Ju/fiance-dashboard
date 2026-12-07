@@ -16,6 +16,7 @@ import { APP_VERSION } from '../../core/config/app-version';
 import { UserProfile } from '../../core/models/user.model';
 import { ModalService } from '../../core/services/modal.service';
 import { ReleaseNotesService } from '../../core/services/release-notes.service';
+import { ThemePreference, ThemeService } from '../../core/services/theme.service';
 import { AuthStore } from '../../core/store/auth.store';
 import { getUserRoleLabel } from '../../core/utils/format.utils';
 import {
@@ -26,6 +27,18 @@ import {
 import { FriendCodePromptComponent } from '../modals/friend-code-prompt';
 import { ReleaseNotesModalComponent } from '../modals/release-notes-modal';
 import { SettingsModalComponent } from '../modals/settings-modal';
+
+interface UserMenuThemeOption {
+  value: ThemePreference;
+  label: string;
+  icon: string;
+}
+
+const THEME_OPTIONS: readonly UserMenuThemeOption[] = [
+  { value: 'light', label: '淺色', icon: 'light_mode' },
+  { value: 'dark', label: '深色', icon: 'dark_mode' },
+  { value: 'system', label: '系統', icon: 'contrast' },
+];
 
 @Component({
   selector: 'app-user-menu',
@@ -43,6 +56,8 @@ export class UserMenuComponent {
 
   readonly authStore = inject(AuthStore);
   readonly releaseNotes = inject(ReleaseNotesService);
+  readonly themeService = inject(ThemeService);
+  readonly themeOptions = THEME_OPTIONS;
 
   readonly user = input<UserProfile | null>(null);
   readonly surface = input<'topbar' | 'surface'>('topbar');
@@ -105,6 +120,11 @@ export class UserMenuComponent {
       event.stopPropagation();
       this.closeMenu(true);
     }
+  }
+
+  onSelectTheme(pref: ThemePreference, event: Event): void {
+    event.stopPropagation();
+    this.themeService.setPreference(pref);
   }
 
   onLogout(): void {

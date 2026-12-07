@@ -73,6 +73,23 @@
       @for (widget of visibleWidgets(); track widget.def.id) {
         <div class="grid-item">
           <app-widget-card [title]="widget.def.label" [loading]="loading()">
+            @if (!loading() && hasWidgetData(widget.def.id)) {
+              <button
+                cardActions
+                type="button"
+                class="card-action-btn"
+                [class.active]="isTableExpanded(widget.def.id)"
+                [attr.aria-expanded]="isTableExpanded(widget.def.id)"
+                [attr.aria-controls]="'widget-table-' + widget.def.id"
+                [attr.aria-label]="
+                  (isTableExpanded(widget.def.id) ? '隱藏' : '檢視') + widget.def.label + '明細表'
+                "
+                (click)="toggleTable(widget.def.id)"
+              >
+                {{ isTableExpanded(widget.def.id) ? '隱藏明細' : '明細' }}
+              </button>
+            }
+
             @switch (widget.def.id) {
               @case ('PIE_ASSET') {
                 <app-allocation-pie
@@ -80,6 +97,8 @@
                   seriesName="資產分佈"
                   [baseCurrency]="settingsStore.baseCurrency()"
                   [privacyMode]="settingsStore.privacyMode()"
+                  [showTable]="isTableExpanded('PIE_ASSET')"
+                  tableId="widget-table-PIE_ASSET"
                 >
                 </app-allocation-pie>
               }
@@ -90,6 +109,8 @@
                   seriesName="台股配置"
                   baseCurrency="TWD"
                   [privacyMode]="settingsStore.privacyMode()"
+                  [showTable]="isTableExpanded('PIE_TW')"
+                  tableId="widget-table-PIE_TW"
                 >
                 </app-allocation-pie>
               }
@@ -100,6 +121,8 @@
                   seriesName="美股配置"
                   baseCurrency="USD"
                   [privacyMode]="settingsStore.privacyMode()"
+                  [showTable]="isTableExpanded('PIE_US')"
+                  tableId="widget-table-PIE_US"
                 >
                 </app-allocation-pie>
               }

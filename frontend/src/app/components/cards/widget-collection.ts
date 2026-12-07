@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   input,
+  signal,
   viewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -91,8 +92,10 @@ export class WidgetCollectionComponent {
   settingsPanelRef = viewChild<ElementRef<HTMLElement>>('settingsPanel');
   settingsMenuRef = viewChild(CdkMenu);
 
+  private readonly expandedTables = signal<Partial<Record<WidgetId, boolean>>>({});
+
   private readonly chartTokens = computed(() => {
-    this.settingsStore.theme();
+    this.settingsStore.resolvedTheme();
     this.settingsStore.marketConvention();
     return readChartTokens();
   });
@@ -191,5 +194,29 @@ export class WidgetCollectionComponent {
   toggleWidget(id: WidgetId, isAvailable: boolean): void {
     if (!isAvailable) return;
     this.widgetStore.toggleWidget(id, isAvailable);
+  }
+
+  isTableExpanded(id: WidgetId): boolean {
+    return Boolean(this.expandedTables()[id]);
+  }
+
+  toggleTable(id: WidgetId): void {
+    this.expandedTables.update((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  }
+
+  hasWidgetData(id: WidgetId): boolean {
+    switch (id) {
+      case 'PIE_ASSET':
+        return this.assetPieData().length > 0;
+      case 'PIE_TW':
+        return this.twStockData().length > 0;
+      case 'PIE_US':
+        return this.usStockData().length > 0;
+      default:
+        return false;
+    }
   }
 }

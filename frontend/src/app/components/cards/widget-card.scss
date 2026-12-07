@@ -19,6 +19,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-2);
   min-height: 40px;
 
   @media (max-width: 768px) {
@@ -27,10 +28,22 @@
 
   .card-title {
     margin: 0;
+    min-width: 0;
     font-size: var(--fs-body);
     font-weight: 600;
     color: var(--color-text-primary);
     text-wrap: balance;
+  }
+
+  .card-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex-shrink: 0;
+
+    &:empty {
+      display: none;
+    }
   }
 }
 

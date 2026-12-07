@@ -1,35 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import type { Auth, User, UserCredential } from 'firebase/auth';
 import { vi } from 'vitest';
-
-const authMockState = vi.hoisted(() => ({
-  stateChangedHandler: null as ((user: User | null) => void) | null,
-  unsubscribe: vi.fn(),
-  signInWithPopup: vi.fn(),
-  signInWithEmailAndPassword: vi.fn(),
-  createUserWithEmailAndPassword: vi.fn(),
-  updateProfile: vi.fn(),
-  signOut: vi.fn(),
-}));
-
-vi.mock('firebase/auth', () => {
-  class MockGoogleAuthProvider {}
-  return {
-    GoogleAuthProvider: MockGoogleAuthProvider,
-    getAuth: vi.fn(),
-    onAuthStateChanged: vi.fn((_auth: Auth, cb: (user: User | null) => void) => {
-      authMockState.stateChangedHandler = cb;
-      return authMockState.unsubscribe;
-    }),
-    signInWithPopup: authMockState.signInWithPopup,
-    signInWithEmailAndPassword: authMockState.signInWithEmailAndPassword,
-    createUserWithEmailAndPassword: authMockState.createUserWithEmailAndPassword,
-    updateProfile: authMockState.updateProfile,
-    signOut: authMockState.signOut,
-  };
-});
-
-import { AuthService, FIREBASE_AUTH } from './auth.service';
+import {
+  AuthService,
+  FIREBASE_AUTH,
+  FIREBASE_AUTH_ADAPTER,
+  FirebaseAuthAdapter,
+} from './auth.service';
 
 function makeFirebaseUser(overrides: Partial<User> = {}): User {
   return {
@@ -44,29 +21,49 @@ function makeFirebaseUser(overrides: Partial<User> = {}): User {
 }
 
 describe('AuthService (Signal-based)', () => {
+  let stateChangedHandler: ((user: User | null) => void) | null;
+  let unsubscribeSpy: ReturnType<typeof vi.fn<() => void>>;
+  let updateProfileSpy: ReturnType<
+    typeof vi.fn<(user: User, profile: { displayName?: string | null }) => Promise<void>>
+  >;
+  let createUserSpy: ReturnType<
+    typeof vi.fn<(auth: Auth, email: string, pass: string) => Promise<UserCredential>>
+  >;
   let fakeAuth: {
     currentUser: User | null;
-    authStateReady: ReturnType<typeof vi.fn>;
+    authStateReady: ReturnType<typeof vi.fn<() => Promise<void>>>;
   };
 
   beforeEach(() => {
-    authMockState.stateChangedHandler = null;
-    authMockState.unsubscribe.mockReset();
-    authMockState.signInWithPopup.mockReset().mockResolvedValue(undefined);
-    authMockState.signInWithEmailAndPassword.mockReset().mockResolvedValue(undefined);
-    authMockState.createUserWithEmailAndPassword.mockReset();
-    authMockState.updateProfile.mockReset().mockResolvedValue(undefined);
-    authMockState.signOut.mockReset().mockResolvedValue(undefined);
+    stateChangedHandler = null;
+    unsubscribeSpy = vi.fn<() => void>();
+    updateProfileSpy = vi
+      .fn<(user: User, profile: { displayName?: string | null }) => Promise<void>>()
+      .mockResolvedValue(undefined);
+    createUserSpy = vi.fn<(auth: Auth, email: string, pass: string) => Promise<UserCredential>>();
 
     fakeAuth = {
       currentUser: null,
-      authStateReady: vi.fn().mockResolvedValue(undefined),
+      authStateReady: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+    };
+
+    const fakeAdapter: FirebaseAuthAdapter = {
+      onAuthStateChanged: (_auth, cb) => {
+        stateChangedHandler = cb;
+        return unsubscribeSpy;
+      },
+      signInWithGooglePopup: vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined),
+      createUserWithEmailAndPassword: createUserSpy,
+      updateProfile: updateProfileSpy,
+      signInWithEmailAndPassword: vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined),
+      signOut: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     };
 
     TestBed.configureTestingModule({
       providers: [
         AuthService,
         { provide: FIREBASE_AUTH, useValue: fakeAuth as unknown as Auth },
+        { provide: FIREBASE_AUTH_ADAPTER, useValue: fakeAdapter },
       ],
     });
   });
@@ -75,13 +72,13 @@ describe('AuthService (Signal-based)', () => {
     TestBed.resetTestingModule();
   });
 
-  it('tracks user and authResolved signals from onAuthStateChanged without ReplaySubject', async () => {
+  it('tracks user and authResolved signals from onAuthStateChanged without ReplaySubject', () => {
     const service = TestBed.inject(AuthService);
     expect(service.authResolved()).toBe(false);
     expect(service.user()).toBeNull();
 
     const fbUser = makeFirebaseUser();
-    authMockState.stateChangedHandler?.(fbUser);
+    stateChangedHandler?.(fbUser);
 
     expect(service.authResolved()).toBe(true);
     expect(service.user()).toEqual({
@@ -92,7 +89,7 @@ describe('AuthService (Signal-based)', () => {
       isAnonymous: false,
     });
 
-    authMockState.stateChangedHandler?.(null);
+    stateChangedHandler?.(null);
     expect(service.user()).toBeNull();
   });
 
@@ -112,19 +109,19 @@ describe('AuthService (Signal-based)', () => {
 
   it('updates displayName signal immediately after email registration and unsubscribes on destroy', async () => {
     const createdUser = makeFirebaseUser({ displayName: null });
-    authMockState.createUserWithEmailAndPassword.mockResolvedValue({
+    createUserSpy.mockResolvedValue({
       user: createdUser,
     } as unknown as UserCredential);
 
     const service = TestBed.inject(AuthService);
     await service.registerWithEmail('new@example.com', 'secret123', 'New User');
 
-    expect(authMockState.updateProfile).toHaveBeenCalledWith(createdUser, {
+    expect(updateProfileSpy).toHaveBeenCalledWith(createdUser, {
       displayName: 'New User',
     });
     expect(service.user()?.displayName).toBe('New User');
 
     TestBed.resetTestingModule();
-    expect(authMockState.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
   });
 });

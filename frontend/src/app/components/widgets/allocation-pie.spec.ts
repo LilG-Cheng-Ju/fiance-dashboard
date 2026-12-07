@@ -56,6 +56,7 @@ describe('AllocationPieComponent', () => {
       { name: '現金', value: 25000, color: '#64748B' },
     ]);
     fixture.componentRef.setInput('baseCurrency', 'TWD');
+    fixture.componentRef.setInput('tableId', 'widget-table-PIE_ASSET');
     fixture.detectChanges();
 
     const options = fixture.componentInstance.chartOptions();
@@ -65,12 +66,15 @@ describe('AllocationPieComponent', () => {
       expect.objectContaining({ name: '現金', percentText: '25.0%', color: '#64748B' }),
     ]);
 
-    const toggleBtn = host.querySelector<HTMLButtonElement>('.table-toggle-btn')!;
-    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
-    toggleBtn.click();
+    expect(host.querySelector('.table-actions')).toBeNull();
+    expect(host.querySelector('.table-toggle-btn')).toBeNull();
+
+    const tableWrap = host.querySelector('#widget-table-PIE_ASSET');
+    expect(tableWrap?.classList.contains('sr-only')).toBe(true);
+
+    fixture.componentRef.setInput('showTable', true);
     fixture.detectChanges();
-    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
-    expect(host.querySelector('.summary-table-wrap')?.classList.contains('sr-only')).toBe(false);
+    expect(tableWrap?.classList.contains('sr-only')).toBe(false);
   });
 
   it('masks amounts in tooltip formatter and summary table while retaining percentages in privacyMode', () => {

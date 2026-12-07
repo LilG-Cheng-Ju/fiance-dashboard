@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { EChartsOption, PieSeriesOption } from 'echarts';
 import { TopLevelFormatterParams } from 'echarts/types/dist/shared';
@@ -49,8 +49,8 @@ export class AllocationPieComponent {
   seriesName = input<string>('數據分佈');
   baseCurrency = input<string>('TWD');
   privacyMode = input<boolean | undefined>(undefined);
-
-  readonly showTable = signal(false);
+  showTable = input<boolean>(false);
+  tableId = input<string | null>(null);
 
   private readonly effectivePrivacyMode = computed(
     () => this.privacyMode() ?? this.settingsStore.privacyMode(),
@@ -158,10 +158,6 @@ export class AllocationPieComponent {
       series: [chartSeries],
     };
   });
-
-  toggleTable(): void {
-    this.showTable.update((v) => !v);
-  }
 
   private formatTooltip(
     params: TopLevelFormatterParams,

@@ -97,7 +97,7 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
 | **語意警示（非漲跌）** | `--color-danger` / `-ink` / `-soft` | `#F87171` / `#FCA5A5` / `rgba(248, 113, 113, 0.16)` | 錯誤與不可逆警示 |
 | | `--color-warning` / `-ink` / `-soft` | `#FBBF24` / `#FDE68A` / `rgba(251, 191, 36, 0.16)` | 過期／提醒標記 |
 
-> **3-Way 主題切換機制（Suite Spine）**：`ThemeService` 預設為 `system`（亦可由設定頁 `aria-pressed` 三段切換為 `light | dark | system`），透過 `provideAppInitializer` 於首屏繪製前同步寫入 `data-theme` 並監聽 `prefers-color-scheme`，同時動態更新 `<meta name="theme-color">`（Light `#0F284E` / Dark `#0C1829`）；切換瞬間於 `<html>` 短暫套用 `theme-switching` 類別抑制過渡閃爍。
+> **3-Way 主題切換機制（Suite Spine）**：`ThemeService` 預設為 `system`（可在 `UserMenuComponent` 帳號選單透過 `role="group"`、`aria-pressed` 三段式快速切換且不強制關閉選單以便即時預覽，亦可在 `SettingsModalComponent` 雙向同步切換 `light | dark | system`），透過 `provideAppInitializer` 於首屏繪製前同步寫入 `data-theme` 並監聽 `prefers-color-scheme`，同時動態更新 `<meta name="theme-color">`（Light `#0F284E` / Dark `#0C1829`）；切換瞬間於 `<html>` 短暫套用 `theme-switching` 類別抑制過渡閃爍。
 
 ### 2.2b Asset Category Dot Tokens（純 CSS Light/Dark 成對語意權杖）
 
@@ -248,7 +248,7 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
 - **防呆與可讀性**：
   - 多系列趨勢圖限制同時顯示 `<= 6` 條線；不單靠顏色區分線條，依系列搭配實線（`solid`）／虛線（`dashed`）／點線（`dotted`）與圖例切換鈕（`<button type="button" [attr.aria-pressed]="...">`）。
   - 座標軸與圖例文字一律 `>= 11px` 且對比度 `>= 4.5:1`，Tooltip／軸標籤套用 `tabular-nums`。
-  - 圓餅圖（Donut）與趨勢圖旁／下方均須提供鍵盤可存取的**精簡資料摘要表格**（或可展開檢視表），達成顏色獨立與螢幕閱讀器無障礙。
+  - 圓餅圖（Donut）與趨勢圖均須提供鍵盤可存取的**精簡資料摘要表格**，達成顏色獨立與螢幕閱讀器無障礙；其中概況總覽 `WidgetCardComponent` 於 `.card-header` 右側暴露 `[cardActions]` 插槽，於圖表非 `loading` 且有資料時掛載「明細 / 隱藏明細」（`aria-expanded`）切換鈕，預設維持 `.sr-only` 以節省圓餅圖下方高度，展開時才於圖表下方顯示完整明細表。
   - 維持單一重型渲染器掛載，避免桌面與行動版同時掛載重複的 ECharts Canvas 實例。
   - 超過 50 筆的交易紀錄清單套用 `content-visibility: auto`（或虛擬捲動）維持捲動效能。
 

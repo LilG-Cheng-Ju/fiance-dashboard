@@ -8,18 +8,7 @@
       <div echarts [options]="chartOptions()" class="echarts-instance" [autoResize]="true"></div>
     </div>
 
-    <div class="table-actions">
-      <button
-        type="button"
-        class="table-toggle-btn"
-        [attr.aria-expanded]="showTable()"
-        (click)="toggleTable()"
-      >
-        {{ showTable() ? '隱藏明細表' : '檢視明細表' }}
-      </button>
-    </div>
-
-    <div class="summary-table-wrap" [class.sr-only]="!showTable()">
+    <div class="summary-table-wrap" [attr.id]="tableId()" [class.sr-only]="!showTable()">
       <table class="summary-table tabular-nums">
         <caption class="sr-only">
           {{ seriesName() }}配置明細

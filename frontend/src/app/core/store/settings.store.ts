@@ -1,4 +1,4 @@
-import { computed, inject } from '@angular/core';
+import { computed, effect, inject } from '@angular/core';
 import {
   patchState,
   signalStore,
@@ -8,7 +8,7 @@ import {
   withMethods,
   withState,
 } from '@ngrx/signals';
-import { ThemePreference, ThemeService } from '../services/theme.service';
+import { THEME_STORAGE_KEY, ThemePreference, ThemeService } from '../services/theme.service';
 
 export type ThemeMode = ThemePreference;
 export type MarketConvention = 'tw' | 'us';
@@ -106,17 +106,17 @@ export const SettingsStore = signalStore(
       const themeService = inject(ThemeService);
       themeService.init();
 
+      const hasExplicitThemeKey =
+        typeof localStorage !== 'undefined' && localStorage.getItem(THEME_STORAGE_KEY) !== null;
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
       if (saved) {
         try {
           const parsed = JSON.parse(saved) as Partial<AppSettings>;
           const parsedTheme = parseThemePreference(parsed.theme);
           const resolvedPref =
-            themeService.preference() !== 'system' || parsedTheme === null
-              ? themeService.preference()
-              : parsedTheme;
+            hasExplicitThemeKey || parsedTheme === null ? themeService.preference() : parsedTheme;
 
-          if (parsedTheme !== null && parsedTheme !== themeService.preference()) {
+          if (resolvedPref !== themeService.preference()) {
             themeService.setPreference(resolvedPref);
           }
 
@@ -133,6 +133,13 @@ export const SettingsStore = signalStore(
       } else {
         patchState(store, { theme: themeService.preference() });
       }
+
+      effect(() => {
+        const pref = themeService.preference();
+        if (store.theme() !== pref) {
+          patchState(store, { theme: pref });
+        }
+      });
 
       syncMarketAttribute(store.marketConvention());
 

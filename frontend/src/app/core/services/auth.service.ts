@@ -4,6 +4,7 @@ import {
   Auth,
   GoogleAuthProvider,
   User,
+  UserCredential,
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
@@ -23,11 +24,39 @@ export const FIREBASE_AUTH = new InjectionToken<Auth>('FIREBASE_AUTH', {
   },
 });
 
+/** Thin DI adapter over Firebase modular Auth functions for deterministic testing. */
+export interface FirebaseAuthAdapter {
+  onAuthStateChanged(auth: Auth, callback: (user: User | null) => void): () => void;
+  signInWithGooglePopup(auth: Auth): Promise<unknown>;
+  createUserWithEmailAndPassword(auth: Auth, email: string, pass: string): Promise<UserCredential>;
+  updateProfile(user: User, profile: { displayName?: string | null }): Promise<void>;
+  signInWithEmailAndPassword(auth: Auth, email: string, pass: string): Promise<unknown>;
+  signOut(auth: Auth): Promise<void>;
+}
+
+export const FIREBASE_AUTH_ADAPTER = new InjectionToken<FirebaseAuthAdapter>(
+  'FIREBASE_AUTH_ADAPTER',
+  {
+    providedIn: 'root',
+    factory: () => ({
+      onAuthStateChanged: (auth, callback) => onAuthStateChanged(auth, callback),
+      signInWithGooglePopup: (auth) => signInWithPopup(auth, new GoogleAuthProvider()),
+      createUserWithEmailAndPassword: (auth, email, pass) =>
+        createUserWithEmailAndPassword(auth, email, pass),
+      updateProfile: (user, profile) => updateProfile(user, profile),
+      signInWithEmailAndPassword: (auth, email, pass) =>
+        signInWithEmailAndPassword(auth, email, pass),
+      signOut: (auth) => signOut(auth),
+    }),
+  },
+);
+
 @Injectable({
   providedIn: 'root',
 })
 export class AuthService {
   private readonly auth = inject(FIREBASE_AUTH);
+  private readonly authAdapter = inject(FIREBASE_AUTH_ADAPTER);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly userSignal = signal<UserProfile | null>(null);
@@ -37,7 +66,7 @@ export class AuthService {
   readonly authResolved = this.authResolvedSignal.asReadonly();
 
   constructor() {
-    const unsubscribe = onAuthStateChanged(this.auth, (user) => {
+    const unsubscribe = this.authAdapter.onAuthStateChanged(this.auth, (user) => {
       this.userSignal.set(this.mapFirebaseUser(user));
       this.authResolvedSignal.set(true);
     });
@@ -57,9 +86,8 @@ export class AuthService {
   }
 
   async loginWithGoogle(): Promise<void> {
-    const provider = new GoogleAuthProvider();
     try {
-      await signInWithPopup(this.auth, provider);
+      await this.authAdapter.signInWithGooglePopup(this.auth);
     } catch (error: unknown) {
       console.error('Google login failed', error);
       throw error;
@@ -68,10 +96,14 @@ export class AuthService {
 
   async registerWithEmail(email: string, pass: string, name: string): Promise<void> {
     try {
-      const credential = await createUserWithEmailAndPassword(this.auth, email, pass);
+      const credential = await this.authAdapter.createUserWithEmailAndPassword(
+        this.auth,
+        email,
+        pass,
+      );
       // Firebase email signup does not populate displayName automatically.
       if (credential.user) {
-        await updateProfile(credential.user, { displayName: name });
+        await this.authAdapter.updateProfile(credential.user, { displayName: name });
         const mapped = this.mapFirebaseUser(credential.user);
         if (mapped) {
           this.userSignal.set({
@@ -89,7 +121,7 @@ export class AuthService {
 
   async loginWithEmail(email: string, pass: string): Promise<void> {
     try {
-      await signInWithEmailAndPassword(this.auth, email, pass);
+      await this.authAdapter.signInWithEmailAndPassword(this.auth, email, pass);
     } catch (error: unknown) {
       console.error('Email login failed', error);
       throw error;
@@ -97,7 +129,7 @@ export class AuthService {
   }
 
   async logout(): Promise<void> {
-    await signOut(this.auth);
+    await this.authAdapter.signOut(this.auth);
   }
 
   async getIdToken(): Promise<string | null> {

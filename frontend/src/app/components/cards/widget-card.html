@@ -1,6 +1,9 @@
 <div class="widget-card">
   <div class="card-header">
     <h3 class="card-title">{{ title() }}</h3>
+    <div class="card-actions">
+      <ng-content select="[cardActions]"></ng-content>
+    </div>
   </div>
 
   <div class="card-body">

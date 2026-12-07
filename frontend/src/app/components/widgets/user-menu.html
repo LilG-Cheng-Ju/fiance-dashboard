@@ -91,6 +91,28 @@
 
       <div class="divider" role="separator"></div>
 
+      <div class="theme-block">
+        <span class="theme-block-label" id="user-menu-theme-label">外觀主題</span>
+        <div class="theme-segmented" role="group" aria-label="外觀主題">
+          @for (option of themeOptions; track option.value) {
+            <button
+              type="button"
+              class="theme-option"
+              [class.active]="themeService.preference() === option.value"
+              [attr.aria-pressed]="themeService.preference() === option.value"
+              (click)="onSelectTheme(option.value, $event)"
+            >
+              <span class="material-symbols-rounded option-icon" aria-hidden="true">
+                {{ option.icon }}
+              </span>
+              <span>{{ option.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="divider" role="separator"></div>
+
       <div class="menu-footer">
         <span class="brand-label">Growpilot</span>
         <button
