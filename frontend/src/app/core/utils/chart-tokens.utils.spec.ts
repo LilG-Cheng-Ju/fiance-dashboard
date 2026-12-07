@@ -26,11 +26,23 @@ describe('chart-tokens.utils', () => {
     }
   });
 
+  it('returns light-mode fallback palette by default', () => {
+    const el = document.createElement('div');
+
+    const tokens = readChartTokens(el);
+    expect(tokens.text).toBe('#3F4D63');
+    expect(tokens.muted).toBe('#5D6C82');
+    expect(tokens.accent).toBe('#1D5FA7');
+    expect(tokens.accentInk).toBe('#174B87');
+  });
+
   it('returns dark-mode fallback palette when data-theme is dark', () => {
     const el = document.createElement('div');
     el.dataset['theme'] = 'dark';
 
     const tokens = readChartTokens(el);
+    expect(tokens.accent).toBe('#529AE6');
+    expect(tokens.accentInk).toBe('#8DC1FA');
     expect(tokens.netWorth).toBe('#E2EBF6');
     expect(tokens.surface).toBe('#171E29');
     expect(tokens.liability).toBe('#D99B5E');

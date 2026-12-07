@@ -74,11 +74,13 @@ describe('TotalWealthCard & computeWealthAllocationSlices', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('section.wealth-card')?.getAttribute('aria-label')).toBe('總資產淨值');
+    expect(host.querySelector('.hero-backdrop[aria-hidden="true"]')).toBeTruthy();
     expect(host.querySelector('.allocation-bar')).toBeTruthy();
     expect(host.querySelectorAll('.allocation-legend .legend-item').length).toBe(3);
     expect(host.textContent).toContain('未實現損益');
     expect(host.textContent).toContain('▲');
-    expect(host.textContent).toContain('總負債部位');
+    expect(host.textContent).toContain('總負債');
   });
 
   it('masks monetary amounts while keeping percentage-only composition in privacyMode', () => {

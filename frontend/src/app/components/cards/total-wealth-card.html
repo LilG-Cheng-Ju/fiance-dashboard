@@ -1,26 +1,30 @@
-<section class="wealth-card" aria-label="總資產淨值總覽">
-  <svg
-    class="hero-grid-backdrop"
-    viewBox="0 0 420 310"
-    preserveAspectRatio="xMidYMid slice"
-    fill="none"
-    aria-hidden="true"
-  >
-    <g stroke="var(--color-hero-grid)" stroke-width="1">
-      <line x1="84" y1="0" x2="84" y2="310" />
-      <line x1="168" y1="0" x2="168" y2="310" />
-      <line x1="252" y1="0" x2="252" y2="310" />
-      <line x1="336" y1="0" x2="336" y2="310" />
-      <line x1="0" y1="78" x2="420" y2="78" />
-      <line x1="0" y1="156" x2="420" y2="156" />
-      <line x1="0" y1="234" x2="420" y2="234" />
-    </g>
-    <g stroke="var(--color-hero-crosshair)" stroke-width="1.1">
-      <path d="M 163 78 H 173 M 168 73 V 83" />
-      <path d="M 331 156 H 341 M 336 151 V 161" />
-      <path d="M 79 234 H 89 M 84 229 V 239" />
-    </g>
-  </svg>
+<section class="wealth-card" aria-label="總資產淨值">
+  <div class="hero-backdrop" aria-hidden="true">
+    <svg
+      class="hero-backdrop-svg"
+      width="576"
+      height="360"
+      viewBox="0 0 576 360"
+      fill="none"
+    >
+      <defs>
+        <pattern id="hero-arch-grid" width="72" height="72" patternUnits="userSpaceOnUse">
+          <path
+            d="M 72 0 L 0 0 0 72"
+            fill="none"
+            stroke="var(--color-hero-grid)"
+            stroke-width="1"
+          />
+        </pattern>
+      </defs>
+      <rect width="576" height="360" fill="url(#hero-arch-grid)" />
+      <g stroke="var(--color-hero-crosshair)" stroke-width="1.15">
+        <path d="M 427 72 H 437 M 432 67 V 77" />
+        <path d="M 499 144 H 509 M 504 139 V 149" />
+        <path d="M 355 216 H 365 M 360 211 V 221" />
+      </g>
+    </svg>
+  </div>
 
   <div class="content">
     <div class="header">
@@ -117,7 +121,7 @@
           </div>
           @if (totalDebt() !== 0) {
             <div class="stat-row neutral">
-              <span class="stat-label">總負債部位</span>
+              <span class="stat-label">總負債</span>
               <span class="hidden-val">已隱藏</span>
             </div>
           }
@@ -153,7 +157,7 @@
 
           @if (totalDebt() !== 0) {
             <div class="stat-row">
-              <span class="stat-label">總負債部位</span>
+              <span class="stat-label">總負債</span>
               <span class="stat-badge debt tabular-nums">{{ formattedDebt() }}</span>
             </div>
           }

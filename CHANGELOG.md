@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.2.1 (2026-12-08) — 主題防閃爍、介面細節與明細單位優化
+*Flash-Free Themes, Contrast & Ledger Units*
+
+- 深色模式重整不再閃白，系統切換深淺色時趨勢圖表也會即時同步
+- 拉開淺色文字與深色按鈕層次，並統一對話框與確認視窗的彈出動畫
+- 交易明細改依股票、黃金與加密貨幣顯示自然量詞，並精簡淨值卡文案
+
 ## v2.2.0 (2026-12-07) — 深淺主題切換、月別篩選與帳務準確度
 *Theme Switching, Ledger Filters & Accounting*
 

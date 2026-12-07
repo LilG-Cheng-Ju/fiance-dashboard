@@ -30,7 +30,9 @@
         [class.outflow]="transaction().quantity_change < 0"
       >
         {{ signedMainQuantity() }}
-        <span class="unit">單位</span>
+        @if (quantityUnit(); as unitLabel) {
+          <span class="unit">{{ unitLabel }}</span>
+        }
       </span>
 
       <span class="sub-amt">{{ formattedSubAmount() }}</span>

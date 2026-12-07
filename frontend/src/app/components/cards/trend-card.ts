@@ -72,7 +72,7 @@ export class TrendCardComponent {
   }));
 
   private readonly chartTokens = computed(() => {
-    this.settingsStore.theme();
+    this.settingsStore.resolvedTheme();
     this.settingsStore.marketConvention();
     return readChartTokens();
   });

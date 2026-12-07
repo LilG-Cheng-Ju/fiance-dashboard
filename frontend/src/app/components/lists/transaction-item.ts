@@ -18,6 +18,8 @@ export class TransactionItemComponent {
   readonly transaction = input.required<Transaction>();
   readonly currency = input.required<string>();
   readonly assetType = input.required<AssetType>();
+  readonly symbol = input<string | null | undefined>(null);
+  readonly unit = input<string | null | undefined>(null);
 
   readonly settle = output<Transaction>();
   readonly deleteTransaction = output<Transaction>();
@@ -27,6 +29,47 @@ export class TransactionItemComponent {
   readonly isMarketAsset = computed(() => {
     const type = this.assetType();
     return [AssetType.STOCK, AssetType.CRYPTO, AssetType.GOLD].includes(type);
+  });
+
+  readonly quantityUnit = computed<string>(() => {
+    switch (this.assetType()) {
+      case AssetType.STOCK:
+        return '股';
+
+      case AssetType.GOLD: {
+        const rawUnit = this.unit()?.trim() ?? '';
+        const normalized = rawUnit.toLowerCase();
+        if (normalized === 'oz' || normalized === 'ounce' || normalized === 'troy_oz') {
+          return '盎司';
+        }
+        if (
+          normalized === '' ||
+          normalized === 'g' ||
+          normalized === 'gram' ||
+          normalized === 'grams'
+        ) {
+          return '公克';
+        }
+        if (normalized === 'tael' || normalized === '兩') {
+          return '兩';
+        }
+        if (normalized === 'mace' || normalized === '錢') {
+          return '錢';
+        }
+        return rawUnit;
+      }
+
+      case AssetType.CRYPTO: {
+        const normalizedSymbol = this.symbol()?.trim().toUpperCase() ?? '';
+        if (!normalizedSymbol) {
+          return '';
+        }
+        return normalizedSymbol.split(/[-/]/, 1)[0]?.trim() ?? '';
+      }
+
+      default:
+        return '';
+    }
   });
 
   readonly showSettleBtn = computed(

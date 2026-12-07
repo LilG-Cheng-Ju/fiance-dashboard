@@ -1,4 +1,5 @@
 import { Dialog } from '@angular/cdk/dialog';
+import { Overlay } from '@angular/cdk/overlay';
 import { Injectable, inject } from '@angular/core';
 import { defaultIfEmpty, firstValueFrom } from 'rxjs';
 import {
@@ -14,6 +15,7 @@ export type { ConfirmDialogOptions, ConfirmDialogTone } from '../../components/m
 })
 export class ConfirmDialogService {
   private readonly dialog = inject(Dialog);
+  private readonly overlay = inject(Overlay);
 
   /** Open an accessible alertdialog and resolve true when accepted, false otherwise. */
   async openConfirm(options: ConfirmDialogOptions): Promise<boolean> {
@@ -26,8 +28,10 @@ export class ConfirmDialogService {
       autoFocus: 'first-tabbable',
       restoreFocus: true,
       hasBackdrop: true,
-      backdropClass: 'cdk-overlay-dark-backdrop',
+      backdropClass: 'growpilot-dialog-backdrop',
+      panelClass: 'growpilot-dialog-panel',
       disableClose: false,
+      scrollStrategy: this.overlay.scrollStrategies.block(),
     });
 
     const result = await firstValueFrom(dialogRef.closed.pipe(defaultIfEmpty(false)));

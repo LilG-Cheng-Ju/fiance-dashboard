@@ -1,4 +1,5 @@
 import { Dialog } from '@angular/cdk/dialog';
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ConfirmDialogService } from './confirm-dialog.service';
@@ -6,11 +7,13 @@ import { ConfirmDialogService } from './confirm-dialog.service';
 describe('ConfirmDialogService', () => {
   let service: ConfirmDialogService;
   let appRef: ApplicationRef;
+  let overlayContainer: OverlayContainer;
 
   beforeEach(() => {
     TestBed.configureTestingModule({});
     service = TestBed.inject(ConfirmDialogService);
     appRef = TestBed.inject(ApplicationRef);
+    overlayContainer = TestBed.inject(OverlayContainer);
   });
 
   afterEach(() => {
@@ -34,6 +37,12 @@ describe('ConfirmDialogService', () => {
     appRef.tick();
     await Promise.resolve();
     appRef.tick();
+
+    const containerEl = overlayContainer.getContainerElement();
+    const backdropEl = containerEl.querySelector<HTMLElement>('.growpilot-dialog-backdrop');
+    const panelEl = containerEl.querySelector<HTMLElement>('.growpilot-dialog-panel');
+    expect(backdropEl).not.toBeNull();
+    expect(panelEl).not.toBeNull();
 
     const dialogEl = document.querySelector<HTMLElement>('[role="alertdialog"]');
     expect(dialogEl).not.toBeNull();

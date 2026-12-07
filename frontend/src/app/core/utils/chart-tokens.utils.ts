@@ -23,9 +23,9 @@ export interface ChartTokens {
 }
 
 const LIGHT_FALLBACKS: ChartTokens = {
-  text: '#526075',
+  text: '#3F4D63',
   textPrimary: '#141C2B',
-  muted: '#55647A',
+  muted: '#5D6C82',
   border: 'rgba(15, 40, 78, 0.11)',
   surface: '#FFFFFF',
   surfaceMuted: '#E8EEF5',
@@ -50,8 +50,8 @@ const DARK_FALLBACKS: ChartTokens = {
   border: 'rgba(226, 232, 240, 0.12)',
   surface: '#171E29',
   surfaceMuted: '#1F2836',
-  accent: '#60A5FA',
-  accentInk: '#93C5FD',
+  accent: '#529AE6',
+  accentInk: '#8DC1FA',
   positive: '#F87171',
   negative: '#34D399',
   netWorth: '#E2EBF6',

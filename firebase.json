@@ -67,6 +67,15 @@
             "value": "no-cache"
           }
         ]
+      },
+      {
+        "source": "/theme-init.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       }
     ],
     "rewrites": [

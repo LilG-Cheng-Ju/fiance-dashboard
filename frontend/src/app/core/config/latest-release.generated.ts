@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "2.2.0",
-  "date": "2026-12-07",
+  "version": "2.2.1",
+  "date": "2026-12-08",
   "title": {
-    "zh-TW": "深淺主題切換、月別篩選與帳務準確度",
-    "en": "Theme Switching, Ledger Filters & Accounting"
+    "zh-TW": "主題防閃爍、介面細節與明細單位優化",
+    "en": "Flash-Free Themes, Contrast & Ledger Units"
   },
   "changes": {
     "zh-TW": [
-      "支援淺色、深色與跟隨系統主題，頭像選單可即時切換預覽",
-      "交易明細新增按月分組、搜尋與類型篩選，圓餅圖右上角可展開明細",
-      "修正超賣、刪除資產扣款回滾與匯率異常保護，帳務與淨值統計更準確"
+      "深色模式重整不再閃白，系統切換深淺色時趨勢圖表也會即時同步",
+      "拉開淺色文字與深色按鈕層次，並統一對話框與確認視窗的彈出動畫",
+      "交易明細改依股票、黃金與加密貨幣顯示自然量詞，並精簡淨值卡文案"
     ],
     "en": [
-      "Added light, dark, and system themes with instant preview from the account menu",
-      "Added monthly ledger grouping, search filters, and a header toggle for chart breakdown tables",
-      "Hardened oversell checks, funding rollbacks, and exchange-rate error handling for more accurate balances"
+      "Eliminated dark-mode startup flashes and kept trend chart colors synced with system theme changes",
+      "Improved text contrast hierarchy, dark-mode button distinction, and unified dialog entry animations",
+      "Replaced generic ledger units with natural stock, gold, and crypto units and refined copy"
     ]
   }
 };

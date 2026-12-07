@@ -13,7 +13,7 @@
   - **表面策略**：靜止層級採 `1px` Hairline 邊框為主，搭配極輕微底襯陰影；浮動層（Modal / Overlay / Menu）採明確浮層陰影，禁止於靜止卡片堆疊大面積擴散陰影或厚彩色左邊框條。
   - **60 / 30 / 10 視覺預算**：約 `60%` 冷霧灰主畫布、`30%` 表面與結構容器、`10%`（或更低）克制鋼藍強調色與語意提示；所有畫面先以灰階驗證大小、字重與間距層級，確認清晰後才上色。
   - **數字與字重紀律**：所有金額、報酬率、匯率、數量、日期與圖表座標軸一律套用 `font-variant-numeric: tabular-nums`；字重上限為 `600`（正文 `400`、標籤／次要操作 `500`、標題／主 CTA／選中態 `600`），嚴禁使用 `700`/`800`/`bold`。
-  - **3-Way 主題與精簡版號溝通**：支援 `light | dark | system` 三段式主題切換（於 `provideAppInitializer` 首屏前透過 `ThemeService` 套用，追蹤 `prefers-color-scheme` 並同步 `<meta name="theme-color">`），版本更新紀錄維持精簡結果導向。
+  - **3-Way 主題與精簡版號溝通**：支援 `light | dark | system` 三段式主題切換，採兩層 CSP-safe 零閃爍（Zero-FOUC）啟動機制：於 `<head>` 同步載入同源 `<script src="theme-init.js"></script>`（零 inline `<script>`）預先套用 `data-theme` 與 `<meta name="theme-color">`，再由 `provideAppInitializer` 與 `ThemeService` 接手響應式狀態並追蹤 `prefers-color-scheme`，版本更新紀錄維持精簡結果導向。
 - **Domain Skin（Growpilot 專屬辨識度，與 Tripilot 區隔）**：
   - **品牌標誌與 PWA 圖示**：採用滿版實心深月光藍底（`#0F284E`，零透明通道，杜絕 iOS 桌面黑底）搭配幾何 `G-Ring` 標誌（`#F8FAFC` 配置圓環 + `#60A5FA` 鋼藍切角橫槓與軌道原點），並於 `favicon.svg` 支援瀏覽器深淺分頁自適應反白。
   - **冷霧灰底色**：Light 模式採 `#F3F6FA`（冷霧灰），讓 `#FFFFFF` 卡片邊界更清晰並維持理性的金融帳本氣質；桌面頂部導覽列（`52px` 精簡高度）與淨值 Hero 主卡採深月光藍（`#0F284E`）建立視覺錨點，關鍵行動 CTA 採鋼藍（`#1D5FA7`）點亮品牌識別；行動裝置底部導覽列則回歸亮色表面（`--color-surface`）搭配內嵌鋼藍按鈕，避免上下深色夾擊與漂浮 FAB 遮擋。
@@ -37,8 +37,8 @@
 | | `--color-input-border` | `rgba(15, 40, 78, 0.18)` | 表單輸入框與可互動邊框 |
 | | `--color-border-strong` | `rgba(15, 40, 78, 0.28)` | Hover / Active 邊框強化態 |
 | **文字層級** | `--color-text-primary` | `#141C2B` | 主標題、金額、正文主墨色（在 `#FFFFFF` / `#F3F6FA` 上皆高於 `14:1`） |
-| | `--color-text-secondary` | `#526075` | 次要說明、副標題、座標軸標籤（`>= 5.8:1`） |
-| | `--color-text-muted` | `#55647A` | 微註記、Placeholder、未啟用標籤（在 `#E8EEF5` / `#F3F6FA` 上皆維持 `>= 5.1:1`） |
+| | `--color-text-secondary` | `#3F4D63` | 次要說明、副標題、座標軸標籤（在 `#FFFFFF` / `#F3F6FA` / `#E8EEF5` 上皆 `>= 7.3:1`） |
+| | `--color-text-muted` | `#5D6C82` | 微註記、Placeholder、未啟用標籤（在 `#FFFFFF` / `#F3F6FA` / `#E8EEF5` 上皆 `>= 4.5:1`，與 `secondary` 維持 `1.60:1` 階層區隔） |
 | **品牌與鋼藍強調** | `--color-primary` | `#0F284E` | 主品牌深月光藍、構造錨點、淨值主線 |
 | | `--color-on-primary` | `#FFFFFF` | 深月光藍底上之文字與圖示 |
 | | `--color-primary-hover` | `#183A6B` | 主品牌 hover 態 |
@@ -57,7 +57,7 @@
 | | `--color-hero-surface` | `rgba(255, 255, 255, 0.08)` | Hero 內部更新鈕、堆疊條底槽與骨架屏表面 |
 | | `--color-hero-border` | `rgba(96, 165, 250, 0.24)` | Hero 外框與內部控制項細邊框 |
 | | `--color-hero-text` / `-muted` | `rgba(248, 250, 252, 0.96)` / `#A7B8CF` | Hero 淨值主字與次要標籤（`>= 7.5:1`） |
-| | `--color-hero-grid` / `-crosshair` | `rgba(248, 250, 252, 0.05)` / `rgba(96, 165, 250, 0.24)` | 極淡靜態終端機細格線底襯（`opacity <= 0.06`，零假 Sparkline） |
+| | `--color-hero-grid` / `-crosshair` | `rgba(248, 250, 252, 0.065)` / `rgba(96, 165, 250, 0.34)` | 固定 `72px` 右上漸隱精密格線＋交點準星（radial mask 避開左側淨值大字） |
 | | `--color-hero-cat-*` | `#60A5FA` / `#94A3B8` / `#93C5FD` / `#D99B5E` | Hero 100% 資產構成條分類色（股票／現金／其他／負債，與漲跌解耦） |
 | **語意警示（非漲跌）** | `--color-danger` | `#B91C1C` | 不可逆刪除按鈕／錯誤邊框 |
 | | `--color-danger-ink` | `#991B1B` | 錯誤訊息與危險文字（`>= 7:1`） |
@@ -83,21 +83,21 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
 | **文字層級** | `--color-text-primary` | `rgba(241, 245, 249, 0.90)` | 柔和柔白（不使用 `#FFFFFF`） |
 | | `--color-text-secondary` | `#9BA8BC` | 次要說明與座標軸 |
 | | `--color-text-muted` | `#8494AB` | 輔助註記（在 `#171E29` 上 `>= 4.5:1`） |
-| **品牌與鋼藍強調** | `--color-primary` | `#60A5FA` | 深色模式主品牌色與高亮控制 |
-| | `--color-on-primary` | `#0B1320` | 主色上之深色文字（對比度 `>= 7:1`） |
-| | `--color-primary-hover` | `#93C5FD` | 主品牌 hover 態 |
-| | `--color-accent` | `#60A5FA` | 深色主按鈕（`.btn-primary`）、焦點環與 Active 標記 |
-| | `--color-on-accent` | `#0B1320` | 鋼藍主按鈕深色文字（`>= 7.5:1`） |
-| | `--color-accent-hover` | `#93C5FD` | 鋼藍主按鈕 hover 態 |
-| | `--color-accent-ink` | `#93C5FD` | 深底／柔藍底文字（`>= 4.5:1`） |
-| | `--color-accent-soft` | `rgba(96, 165, 250, 0.16)` | 選中膠囊與徽章淡底 |
-| | `--color-accent-border` | `rgba(96, 165, 250, 0.38)` | Active 切換膠囊邊框 |
+| **品牌與鋼藍強調** | `--color-primary` | `#7EB6F8` | 深色模式主品牌色與高亮控制 |
+| | `--color-on-primary` | `#0B1320` | 主色上之深色文字（對比度 `>= 8.5:1`） |
+| | `--color-primary-hover` | `#9BC7FA` | 主品牌 hover 態 |
+| | `--color-accent` | `#529AE6` | 深色主按鈕（`.btn-primary`）、焦點環與 Active 標記 |
+| | `--color-on-accent` | `#0B1320` | 鋼藍主按鈕深色文字（`>= 6.0:1`） |
+| | `--color-accent-hover` | `#6FB0F0` | 鋼藍主按鈕 hover 態 |
+| | `--color-accent-ink` | `#8DC1FA` | 深底／柔藍底文字（`>= 4.5:1`） |
+| | `--color-accent-soft` | `rgba(82, 154, 230, 0.16)` | 選中膠囊與徽章淡底 |
+| | `--color-accent-border` | `rgba(82, 154, 230, 0.40)` | Active 切換膠囊邊框 |
 | **Topbar & Hero 錨點** | `--color-topbar-bg` / `-border` | `#0C1829` / `rgba(96, 165, 250, 0.24)` | 深色模式頂欄與行動底欄 |
 | | `--color-hero-bg` / `-border` | `#12243D` / `rgba(96, 165, 250, 0.28)` | 深色模式淨值 Hero 卡背景與邊框 |
 | **語意警示（非漲跌）** | `--color-danger` / `-ink` / `-soft` | `#F87171` / `#FCA5A5` / `rgba(248, 113, 113, 0.16)` | 錯誤與不可逆警示 |
 | | `--color-warning` / `-ink` / `-soft` | `#FBBF24` / `#FDE68A` / `rgba(251, 191, 36, 0.16)` | 過期／提醒標記 |
 
-> **3-Way 主題切換機制（Suite Spine）**：`ThemeService` 預設為 `system`（可在 `UserMenuComponent` 帳號選單透過 `role="group"`、`aria-pressed` 三段式快速切換且不強制關閉選單以便即時預覽，亦可在 `SettingsModalComponent` 雙向同步切換 `light | dark | system`），透過 `provideAppInitializer` 於首屏繪製前同步寫入 `data-theme` 並監聽 `prefers-color-scheme`，同時動態更新 `<meta name="theme-color">`（Light `#0F284E` / Dark `#0C1829`）；切換瞬間於 `<html>` 短暫套用 `theme-switching` 類別抑制過渡閃爍。
+> **3-Way 主題切換與兩層 CSP-Safe Zero-FOUC 機制（Suite Spine）**：採用兩層無閃爍啟動架構（零 inline `<script>`，嚴守 CSP）：（1）`index.html` 的 `<head>` 於 `<meta name="theme-color">` 後同步載入同源 `<script src="theme-init.js"></script>`（無 `defer`/`async`），於首次繪製前讀取 `localStorage`（`growpilot.theme` 與舊鍵 `app_settings`）或 `prefers-color-scheme`，即時套用 `data-theme` 並更新 `<meta name="theme-color">`（Light `#0F284E` / Dark `#0C1829`）；（2）Angular 啟動時於 `provideAppInitializer` 透過 `ThemeService` 接手，預設為 `system`（可在 `UserMenuComponent` 帳號選單透過 `role="group"`、`aria-pressed` 三段式快速切換且不強制關閉選單以便即時預覽，亦可在 `SettingsModalComponent` 雙向同步切換 `light | dark | system`），持續監聽 `prefers-color-scheme` 並於切換瞬間於 `<html>` 短暫套用 `theme-switching` 類別抑制過渡閃爍。
 
 ### 2.2b Asset Category Dot Tokens（純 CSS Light/Dark 成對語意權杖）
 
@@ -167,7 +167,7 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
   - 標題套用 `text-wrap: balance;`；進行中或截斷文案使用真實刪節號 `…`（例如「載入中…」「儲存中…」）。
 
 ### 3.2 Spacing & Radii Grammar
-- **Spacing（`4px` 基底）**：`--space-1: 4px`、`--space-2: 8px`、`--space-3: 12px`、`--space-4: 16px`、`--space-5: 24px`、`--space-6: 32px`；一般控制項標準高度 `--control-height: 40px`（觸控環境 `>= 44px`），頂部與行動導覽列高度 `--topbar-height: 52px`（搭配桌機 `32px` Topbar CTA、`34×34px` 頭像與行動端內嵌 `34px` CTA，零漂浮 FAB）；行動端卡片與頁面內距收緊至 `12px–16px` 搭配 `--radius-md`（`12px`）。
+- **Spacing（`4px` 基底）**：`--space-1: 4px`、`--space-2: 8px`、`--space-3: 12px`、`--space-4: 16px`、`--space-5: 24px`、`--space-6: 32px`；一般控制項標準高度 `--control-height: 40px`（桌面預設；`@media (pointer: coarse)` 觸控環境自動調整為 `44px`），頂部與行動導覽列高度 `--topbar-height: 52px`（搭配桌機 `32px` Topbar CTA、`34×34px` 頭像與行動端內嵌 `34px` CTA，零漂浮 FAB）；行動端卡片與頁面內距收緊至 `12px–16px` 搭配 `--radius-md`（`12px`）。
 - **Radii（家族 5 階圓角系統）**：
   - `--radius-xs: 5px`（徽章、資產 Logo 縮圖、小標籤）
   - `--radius-sm: 7px`（按鈕、輸入框、選擇器、篩選膠囊）
@@ -275,7 +275,7 @@ Dark Mode 採同源語意系統設計（禁止 `filter: invert()` 或純 `#00000
 
 以下設計與實作反模式於本專案一律禁止，Code Review 與 Pre-Ship Audit 發現任何一項即判定不通過：
 
-1. **禁止假 Sparkline SVG**：嚴禁任何無真實資料支撐的裝飾性 `<svg>` 折線或背景波浪（含移除 `total-wealth-card` 裝飾曲線）。
+1. **禁止假 Sparkline 與無遮罩通用全版格線 SVG**：嚴禁任何無真實資料支撐的裝飾性 `<svg>` 折線、背景波浪，或未經漸隱遮罩直接壓過核心數字的通用 AI 滿版格線（`total-wealth-card` 僅允許右上角固定 `72px` radial-masked 格線與交點準星）。
 2. **禁止靛紫漸層與靛紫色系**：全面移除 `#4f46e5`、`#6366f1`、`#8b5cf6`、`#4338ca` 及卡片／角色膠囊之 `linear-gradient(...)`。
 3. **禁止毛玻璃 `backdrop-filter: blur(...)`**：導覽列、Modal 遮罩與小工具標題列皆改採實心／高不透明度表面搭配 Hairline 邊框。
 4. **禁止 `24px` 統一大圓角**：廢除 `$radius: 24px` 與 `20px` 圓角寫死，嚴格收斂至 `5 / 7 / 12 / 16 / 9999px` 家族階梯。

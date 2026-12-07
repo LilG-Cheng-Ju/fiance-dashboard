@@ -117,7 +117,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     @application.get("/")
     def root() -> dict[str, str]:
         """Root status message for backward-compatible liveness checks."""
-        return {"message": "Wealth Manager API is running!"}
+        return {"message": "Growpilot API is running!"}
 
     @application.get("/healthz", tags=["system"])
     def healthz(
