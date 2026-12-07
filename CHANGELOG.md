@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.2.2 (2026-12-08) — 帳務精度升級、匯率防護與安全強化
+*Ledger Precision, FX Guards & Security*
+
+- 外幣匯率暫無法取得時會主動提示重試，不再以錯誤匯率灌入淨值
+- 全面提升帳本金額、零股與外幣匯率計算精度，並修正歸零資產損益統計
+- 強化交易買賣方向與異常報價防呆，同時補齊網站與介面存取安全防護
+
 ## v2.2.1 (2026-12-08) — 主題防閃爍、介面細節與明細單位優化
 *Flash-Free Themes, Contrast & Ledger Units*
 
