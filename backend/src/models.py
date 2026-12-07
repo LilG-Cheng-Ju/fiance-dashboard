@@ -3,6 +3,7 @@
 import enum
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
@@ -10,9 +11,9 @@ from sqlalchemy import (
     Boolean,
     Date,
     Enum,
-    Float,
     ForeignKey,
     Integer,
+    Numeric,
     String,
     UniqueConstraint,
     true,
@@ -83,9 +84,15 @@ class Asset(Base):
     include_in_net_worth: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=True
     )
-    quantity: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
-    average_cost: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
-    book_value: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
+    quantity: Mapped[Decimal] = mapped_column(
+        Numeric(20, 8), default=Decimal("0"), nullable=True
+    )
+    average_cost: Mapped[Decimal] = mapped_column(
+        Numeric(20, 8), default=Decimal("0"), nullable=True
+    )
+    book_value: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4), default=Decimal("0"), nullable=True
+    )
     currency: Mapped[str] = mapped_column(String(3), default="TWD", nullable=False)
     symbol: Mapped[str | None] = mapped_column(String, nullable=True)
     meta_data: Mapped[dict[str, Any] | None] = mapped_column(
@@ -110,14 +117,22 @@ class Transaction(Base):
     transaction_type: Mapped[TransactionType] = mapped_column(
         Enum(TransactionType), nullable=False
     )
-    amount: Mapped[float] = mapped_column(Float, nullable=False)
-    quantity_change: Mapped[float] = mapped_column(Float, default=0.0, nullable=True)
-    price_at_transaction: Mapped[float | None] = mapped_column(Float, nullable=True)
-    exchange_rate: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
-    source_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    quantity_change: Mapped[Decimal] = mapped_column(
+        Numeric(20, 8), default=Decimal("0"), nullable=True
+    )
+    price_at_transaction: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 8), nullable=True
+    )
+    exchange_rate: Mapped[Decimal] = mapped_column(
+        Numeric(20, 8), default=Decimal("1"), nullable=False
+    )
+    source_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 4), nullable=True
+    )
     source_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
-    balance_after: Mapped[float] = mapped_column(Float, nullable=True)
-    realized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
+    balance_after: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=True)
+    realized_pnl: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
     note: Mapped[str | None] = mapped_column(String, nullable=True)
     related_transaction_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     transaction_date: Mapped[datetime] = mapped_column(
@@ -191,7 +206,7 @@ class AssetSnapshot(Base):
         String, ForeignKey("users.uid"), nullable=False, index=True
     )
     snapshot_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
-    total_net_worth: Mapped[float] = mapped_column(Float, nullable=False)
+    total_net_worth: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     breakdown: Mapped[dict[str, float]] = mapped_column(
         MutableDict.as_mutable(JSON), default=dict, nullable=True
     )

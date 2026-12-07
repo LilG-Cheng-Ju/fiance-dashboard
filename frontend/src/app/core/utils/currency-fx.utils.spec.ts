@@ -42,11 +42,18 @@ describe('currency-fx.utils', () => {
       expect(estimateSourceAmount(100, 'USD', 'JPY', 'TWD', rateMap)).toBe(15238);
     });
 
-    it('returns null for non-positive amounts or zero source FX rates', () => {
+    it('returns null for non-positive amounts or missing/invalid FX rates', () => {
       expect(estimateSourceAmount(0, 'USD', 'TWD', 'TWD', rateMap)).toBeNull();
       expect(estimateSourceAmount(-10, 'USD', 'TWD', 'TWD', rateMap)).toBeNull();
       expect(
         estimateSourceAmount(100, 'USD', 'JPY', 'TWD', { 'USD-TWD': 32, 'JPY-TWD': 0 }),
+      ).toBeNull();
+      expect(estimateSourceAmount(100, 'USD', 'TWD', 'TWD', {})).toBeNull();
+      expect(estimateSourceAmount(100, 'USD', 'TWD', 'TWD', { 'USD-TWD': -5 })).toBeNull();
+      expect(estimateSourceAmount(100, 'USD', 'TWD', 'TWD', { 'USD-TWD': Number.NaN })).toBeNull();
+      expect(estimateSourceAmount(100, 'TWD', 'USD', 'TWD', {})).toBeNull();
+      expect(
+        estimateSourceAmount(100, 'USD', 'JPY', 'TWD', { 'USD-TWD': 32 }),
       ).toBeNull();
     });
   });

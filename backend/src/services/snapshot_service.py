@@ -1,13 +1,14 @@
 """Daily net-worth snapshot calculation and persistence service."""
 
 import logging
-import math
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models
+from src.core.decimal_utils import ONE, ZERO, quantize_amount, to_decimal
 from src.core.time import app_today
 from src.services import market
 from src.services.inventory_accounting import MARKET_ASSET_TYPES
@@ -119,21 +120,28 @@ class SnapshotService:
             ).all()
         )
 
-        total_net_worth = 0.0
-        breakdown: dict[str, float] = {}
+        total_net_worth = ZERO
+        breakdown_dec: dict[str, Decimal] = {}
         base_currency = "TWD"
-        fx_rates: dict[str, float] = {base_currency: 1.0}
+        fx_rates: dict[str, Decimal] = {base_currency: ONE}
 
         for asset in assets:
             is_market_asset = asset.asset_type in MARKET_ASSET_TYPES
+            avg_cost = to_decimal(asset.average_cost)
+            qty = to_decimal(asset.quantity)
+            book_val = to_decimal(asset.book_value)
 
-            current_price = 1.0
             if is_market_asset:
+                current_price = avg_cost
                 if asset.symbol:
                     try:
                         region = str((asset.meta_data or {}).get("region", "US"))
                         quote = market.get_stock_data(asset.symbol, region)
-                        current_price = float(quote.get("price", 0.0))
+                        raw_price = quote.get("price")
+                        if raw_price is not None:
+                            live_price = to_decimal(raw_price)
+                            if live_price > ZERO:
+                                current_price = live_price
                     except Exception as exc:
                         # Fall back to cost basis when live quotes are unavailable.
                         logger.warning(
@@ -142,27 +150,24 @@ class SnapshotService:
                             asset.symbol,
                             type(exc).__name__,
                         )
-                        current_price = asset.average_cost
-                else:
-                    current_price = asset.average_cost
+                        current_price = avg_cost
 
-            if is_market_asset:
-                price_to_use = (
-                    current_price
-                    if math.isfinite(current_price) and current_price > 0
-                    else asset.average_cost
-                )
-                native_value = asset.quantity * price_to_use
+                native_value = qty * current_price
             else:
-                native_value = asset.book_value
+                native_value = book_val
 
             asset_currency = asset.currency.upper()
             if asset_currency not in fx_rates:
                 try:
-                    rate = float(
-                        market.get_exchange_rate(asset_currency, base_currency)
+                    raw_rate = market.get_exchange_rate(
+                        asset_currency, base_currency
                     )
-                    if not math.isfinite(rate) or rate <= 0:
+                    if raw_rate is None:
+                        raise ValueError(
+                            f"Invalid FX rate for {asset_currency}->{base_currency}"
+                        )
+                    rate = to_decimal(raw_rate)
+                    if rate <= ZERO:
                         raise ValueError(
                             f"Invalid FX rate for {asset_currency}->{base_currency}"
                         )
@@ -189,26 +194,29 @@ class SnapshotService:
             }
             if asset.include_in_net_worth or is_liability_type:
                 asset_type_key = asset.asset_type.value
-                breakdown[asset_type_key] = (
-                    breakdown.get(asset_type_key, 0.0) + base_market_value
+                breakdown_dec[asset_type_key] = (
+                    breakdown_dec.get(asset_type_key, ZERO) + base_market_value
                 )
+
+        quantized_total = quantize_amount(total_net_worth)
+        breakdown = {k: float(quantize_amount(v)) for k, v in breakdown_dec.items()}
 
         existing_snapshot = SnapshotService.get_snapshot_for_date(
             db, user_id, target_date
         )
 
         if existing_snapshot:
-            existing_snapshot.total_net_worth = total_net_worth
+            existing_snapshot.total_net_worth = quantized_total
             existing_snapshot.breakdown = breakdown
         else:
             db.add(
                 models.AssetSnapshot(
                     user_id=user_id,
                     snapshot_date=target_date,
-                    total_net_worth=total_net_worth,
+                    total_net_worth=quantized_total,
                     breakdown=breakdown,
                 )
             )
 
         db.commit()
-        return total_net_worth
+        return float(quantized_total)

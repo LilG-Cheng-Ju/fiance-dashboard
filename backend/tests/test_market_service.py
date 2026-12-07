@@ -140,3 +140,74 @@ def test_market_service_tuning_defaults() -> None:
     assert Settings().rate_limit_market_per_min == 120
     assert market.stock_cache.ttl_seconds == 120
     assert market._executor._max_workers == 8
+
+
+def test_invalid_non_finite_or_non_positive_quotes_and_fx_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    market.stock_cache.clear()
+    market.rate_cache.clear()
+
+    class _BadFastInfo:
+        def __init__(self, last_price: object, currency: str = "USD") -> None:
+            self.last_price = last_price
+            self.currency = currency
+
+    for bad_price in (
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        -10.0,
+        0.0,
+        True,
+    ):
+        class _BadTicker:
+            def __init__(self, _symbol: str, p: object = bad_price) -> None:
+                self.fast_info = _BadFastInfo(p)
+
+        monkeypatch.setattr(market.yf, "Ticker", _BadTicker)
+        with pytest.raises(ValueError):
+            market.get_stock_data("AAPL", "US")
+
+        market.rate_cache.clear()
+        market.reset_market_circuit_breakers()
+        with pytest.raises(ValueError):
+            market.get_exchange_rate("USD", "TWD")
+
+    # Corrupted cache entries are ignored cleanly rather than returned.
+    market.rate_cache.set("RATE_TWD=X", float("nan"))
+
+    class _GoodTicker:
+        def __init__(self, _symbol: str) -> None:
+            self.fast_info = _BadFastInfo(31.25, "TWD")
+
+    monkeypatch.setattr(market.yf, "Ticker", _GoodTicker)
+    market.reset_market_circuit_breakers()
+    assert market.get_exchange_rate("USD", "TWD") == 31.25
+
+    for bad_cached in (
+        {"symbol": "AAPL", "price": float("nan"), "currency": "USD"},
+        {"symbol": "AAPL", "price": float("inf"), "currency": "USD"},
+        {"symbol": "AAPL", "price": True, "currency": "USD"},
+        {"symbol": "AAPL", "price": -5.0, "currency": "USD"},
+        {"symbol": "AAPL", "price": 0.0, "currency": "USD"},
+        {"symbol": "AAPL", "price": 150.0, "currency": "   "},
+    ):
+        market.stock_cache.clear()
+        market.stock_cache.set("STOCK_REQ_US_AAPL", bad_cached)
+        market.stock_cache.set("STOCK_AAPL", bad_cached)
+
+        class _GoodStockTicker:
+            def __init__(self, _symbol: str) -> None:
+                self.fast_info = _BadFastInfo(210.5, "USD")
+
+        monkeypatch.setattr(market.yf, "Ticker", _GoodStockTicker)
+        market.reset_market_circuit_breakers()
+        assert market.get_stock_data("AAPL", "US") == {
+            "symbol": "AAPL",
+            "price": 210.5,
+            "currency": "USD",
+        }
+
+    market.stock_cache.clear()
+    market.rate_cache.clear()

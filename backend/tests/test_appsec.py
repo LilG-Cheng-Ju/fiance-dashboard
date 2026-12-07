@@ -533,8 +533,106 @@ def test_prod_surface_hardening_security_headers_and_error_masking() -> None:
         assert "sensitive" not in boom.text
         assert boom.headers["X-Content-Type-Options"] == "nosniff"
         assert boom.headers["X-Frame-Options"] == "DENY"
+        assert (
+            boom.headers["Content-Security-Policy"]
+            == "default-src 'none'; frame-ancestors 'none'"
+        )
     finally:
         _close_isolated_client(test_client, session, engine)
+
+
+def test_csp_and_no_store_cache_control_headers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected_strict_csp = "default-src 'none'; frame-ancestors 'none'"
+    prod_client, prod_app, prod_session, prod_engine = _build_isolated_client(
+        Settings(app_env="PROD", rate_limit_enabled=False)
+    )
+    try:
+
+        @prod_app.get("/api/_test/boom")
+        def _api_boom() -> None:
+            raise RuntimeError("sensitive api boom")
+
+        monkeypatch.setattr(
+            market,
+            "get_stock_data",
+            lambda ticker, region="US": {
+                "symbol": f"{ticker}-{region}",
+                "price": 100.0,
+                "currency": "USD",
+            },
+        )
+
+        for path in ("/", "/healthz", "/docs", "/redoc", "/openapi.json"):
+            resp = prod_client.get(path)
+            assert resp.headers["Content-Security-Policy"] == expected_strict_csp
+            assert "no-store" not in resp.headers.get("Cache-Control", "")
+
+        api_ok = prod_client.get("/api/market/stock/AAPL")
+        assert api_ok.status_code == 200
+        assert api_ok.headers["Content-Security-Policy"] == expected_strict_csp
+        assert api_ok.headers["Cache-Control"] == "no-store"
+
+        api_unauth = prod_client.get("/api/users/me")
+        assert api_unauth.status_code == 401
+        assert api_unauth.headers["Content-Security-Policy"] == expected_strict_csp
+        assert api_unauth.headers["Cache-Control"] == "no-store"
+
+        api_not_found = prod_client.get("/api/nonexistent")
+        assert api_not_found.status_code == 404
+        assert api_not_found.headers["Content-Security-Policy"] == expected_strict_csp
+        assert api_not_found.headers["Cache-Control"] == "no-store"
+
+        api_root = prod_client.get("/api")
+        assert api_root.status_code == 404
+        assert api_root.headers["Content-Security-Policy"] == expected_strict_csp
+        assert api_root.headers["Cache-Control"] == "no-store"
+
+        api_500 = prod_client.get("/api/_test/boom")
+        assert api_500.status_code == 500
+        assert api_500.headers["Content-Security-Policy"] == expected_strict_csp
+        assert api_500.headers["Cache-Control"] == "no-store"
+
+        mcp_unauth = prod_client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
+        assert mcp_unauth.status_code == 401
+        assert mcp_unauth.headers["Content-Security-Policy"] == expected_strict_csp
+        assert mcp_unauth.headers["Cache-Control"] == "no-store"
+
+        mcp_not_found = prod_client.get("/mcp/nonexistent")
+        assert mcp_not_found.status_code == 404
+        assert mcp_not_found.headers["Content-Security-Policy"] == expected_strict_csp
+        assert mcp_not_found.headers["Cache-Control"] == "no-store"
+    finally:
+        _close_isolated_client(prod_client, prod_session, prod_engine)
+
+    dev_client, _dev_app, dev_session, dev_engine = _build_isolated_client(
+        Settings(app_env="DEV", rate_limit_enabled=False)
+    )
+    try:
+        for docs_path in (
+            "/docs",
+            "/redoc",
+            "/openapi.json",
+            "/docs/oauth2-redirect",
+            "/redoc/assets",
+        ):
+            docs_resp = dev_client.get(docs_path)
+            assert (
+                docs_resp.headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+            )
+
+        dev_health = dev_client.get("/healthz")
+        assert dev_health.status_code == 200
+        assert dev_health.headers["Content-Security-Policy"] == expected_strict_csp
+        assert "no-store" not in dev_health.headers.get("Cache-Control", "")
+
+        dev_api_unauth = dev_client.get("/api/users/me")
+        assert dev_api_unauth.status_code == 401
+        assert dev_api_unauth.headers["Content-Security-Policy"] == expected_strict_csp
+        assert dev_api_unauth.headers["Cache-Control"] == "no-store"
+    finally:
+        _close_isolated_client(dev_client, dev_session, dev_engine)
 
 
 def test_owner_role_precedence_and_null_meta_data_handling(

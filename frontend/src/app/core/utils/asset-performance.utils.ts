@@ -50,11 +50,12 @@ export function calculateTotalBaseCost(
 
 /**
  * Computes full valuation, unrealized price PnL, and optional transaction-backed total PnL.
+ * Keeps base valuations null and marks fxUnavailable when a foreign asset lacks a valid rate.
  */
 export function computeAssetPerformance(
   asset: Asset,
   marketPrice: number,
-  rateToBase: number,
+  rateToBase: number | null,
   baseCurrency: string,
   showOriginalCurrency: boolean,
   transactions?: readonly Transaction[],
@@ -62,16 +63,24 @@ export function computeAssetPerformance(
   const isBaseCurrency = asset.currency === baseCurrency;
   const isCashLike = CASH_LIKE_TYPES.includes(asset.asset_type);
 
+  const validRate = isBaseCurrency
+    ? 1.0
+    : rateToBase !== null && Number.isFinite(rateToBase) && rateToBase > 0
+      ? rateToBase
+      : null;
+  const fxUnavailable = !isBaseCurrency && validRate === null;
+
   const nativeMarketValue = isCashLike
     ? asset.quantity
     : marketPrice > 0
       ? asset.quantity * marketPrice
       : asset.book_value;
 
-  const baseMarketValue = nativeMarketValue * rateToBase;
+  const baseMarketValue = validRate !== null ? nativeMarketValue * validRate : null;
+  const baseBookValue = validRate !== null ? asset.book_value * validRate : null;
 
-  let unrealizedPnl = 0;
-  let returnRate = 0;
+  let unrealizedPnl: number | null;
+  let returnRate: number;
   let totalPnl: number | undefined;
   let totalReturnRate: number | undefined;
   let avgExchangeRate: number | undefined;
@@ -79,32 +88,45 @@ export function computeAssetPerformance(
   if (isCashLike) {
     // Only CASH tracks weighted FX cost basis in average_cost on the backend.
     if (asset.asset_type === AssetType.CASH && !isBaseCurrency) {
-      const avgRate = asset.average_cost || 1.0;
-      unrealizedPnl = (rateToBase - avgRate) * asset.quantity;
-      returnRate = avgRate !== 0 ? ((rateToBase - avgRate) / avgRate) * 100 : 0;
-      avgExchangeRate = avgRate;
+      const avgRate =
+        Number.isFinite(asset.average_cost) && asset.average_cost > 0 ? asset.average_cost : null;
+      if (avgRate !== null) {
+        avgExchangeRate = avgRate;
+      }
+      if (avgRate !== null && validRate !== null) {
+        unrealizedPnl = (validRate - avgRate) * asset.quantity;
+        returnRate = ((validRate - avgRate) / avgRate) * 100;
+      } else {
+        unrealizedPnl = null;
+        returnRate = 0;
+      }
+    } else {
+      unrealizedPnl = 0;
+      returnRate = 0;
     }
 
-    totalPnl = unrealizedPnl;
-    totalReturnRate = returnRate;
+    totalPnl = unrealizedPnl ?? undefined;
+    totalReturnRate = unrealizedPnl !== null ? returnRate : undefined;
   } else {
     const costNative = asset.book_value;
     const pnlNative = nativeMarketValue - costNative;
 
-    unrealizedPnl = pnlNative * rateToBase;
+    unrealizedPnl = validRate !== null ? pnlNative * validRate : null;
     returnRate = costNative !== 0 ? (pnlNative / Math.abs(costNative)) * 100 : 0;
 
     if (transactions && transactions.length > 0) {
       const totalBaseCost = calculateTotalBaseCost(transactions, !isBaseCurrency);
 
       if (totalBaseCost !== null) {
-        totalPnl = baseMarketValue - totalBaseCost;
-        totalReturnRate =
-          totalBaseCost !== 0
-            ? (totalPnl / Math.abs(totalBaseCost)) * 100
-            : totalPnl > 0
-              ? Infinity
-              : 0;
+        if (baseMarketValue !== null) {
+          totalPnl = baseMarketValue - totalBaseCost;
+          totalReturnRate =
+            totalBaseCost !== 0
+              ? (totalPnl / Math.abs(totalBaseCost)) * 100
+              : totalPnl > 0
+                ? Infinity
+                : 0;
+        }
 
         if (asset.book_value > 0.000001) {
           avgExchangeRate = totalBaseCost / asset.book_value;
@@ -121,9 +143,11 @@ export function computeAssetPerformance(
     marketPrice,
     nativeMarketValue,
     baseMarketValue,
+    baseBookValue,
     displayCurrency,
     displayAmount,
-    exchangeRate: rateToBase,
+    exchangeRate: validRate,
+    fxUnavailable,
     unrealizedPnl,
     returnRate,
     totalPnl,

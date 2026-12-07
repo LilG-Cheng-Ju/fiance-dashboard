@@ -63,6 +63,8 @@ export interface BuildTransactionPayloadParams {
   pendingDirection: 'RECEIVABLE' | 'PAYABLE';
   isPositiveAction: boolean;
   showExchangeRate: boolean;
+  referenceRate?: number | null;
+  baseCurrency?: string;
   formValue: TransactionFormValue;
   fundingSources: readonly Asset[];
 }
@@ -186,6 +188,8 @@ export function buildTransactionPayload(params: BuildTransactionPayloadParams): 
     pendingDirection,
     isPositiveAction,
     showExchangeRate,
+    referenceRate,
+    baseCurrency,
     formValue,
     fundingSources,
   } = params;
@@ -198,7 +202,7 @@ export function buildTransactionPayload(params: BuildTransactionPayloadParams): 
   const rawAmount = formValue.amount ?? 0;
   let finalAmount = rawAmount;
   let finalSourceAmount = formValue.source_amount ?? undefined;
-  let finalExchangeRate = 1.0;
+  let finalExchangeRate: number | undefined;
 
   const sourceId =
     formValue.source_asset_id !== null && formValue.source_asset_id !== undefined
@@ -208,19 +212,46 @@ export function buildTransactionPayload(params: BuildTransactionPayloadParams): 
     ? fundingSources.find((a) => a.id === sourceId)
     : undefined;
 
+  const hasValidReferenceRate =
+    referenceRate !== undefined &&
+    referenceRate !== null &&
+    Number.isFinite(referenceRate) &&
+    referenceRate > 0;
+  const hasValidFormRate =
+    formValue.exchange_rate !== null &&
+    Number.isFinite(formValue.exchange_rate) &&
+    formValue.exchange_rate > 0;
+
   if (sourceId) {
     // Same-currency linked transfers treat source_amount as authoritative so fees are included.
-    if (sourceAsset && sourceAsset.currency === asset.currency && formValue.source_amount) {
+    if (sourceAsset && sourceAsset.currency === asset.currency && formValue.source_amount != null) {
       finalAmount = formValue.source_amount;
     }
 
-    if (formValue.source_amount && finalAmount) {
-      finalExchangeRate = formValue.source_amount / finalAmount;
+    const isCrossCurrency = Boolean(sourceAsset && sourceAsset.currency !== asset.currency);
+    if (isCrossCurrency && formValue.source_amount != null && finalAmount > 0) {
+      const impliedRate = formValue.source_amount / finalAmount;
+      finalExchangeRate =
+        Number.isFinite(impliedRate) && impliedRate > 0 ? impliedRate : undefined;
+    } else if (hasValidFormRate) {
+      finalExchangeRate = formValue.exchange_rate ?? undefined;
+    } else if (hasValidReferenceRate) {
+      finalExchangeRate = referenceRate;
+    } else if (baseCurrency && asset.currency === baseCurrency) {
+      finalExchangeRate = 1.0;
     }
   } else if (showExchangeRate) {
-    finalExchangeRate = formValue.exchange_rate || 1.0;
-    // Dual-track accounting expects source_amount in base currency for weighted cost basis.
-    finalSourceAmount = Math.abs(finalAmount * finalExchangeRate);
+    if (hasValidFormRate) {
+      finalExchangeRate = formValue.exchange_rate ?? undefined;
+    } else if (hasValidReferenceRate) {
+      finalExchangeRate = referenceRate;
+    }
+    if (finalExchangeRate !== undefined) {
+      // Dual-track accounting expects source_amount in base currency for weighted cost basis.
+      finalSourceAmount = Math.abs(finalAmount * finalExchangeRate);
+    }
+  } else if (!baseCurrency || asset.currency === baseCurrency) {
+    finalExchangeRate = 1.0;
   }
 
   let finalNote = formValue.note;

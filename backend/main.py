@@ -76,6 +76,12 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                         "request_id": req_id,
                     },
                 )
+            path = request.url.path
+            is_dev_docs = settings.is_dev and (
+                path in {"/docs", "/redoc", "/openapi.json"}
+                or path.startswith("/docs/")
+                or path.startswith("/redoc/")
+            )
             response.headers["X-Request-ID"] = req_id
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
@@ -83,6 +89,18 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             response.headers["Permissions-Policy"] = (
                 "geolocation=(), microphone=(), camera=()"
             )
+            response.headers["Content-Security-Policy"] = (
+                "frame-ancestors 'none'"
+                if is_dev_docs
+                else "default-src 'none'; frame-ancestors 'none'"
+            )
+            if (
+                path == "/api"
+                or path.startswith("/api/")
+                or path == "/mcp"
+                or path.startswith("/mcp/")
+            ):
+                response.headers["Cache-Control"] = "no-store"
             return response
         finally:
             request_id_ctx.reset(token)

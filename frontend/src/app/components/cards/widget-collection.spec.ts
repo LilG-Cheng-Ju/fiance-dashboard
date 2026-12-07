@@ -110,9 +110,13 @@ describe('WidgetCollectionComponent', () => {
     expect(host.querySelector('.card-action-btn')).toBeNull();
 
     fixture.componentRef.setInput('loading', false);
-    fixture.componentRef.setInput('assets', [makeAssetView({ baseMarketValue: 0, nativeMarketValue: 0 })]);
+    fixture.componentRef.setInput('assets', [
+      makeAssetView({ baseMarketValue: 0, nativeMarketValue: 0 }),
+      makeAssetView({ id: 2, currency: 'USD', baseMarketValue: null, displayAmount: null, exchangeRate: null, fxUnavailable: true }),
+    ]);
     fixture.detectChanges();
 
     expect(host.querySelector('.card-action-btn')).toBeNull();
+    expect(fixture.componentInstance.assetPieData()).toEqual([]);
   });
 });

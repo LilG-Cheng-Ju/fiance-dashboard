@@ -177,4 +177,130 @@ describe('asset-form.utils', () => {
     expect(payload.exchange_rate).toBe(32.2);
     expect(payload.initial_total_cost).toBeCloseTo(32200, 6);
   });
+
+  it('sets exchange_rate to null in buildMarketAssetPayload when same-currency source has zero average_cost', () => {
+    const emptyUsdBank = makeCashAsset({ id: 9, currency: 'USD', average_cost: 0, quantity: 0 });
+
+    const payload = buildMarketAssetPayload(
+      AssetType.STOCK,
+      {
+        name: 'Apple',
+        symbol: 'AAPL',
+        region: 'US',
+        currency: 'USD',
+        gold_unit: 'gram',
+        price: 200,
+        quantity: 5,
+        total_native_cost: 1000,
+        source_asset_id: 9,
+        source_amount: 0,
+        date: '2026-03-11',
+        include_in_net_worth: true,
+        note: '',
+      },
+      [emptyUsdBank],
+    );
+
+    expect(payload.exchange_rate).toBeNull();
+    expect(payload.initial_total_cost).toBe(0);
+  });
+
+  it('sets exchange_rate to null in buildMarketAssetPayload when cross-currency source_amount is zero', () => {
+    const twdBank = makeCashAsset({ id: 2, currency: 'TWD', average_cost: 1 });
+
+    const payload = buildMarketAssetPayload(
+      AssetType.STOCK,
+      {
+        name: 'Apple',
+        symbol: 'AAPL',
+        region: 'US',
+        currency: 'USD',
+        gold_unit: 'gram',
+        price: 200,
+        quantity: 5,
+        total_native_cost: 1000,
+        source_asset_id: 2,
+        source_amount: 0,
+        date: '2026-03-11',
+        include_in_net_worth: true,
+        note: '',
+      },
+      [twdBank],
+    );
+
+    expect(payload.exchange_rate).toBeNull();
+    expect(payload.source_amount).toBe(0);
+  });
+
+  it('fails closed in buildSimpleAssetPayload when foreign FX rate is missing for non-zero amount', () => {
+    expect(() =>
+      buildSimpleAssetPayload(
+        AssetType.CASH,
+        {
+          name: 'USD Savings',
+          currency: 'USD',
+          amount: 1000,
+          exchange_rate: null,
+          date: '2026-03-11',
+          include_in_net_worth: true,
+          note: '',
+          source_asset_id: null,
+          source_amount: null,
+        },
+        false,
+        'TWD',
+        null,
+        {},
+        [],
+      ),
+    ).toThrow('匯率暫無法取得，請手動輸入有效匯率。');
+
+    const zeroPayload = buildSimpleAssetPayload(
+      AssetType.CASH,
+      {
+        name: 'Empty USD Savings',
+        currency: 'USD',
+        amount: 0,
+        exchange_rate: null,
+        date: '2026-03-11',
+        include_in_net_worth: true,
+        note: '',
+        source_asset_id: null,
+        source_amount: null,
+      },
+      false,
+      'TWD',
+      null,
+      {},
+      [],
+    );
+    expect(zeroPayload.exchange_rate).toBeNull();
+    expect(zeroPayload.initial_total_cost).toBe(0);
+  });
+
+  it('fails closed in buildSimpleAssetPayload when foreign funding source rate is missing', () => {
+    const jpyBank = makeCashAsset({ id: 7, currency: 'JPY', average_cost: 0.21 });
+
+    expect(() =>
+      buildSimpleAssetPayload(
+        AssetType.CASH,
+        {
+          name: 'USD Savings',
+          currency: 'USD',
+          amount: 100,
+          exchange_rate: null,
+          date: '2026-03-11',
+          include_in_net_worth: true,
+          note: '',
+          source_asset_id: 7,
+          source_amount: 15000,
+        },
+        false,
+        'TWD',
+        null,
+        {},
+        [jpyBank],
+      ),
+    ).toThrow('匯率暫無法取得，請重試或改用本位幣資金帳戶。');
+  });
 });

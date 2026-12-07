@@ -1,11 +1,12 @@
 """External market quote, company logo, and FX rate lookup service."""
 
+import math
 import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
-from typing import Any, Literal
+from typing import Any, Literal, TypeGuard
 from urllib.parse import urlparse
 
 import yfinance as yf
@@ -257,6 +258,28 @@ def _is_not_found_error(exc: Exception) -> bool:
     )
 
 
+def _is_valid_positive_price(value: Any) -> TypeGuard[int | float]:
+    """Return True if value is a finite positive int or float (excluding bool)."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value > 0
+    )
+
+
+def _is_valid_stock_payload(data: Any) -> TypeGuard[dict[str, Any]]:
+    """Return True if data is a cached stock dict with valid price and currency."""
+    if not isinstance(data, dict):
+        return False
+    currency = data.get("currency")
+    return (
+        _is_valid_positive_price(data.get("price"))
+        and isinstance(currency, str)
+        and bool(currency.strip())
+    )
+
+
 def get_stock_data(ticker: str, region: str = "US") -> dict[str, Any]:
     """Fetch stock price and currency for a ticker and region."""
     normalized_region = region.upper().strip()
@@ -264,14 +287,14 @@ def get_stock_data(ticker: str, region: str = "US") -> dict[str, Any]:
     request_cache_key = f"STOCK_REQ_{normalized_region}_{normalized_ticker}"
 
     cached_request = stock_cache.get(request_cache_key)
-    if isinstance(cached_request, dict):
+    if _is_valid_stock_payload(cached_request):
         return cached_request
 
     tickers_to_try = normalize_ticker(normalized_ticker, normalized_region)
 
     for symbol in tickers_to_try:
         cached_data = stock_cache.get(f"STOCK_{symbol}")
-        if isinstance(cached_data, dict):
+        if _is_valid_stock_payload(cached_data):
             stock_cache.set(request_cache_key, cached_data)
             return cached_data
 
@@ -289,12 +312,16 @@ def get_stock_data(ticker: str, region: str = "US") -> dict[str, Any]:
                     return stock.fast_info.last_price, stock.fast_info.currency
 
                 price, currency = _run_with_timeout(_fetch_quote)
-                if price and currency:
+                if (
+                    _is_valid_positive_price(price)
+                    and isinstance(currency, str)
+                    and currency.strip()
+                ):
                     _yfinance_breaker.record_success()
                     settled = True
                     result_data: dict[str, Any] = {
                         "symbol": symbol,
-                        "price": price,
+                        "price": float(price),
                         "currency": currency,
                     }
                     stock_cache.set(request_cache_key, result_data)
@@ -404,7 +431,7 @@ def _fetch_yahoo_currency(currency: str) -> float:
     symbol = "CNY=X" if currency == "RMB" else f"{currency}=X"
 
     cached_price = rate_cache.get(f"RATE_{symbol}")
-    if isinstance(cached_price, (int, float)):
+    if _is_valid_positive_price(cached_price):
         return float(cached_price)
 
     _yfinance_breaker.before_call()
@@ -416,7 +443,7 @@ def _fetch_yahoo_currency(currency: str) -> float:
             return ticker.fast_info.last_price
 
         price = _run_with_timeout(_query_yf)
-        if not price or price <= 0:
+        if not _is_valid_positive_price(price):
             raise ValueError(f"Exchange rate not found on Yahoo Finance: {symbol}")
         return float(price)
 

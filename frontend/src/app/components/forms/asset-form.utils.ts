@@ -185,7 +185,7 @@ export function buildMarketAssetPayload(
 ): AssetCreate {
   const nativeCost = formValue.total_native_cost ?? 0;
   let finalInitialCost = nativeCost;
-  let finalRate = 1.0;
+  let finalRate: number | null = 1.0;
   let sourceCurrency: string | null = null;
 
   const sourceId =
@@ -199,12 +199,13 @@ export function buildMarketAssetPayload(
 
     if (sourceAsset && nativeCost > 0) {
       if (sourceAsset.currency === formValue.currency) {
-        finalRate = sourceAsset.average_cost || 1.0;
-        if (formValue.source_amount) {
+        finalRate = sourceAsset.average_cost > 0 ? sourceAsset.average_cost : null;
+        if (formValue.source_amount != null) {
           finalInitialCost = formValue.source_amount;
         }
-      } else if (formValue.source_amount) {
-        finalRate = formValue.source_amount / nativeCost;
+      } else if (formValue.source_amount != null) {
+        const impliedRate = formValue.source_amount / nativeCost;
+        finalRate = Number.isFinite(impliedRate) && impliedRate > 0 ? impliedRate : null;
       }
     }
   }
@@ -248,7 +249,7 @@ export function buildSimpleAssetPayload(
   const multiplier = isLiability ? -1 : 1;
 
   let finalTotalCost: number;
-  let finalRate: number;
+  let finalRate: number | null;
   let sourceCurrency: string | null = null;
 
   const sourceId =
@@ -256,7 +257,17 @@ export function buildSimpleAssetPayload(
       ? Number(formValue.source_asset_id)
       : null;
 
-  if (sourceId) {
+  if (isBaseCurrency) {
+    finalRate = 1.0;
+    if (sourceId) {
+      const sourceAsset = fundingSources.find((a) => a.id === sourceId);
+      sourceCurrency = sourceAsset?.currency ?? null;
+      finalTotalCost =
+        sourceAsset?.currency === baseCurrency ? (formValue.source_amount ?? amount) : amount;
+    } else {
+      finalTotalCost = amount;
+    }
+  } else if (sourceId) {
     const sourceAsset = fundingSources.find((a) => a.id === sourceId);
     sourceCurrency = sourceAsset?.currency ?? null;
     const sourceAmt = formValue.source_amount ?? 0;
@@ -264,13 +275,30 @@ export function buildSimpleAssetPayload(
     if (sourceAsset?.currency === baseCurrency) {
       finalTotalCost = sourceAmt;
     } else {
-      const sourceToBaseRate = rateMap[`${sourceAsset?.currency}-${baseCurrency}`] || 1.0;
+      const sourceToBaseRate = sourceAsset?.currency
+        ? rateMap[`${sourceAsset.currency}-${baseCurrency}`]
+        : undefined;
+      if (
+        typeof sourceToBaseRate !== 'number' ||
+        !Number.isFinite(sourceToBaseRate) ||
+        sourceToBaseRate <= 0
+      ) {
+        throw new Error('匯率暫無法取得，請重試或改用本位幣資金帳戶。');
+      }
       finalTotalCost = sourceAmt * sourceToBaseRate;
     }
-    finalRate = isBaseCurrency ? 1.0 : amount > 0 ? finalTotalCost / amount : 1.0;
+    finalRate = amount > 0 ? finalTotalCost / amount : null;
   } else {
-    finalRate = isBaseCurrency ? 1.0 : formValue.exchange_rate || referenceRate || 1.0;
-    finalTotalCost = amount * finalRate;
+    const resolvedRate = formValue.exchange_rate ?? referenceRate;
+    if (resolvedRate !== null && Number.isFinite(resolvedRate) && resolvedRate > 0) {
+      finalRate = resolvedRate;
+      finalTotalCost = amount * finalRate;
+    } else if (amount === 0) {
+      finalRate = null;
+      finalTotalCost = 0;
+    } else {
+      throw new Error('匯率暫無法取得，請手動輸入有效匯率。');
+    }
   }
 
   return {

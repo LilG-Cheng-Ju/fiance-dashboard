@@ -16,7 +16,7 @@ export class AssetPerformanceService {
   computePerformance(
     asset: Asset,
     marketPrice: number,
-    rateToBase: number,
+    rateToBase: number | null,
     transactions?: Transaction[],
   ): AssetView {
     return computeAssetPerformance(

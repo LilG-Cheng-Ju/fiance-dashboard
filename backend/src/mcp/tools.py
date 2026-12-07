@@ -2,14 +2,15 @@
 
 import asyncio
 import logging
-import math
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from mcp.types import ToolAnnotations
 from sqlalchemy.orm import Session
 
 from src import models, schemas
+from src.core.decimal_utils import ONE, ZERO, quantize_amount, to_decimal
 from src.core.rate_limit import enforce_user_rate_limit
 from src.core.time import app_today
 from src.mcp.runtime import (
@@ -82,46 +83,58 @@ async def get_portfolio_summary(
                 if a.status != models.AssetStatus.ARCHIVED
             ]
 
-            total_net_worth = 0.0
-            breakdown_by_type: dict[str, float] = {}
+            total_net_worth = ZERO
+            breakdown_by_type: dict[str, Decimal] = {}
             asset_summaries: list[dict[str, Any]] = []
-            fx_rates: dict[str, float] = {target_currency: 1.0}
+            fx_rates: dict[str, Decimal] = {target_currency: ONE}
 
             for asset in assets:
                 is_market = asset.asset_type in MARKET_ASSET_TYPES
+                avg_cost = to_decimal(asset.average_cost)
+                qty = to_decimal(asset.quantity)
+                book_val = to_decimal(asset.book_value)
+
                 if is_market:
-                    price_used = asset.average_cost
+                    price_used = avg_cost
                     price_source = "average_cost"
                     if include_live_prices and asset.symbol:
                         try:
                             region = str((asset.meta_data or {}).get("region", "US"))
                             quote = market.get_stock_data(asset.symbol, region)
-                            live_price = float(quote.get("price", 0.0))
-                            if math.isfinite(live_price) and live_price > 0:
-                                price_used = live_price
-                                price_source = "live"
+                            raw_price = quote.get("price")
+                            if raw_price is not None:
+                                live_price = to_decimal(raw_price)
+                                if live_price > ZERO:
+                                    price_used = live_price
+                                    price_source = "live"
                         except Exception as exc:
                             logger.warning(
                                 "Live quote fallback for asset %s: %s",
                                 asset.id,
                                 type(exc).__name__,
                             )
-                            price_used = asset.average_cost
+                            price_used = avg_cost
                             price_source = "average_cost"
-                    native_value = asset.quantity * price_used
+                    native_value = qty * price_used
                 else:
-                    price_used = 1.0
+                    price_used = ONE
                     price_source = "book_value"
-                    native_value = asset.book_value
+                    native_value = book_val
 
                 asset_currency = asset.currency.upper()
                 if asset_currency in fx_rates:
                     fx_rate = fx_rates[asset_currency]
                 else:
                     try:
-                        fx_rate = float(
-                            market.get_exchange_rate(asset_currency, target_currency)
+                        raw_rate = market.get_exchange_rate(
+                            asset_currency, target_currency
                         )
+                        if raw_rate is None:
+                            raise ValueError(
+                                f"Invalid FX rate for "
+                                f"{asset_currency}->{target_currency}"
+                            )
+                        fx_rate = to_decimal(raw_rate)
                     except Exception as exc:
                         logger.error(
                             "Aborting portfolio summary (%s->%s FX failure): %s",
@@ -133,7 +146,7 @@ async def get_portfolio_summary(
                             f"Unable to fetch FX rate for "
                             f"{asset_currency}->{target_currency}"
                         ) from exc
-                    if not math.isfinite(fx_rate) or fx_rate <= 0:
+                    if fx_rate <= ZERO:
                         raise ValueError(
                             f"Invalid FX rate for {asset_currency}->{target_currency}"
                         )
@@ -151,7 +164,7 @@ async def get_portfolio_summary(
                 if include_flag or is_liability_type:
                     type_key = asset.asset_type.value
                     breakdown_by_type[type_key] = (
-                        breakdown_by_type.get(type_key, 0.0) + base_value
+                        breakdown_by_type.get(type_key, ZERO) + base_value
                     )
 
                 asset_summaries.append(
@@ -161,22 +174,24 @@ async def get_portfolio_summary(
                         "asset_type": asset.asset_type.value,
                         "currency": asset.currency,
                         "symbol": asset.symbol,
-                        "quantity": asset.quantity,
-                        "average_cost": asset.average_cost,
-                        "book_value": asset.book_value,
+                        "quantity": float(qty),
+                        "average_cost": float(avg_cost),
+                        "book_value": float(book_val),
                         "include_in_net_worth": include_flag,
-                        "price_used": price_used,
+                        "price_used": float(price_used),
                         "price_source": price_source,
-                        "native_value": native_value,
-                        "fx_rate_to_base": fx_rate,
-                        "base_value": base_value,
+                        "native_value": float(native_value),
+                        "fx_rate_to_base": float(fx_rate),
+                        "base_value": float(base_value),
                     }
                 )
 
             return {
                 "base_currency": target_currency,
-                "total_net_worth": total_net_worth,
-                "breakdown_by_type": breakdown_by_type,
+                "total_net_worth": float(quantize_amount(total_net_worth)),
+                "breakdown_by_type": {
+                    k: float(quantize_amount(v)) for k, v in breakdown_by_type.items()
+                },
                 "asset_count": len(asset_summaries),
                 "assets": asset_summaries,
             }
@@ -223,7 +238,7 @@ async def create_asset(
     note: str | None = None,
     source_asset_id: int | None = None,
     source_amount: float | None = None,
-    exchange_rate: float = 1.0,
+    exchange_rate: float | None = None,
 ) -> str:
     """Create an asset and optional genesis transaction or funding deduction."""
     async with tool_session("assets:write") as ctx:
@@ -405,7 +420,7 @@ async def add_transaction(
     amount: float,
     quantity_change: float = 0.0,
     price_at_transaction: float | None = None,
-    exchange_rate: float = 1.0,
+    exchange_rate: float | None = None,
     source_asset_id: int | None = None,
     source_amount: float | None = None,
     source_currency: str | None = None,

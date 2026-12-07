@@ -42,7 +42,7 @@
         }
       </span>
 
-      @if (!privacyMode() && pnl() !== 0) {
+      @if (!privacyMode() && hasValidPnl() && pnl() !== 0) {
         <span
           class="pnl-wrapper tabular-nums"
           [class.positive]="pnl() > 0"
@@ -71,7 +71,9 @@
         <span class="divider">/</span>
         <span class="detail-item price">{{ formattedMarketPrice() }}</span>
       }
-    } @else if (asset().asset_type === 'CASH' && exchangeRate() !== 1) {
+    } @else if (asset().asset_type === 'CASH' && asset().fxUnavailable) {
+      <span class="detail-item">匯率暫無法取得</span>
+    } @else if (asset().asset_type === 'CASH' && exchangeRate() !== null && exchangeRate() !== 1) {
       <span class="detail-item">匯率</span>
       <span class="divider">:</span>
       <span class="detail-item price">{{ exchangeRate() | number: '1.2-4' }}</span>

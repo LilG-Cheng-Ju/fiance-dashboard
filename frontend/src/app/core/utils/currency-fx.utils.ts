@@ -11,6 +11,10 @@ const CURRENCY_REGION_MAP: Record<string, string> = {
   TWD: 'TW',
 };
 
+function isValidPositiveRate(rate: unknown): rate is number {
+  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0;
+}
+
 /** Estimates the amount deducted from/credited to a funding account across currencies. */
 export function estimateSourceAmount(
   targetAmount: number,
@@ -28,15 +32,18 @@ export function estimateSourceAmount(
   }
 
   const targetToBaseRate =
-    targetCurrency === baseCurrency ? 1.0 : (rateMap[`${targetCurrency}-${baseCurrency}`] ?? 1.0);
+    targetCurrency === baseCurrency ? 1.0 : rateMap[`${targetCurrency}-${baseCurrency}`];
+  if (!isValidPositiveRate(targetToBaseRate)) {
+    return null;
+  }
   const valueInBase = targetAmount * targetToBaseRate;
 
   if (sourceCurrency === baseCurrency) {
     return Math.round(valueInBase);
   }
 
-  const sourceToBaseRate = rateMap[`${sourceCurrency}-${baseCurrency}`] ?? 1.0;
-  if (sourceToBaseRate <= 0) {
+  const sourceToBaseRate = rateMap[`${sourceCurrency}-${baseCurrency}`];
+  if (!isValidPositiveRate(sourceToBaseRate)) {
     return null;
   }
 

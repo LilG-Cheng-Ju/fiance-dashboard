@@ -43,7 +43,10 @@ describe('SimpleAssetFormComponent', () => {
     registerCloseGuard: ReturnType<typeof vi.fn>;
   };
 
+  let rateMapSignal: ReturnType<typeof signal<Record<string, number>>>;
+
   beforeEach(() => {
+    rateMapSignal = signal<Record<string, number>>({ 'USD-TWD': 31.5 });
     assetStoreMock = {
       cashAssets: signal([makeFundingBank()]),
       error: signal<string | null>(null),
@@ -65,7 +68,7 @@ describe('SimpleAssetFormComponent', () => {
           provide: RateStore,
           useValue: {
             currencies: signal(['TWD', 'USD', 'JPY']),
-            rateMap: signal<Record<string, number>>({ 'USD-TWD': 31.5 }),
+            rateMap: rateMapSignal,
             loadRate: vi.fn(),
           },
         },
@@ -120,5 +123,25 @@ describe('SimpleAssetFormComponent', () => {
       }),
     );
     expect(modalServiceMock.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows FX unavailable text for estimatedCost and blocks submit with submitError when foreign rate is missing', async () => {
+    rateMapSignal.set({});
+    const fixture = TestBed.createComponent(SimpleAssetFormComponent);
+    fixture.componentRef.setInput('data', { assetType: AssetType.CASH });
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    cmp.form.patchValue({ name: 'USD Account', currency: 'USD', amount: '100', exchange_rate: '' });
+    fixture.detectChanges();
+
+    expect(cmp.estimatedCost()).toBeNull();
+    expect(cmp.formattedEstimatedCost()).toBe('匯率暫無法取得');
+
+    await cmp.submit();
+    fixture.detectChanges();
+
+    expect(cmp.submitError()).toBe('匯率暫無法取得，請手動輸入有效匯率。');
+    expect(assetStoreMock.addAsset).not.toHaveBeenCalled();
   });
 });

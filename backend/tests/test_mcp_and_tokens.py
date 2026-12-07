@@ -3,6 +3,7 @@
 import json
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -757,15 +758,42 @@ def test_remote_mcp_lifecycle_tools_scopes_and_idor(
         )
         assert not err
         assert summary["base_currency"] == "TWD"
+        assert type(summary["total_net_worth"]) is float
         assert summary["total_net_worth"] == 26000.0
         assert summary["breakdown_by_type"] == {
             "CASH": 8000.0,
             "STOCK": 18000.0,
             "CREDIT_CARD": -1500.0,
         }
+        assert all(type(v) is float for v in summary["breakdown_by_type"].values())
         assert summary["asset_count"] == 3
         aapl_entry = next(a for a in summary["assets"] if a["id"] == aapl_id)
         assert aapl_entry["price_source"] == "live"
+        for num_field in (
+            "quantity",
+            "average_cost",
+            "book_value",
+            "price_used",
+            "native_value",
+            "fx_rate_to_base",
+            "base_value",
+        ):
+            assert type(aapl_entry[num_field]) is float
+
+        # Invalid BUY/SELL signs are rejected by add_transaction.
+        _bad_buy, bad_buy_err = _mcp_tool_call(
+            client,
+            alice_pat,
+            "add_transaction",
+            {
+                "asset_id": aapl_id,
+                "transaction_type": "BUY",
+                "amount": 100.0,
+                "quantity_change": 1.0,
+            },
+            req_id=130,
+        )
+        assert bad_buy_err is True
 
         # Offline stock quote with live FX -> falls back to average_cost with real FX.
         def _offline_market(*_args: object, **_kwargs: object) -> Any:
@@ -1222,14 +1250,16 @@ def test_gpt_openapi_schema_new_mcp_tools_annotations_and_rate_limit(
         _close_client(client, session, engine)
 
 
-def test_mcp_parallel_tool_calls_use_isolated_thread_sessions() -> None:
+def test_mcp_parallel_tool_calls_use_isolated_thread_sessions(
+    tmp_path: Path,
+) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
     reset_rate_limiters()
+    db_file = tmp_path / "parallel_mcp.db"
     engine = create_engine(
-        "sqlite://",
+        f"sqlite:///{db_file.as_posix()}",
         connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
     )
     configure_sqlite_foreign_keys(engine)
     Base.metadata.create_all(bind=engine)

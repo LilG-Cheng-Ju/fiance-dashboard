@@ -248,4 +248,28 @@ describe('AssetPerformanceService', () => {
       expect(view.avgExchangeRate).toBeUndefined();
     }
   });
+
+  it('returns null base valuations and fxUnavailable when foreign rateToBase is null', () => {
+    settingsStore.updateSettings({
+      baseCurrency: 'TWD',
+      showOriginalCurrency: false,
+    });
+    const usdStock = makeAsset({
+      asset_type: AssetType.STOCK,
+      currency: 'USD',
+      symbol: 'AAPL',
+      quantity: 5,
+      average_cost: 100,
+      book_value: 500,
+    });
+
+    const view = service.computePerformance(usdStock, 120, null);
+
+    expect(view.fxUnavailable).toBe(true);
+    expect(view.exchangeRate).toBeNull();
+    expect(view.baseMarketValue).toBeNull();
+    expect(view.baseBookValue).toBeNull();
+    expect(view.displayAmount).toBeNull();
+    expect(view.unrealizedPnl).toBeNull();
+  });
 });

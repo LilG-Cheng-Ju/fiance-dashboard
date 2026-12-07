@@ -180,4 +180,67 @@ describe('asset-performance.utils', () => {
       expect(view.avgExchangeRate).toBeUndefined();
     }
   });
+
+  it('fails closed when foreign rateToBase is null, zero, or non-finite', () => {
+    const stock = makeAsset({
+      asset_type: AssetType.STOCK,
+      currency: 'USD',
+      symbol: 'AAPL',
+      quantity: 10,
+      average_cost: 150,
+      book_value: 1500,
+    });
+    const txs = [
+      makeTx({
+        transaction_type: TransactionType.BUY,
+        amount: -1500,
+        quantity_change: 10,
+        exchange_rate: 31,
+        source_amount: 46500,
+      }),
+    ];
+
+    for (const invalidRate of [null, 0, -32, Number.NaN]) {
+      const view = computeAssetPerformance(stock, 180, invalidRate, 'TWD', false, txs);
+      expect(view.nativeMarketValue).toBe(1800);
+      expect(view.baseMarketValue).toBeNull();
+      expect(view.baseBookValue).toBeNull();
+      expect(view.displayAmount).toBeNull();
+      expect(view.exchangeRate).toBeNull();
+      expect(view.fxUnavailable).toBe(true);
+      expect(view.unrealizedPnl).toBeNull();
+      expect(view.totalPnl).toBeUndefined();
+      expect(view.totalReturnRate).toBeUndefined();
+      expect(view.avgExchangeRate).toBeCloseTo(31, 6);
+    }
+
+    const originalCurrencyView = computeAssetPerformance(stock, 180, null, 'TWD', true, txs);
+    expect(originalCurrencyView.displayAmount).toBe(1800);
+    expect(originalCurrencyView.fxUnavailable).toBe(true);
+  });
+
+  it('omits FX PnL when foreign CASH has missing average_cost or missing rateToBase', () => {
+    const emptyCostCash = makeAsset({
+      currency: 'USD',
+      quantity: 500,
+      book_value: 500,
+      average_cost: 0,
+    });
+    const missingCostView = computeAssetPerformance(emptyCostCash, 0, 32, 'TWD', false);
+    expect(missingCostView.avgExchangeRate).toBeUndefined();
+    expect(missingCostView.unrealizedPnl).toBeNull();
+    expect(missingCostView.totalPnl).toBeUndefined();
+
+    const validCostCash = makeAsset({
+      currency: 'USD',
+      quantity: 500,
+      book_value: 500,
+      average_cost: 30,
+    });
+    const missingRateView = computeAssetPerformance(validCostCash, 0, null, 'TWD', false);
+    expect(missingRateView.avgExchangeRate).toBe(30);
+    expect(missingRateView.unrealizedPnl).toBeNull();
+    expect(missingRateView.fxUnavailable).toBe(true);
+    expect(missingRateView.baseMarketValue).toBeNull();
+  });
 });

@@ -45,7 +45,12 @@ describe('TransactionFormComponent', () => {
     registerCloseGuard: ReturnType<typeof vi.fn>;
   };
 
+  let rateMapSignal: ReturnType<typeof signal<Record<string, number>>>;
+  let cashAssetsSignal: ReturnType<typeof signal<AssetView[]>>;
+
   beforeEach(() => {
+    rateMapSignal = signal<Record<string, number>>({});
+    cashAssetsSignal = signal<AssetView[]>([]);
     txStoreMock = {
       error: signal<string | null>(null),
       addTransaction: vi.fn().mockResolvedValue({ id: 101 }),
@@ -60,13 +65,13 @@ describe('TransactionFormComponent', () => {
       imports: [TransactionFormComponent],
       providers: [
         { provide: TransactionStore, useValue: txStoreMock },
-        { provide: AssetStore, useValue: { cashAssets: signal([]) } },
+        { provide: AssetStore, useValue: { cashAssets: cashAssetsSignal } },
         { provide: ModalService, useValue: modalServiceMock },
         { provide: ConfirmDialogService, useValue: { openConfirm: vi.fn().mockResolvedValue(true) } },
         {
           provide: RateStore,
           useValue: {
-            rateMap: signal<Record<string, number>>({}),
+            rateMap: rateMapSignal,
             loadRate: vi.fn(),
           },
         },
@@ -129,5 +134,47 @@ describe('TransactionFormComponent', () => {
       }),
     );
     expect(modalServiceMock.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null estimatedCost when FX rate is absent and forwards referenceRate on foreign sell into same-currency cash', async () => {
+    const usdCash = makeStockAsset({
+      id: 30,
+      name: 'USD Cash',
+      asset_type: AssetType.CASH,
+      currency: 'USD',
+      symbol: null,
+      quantity: 0,
+      book_value: 0,
+      average_cost: 0,
+    });
+    cashAssetsSignal.set([usdCash]);
+
+    const fixture = TestBed.createComponent(TransactionFormComponent);
+    fixture.componentRef.setInput('data', {
+      asset: makeStockAsset({ currency: 'USD', symbol: 'AAPL' }),
+      action: 'SELL',
+    });
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    cmp.form.patchValue({ price: '200', quantity: '2', amount: '400', exchange_rate: '' });
+    fixture.detectChanges();
+
+    expect(cmp.estimatedCost()).toBeNull();
+    expect(cmp.formattedEstimatedCost()).toBe('匯率暫無法取得');
+
+    rateMapSignal.set({ 'USD-TWD': 32.1 });
+    cmp.form.patchValue({ source_asset_id: 30, source_amount: '400' });
+    fixture.detectChanges();
+
+    await cmp.submit();
+
+    expect(txStoreMock.addTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asset_id: 20,
+        source_asset_id: 30,
+        exchange_rate: 32.1,
+      }),
+    );
   });
 });

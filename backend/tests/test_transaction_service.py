@@ -1,9 +1,11 @@
 """Offline characterization tests locking TransactionService accounting rules."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from src import models, schemas
@@ -456,14 +458,14 @@ def test_sell_and_withdraw_with_destination_account_credits_and_rolls_back(
     db_session.refresh(usd_cash)
     assert twd_cash.book_value == -22000.0
     assert usd_cash.book_value == 1100.0
-    assert usd_cash.average_cost == (3000.0 + 32000.0) / 1100.0
+    assert usd_cash.average_cost == Decimal("31.81818182")
 
     TransactionService.delete(db_session, withdraw_twd.id, "user-1")
     db_session.refresh(twd_cash)
     db_session.refresh(usd_cash)
     assert twd_cash.book_value == 10000.0
     assert usd_cash.book_value == 100.0
-    assert usd_cash.average_cost == 30.0
+    assert usd_cash.average_cost == Decimal("30.00000002")
 
     with pytest.raises(HTTPException) as exc_info:
         TransactionService.create(
@@ -633,3 +635,266 @@ def test_market_oversell_rejected_and_invalid_buy_rollback_blocked(
     db_session.refresh(stock)
     assert stock.quantity == 5.0
     assert stock.book_value == 500.0
+
+
+def test_credit_empty_foreign_cash_requires_fx_and_updates_weighted_avg(
+    db_session: Session,
+) -> None:
+    empty_usd = _create_asset(
+        db_session,
+        name="Empty USD",
+        asset_type=models.AssetType.CASH,
+        currency="USD",
+        symbol=None,
+        initial_quantity=0.0,
+        initial_total_cost=0.0,
+    )
+    assert empty_usd.average_cost == Decimal("0")
+
+    usd_stock = _create_asset(
+        db_session,
+        name="AAPL",
+        asset_type=models.AssetType.STOCK,
+        currency="USD",
+        symbol="AAPL",
+        initial_quantity=10.0,
+        initial_total_cost=1000.0,
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        TransactionService.create(
+            db_session,
+            schemas.TransactionCreate(
+                asset_id=usd_stock.id,
+                transaction_type=models.TransactionType.SELL,
+                amount=500.0,
+                quantity_change=-5.0,
+                source_asset_id=empty_usd.id,
+                source_amount=500.0,
+            ),
+            "user-1",
+        )
+    assert exc_info.value.status_code == 400
+
+    TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=usd_stock.id,
+            transaction_type=models.TransactionType.SELL,
+            amount=500.0,
+            quantity_change=-5.0,
+            source_asset_id=empty_usd.id,
+            source_amount=500.0,
+            exchange_rate=32.0,
+        ),
+        "user-1",
+    )
+    db_session.refresh(empty_usd)
+    assert empty_usd.book_value == Decimal("500")
+    assert empty_usd.average_cost == Decimal("32")
+
+    TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=usd_stock.id,
+            transaction_type=models.TransactionType.SELL,
+            amount=500.0,
+            quantity_change=-5.0,
+            source_asset_id=empty_usd.id,
+            source_amount=500.0,
+            exchange_rate=30.0,
+        ),
+        "user-1",
+    )
+    db_session.refresh(empty_usd)
+    assert empty_usd.book_value == Decimal("1000")
+    assert empty_usd.average_cost == Decimal("31")
+
+
+def test_source_amount_zero_is_preserved(db_session: Session) -> None:
+    twd_bank = _create_asset(
+        db_session,
+        name="TWD Bank",
+        asset_type=models.AssetType.CASH,
+        currency="TWD",
+        symbol=None,
+        initial_quantity=1000.0,
+        initial_total_cost=1000.0,
+    )
+    stock = _create_asset(
+        db_session,
+        name="TSMC",
+        asset_type=models.AssetType.STOCK,
+        currency="TWD",
+        symbol="2330",
+        initial_quantity=10.0,
+        initial_total_cost=1000.0,
+    )
+
+    buy_tx = TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=stock.id,
+            transaction_type=models.TransactionType.BUY,
+            amount=-100.0,
+            quantity_change=1.0,
+            source_asset_id=twd_bank.id,
+            source_amount=0.0,
+        ),
+        "user-1",
+    )
+    db_session.refresh(twd_bank)
+    assert twd_bank.book_value == Decimal("1000")
+    assert buy_tx.source_amount == Decimal("0")
+    assert buy_tx.related_transaction_id is None
+
+    usd_cash = _create_asset(
+        db_session,
+        name="USD Cash",
+        asset_type=models.AssetType.CASH,
+        currency="USD",
+        symbol=None,
+        initial_quantity=100.0,
+        initial_total_cost=3000.0,
+    )
+    TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=usd_cash.id,
+            transaction_type=models.TransactionType.DEPOSIT,
+            amount=100.0,
+            quantity_change=100.0,
+            source_amount=0.0,
+        ),
+        "user-1",
+    )
+    db_session.refresh(usd_cash)
+    assert usd_cash.book_value == Decimal("200")
+    assert usd_cash.average_cost == Decimal("15")
+
+
+def test_transaction_sign_and_non_negative_validation_and_decimal_precision(
+    db_session: Session,
+) -> None:
+    stock = _create_asset(
+        db_session,
+        name="TSMC",
+        asset_type=models.AssetType.STOCK,
+        currency="TWD",
+        symbol="2330",
+        initial_quantity=1.0,
+        initial_total_cost=100.0,
+    )
+
+    invalid_payloads: list[dict[str, object]] = [
+        {
+            "asset_id": stock.id,
+            "transaction_type": models.TransactionType.BUY,
+            "amount": -100.0,
+            "quantity_change": 0.0,
+        },
+        {
+            "asset_id": stock.id,
+            "transaction_type": models.TransactionType.BUY,
+            "amount": 100.0,
+            "quantity_change": 1.0,
+        },
+        {
+            "asset_id": stock.id,
+            "transaction_type": models.TransactionType.SELL,
+            "amount": 100.0,
+            "quantity_change": 0.0,
+        },
+        {
+            "asset_id": stock.id,
+            "transaction_type": models.TransactionType.SELL,
+            "amount": -100.0,
+            "quantity_change": -1.0,
+        },
+        {
+            "asset_id": stock.id,
+            "transaction_type": models.TransactionType.BUY,
+            "amount": -100.0,
+            "quantity_change": 1.0,
+            "price_at_transaction": -5.0,
+        },
+        {
+            "asset_id": stock.id,
+            "transaction_type": models.TransactionType.BUY,
+            "amount": -100.0,
+            "quantity_change": 1.0,
+            "source_amount": -1.0,
+        },
+        {
+            "asset_id": stock.id,
+            "transaction_type": models.TransactionType.BUY,
+            "amount": -100.0,
+            "quantity_change": 1.0,
+            "exchange_rate": 0.0,
+        },
+    ]
+    for payload in invalid_payloads:
+        with pytest.raises(ValidationError):
+            schemas.TransactionCreate(**payload)
+
+    # Service-level defense-in-depth when Pydantic validation is bypassed.
+    for bypassed in (
+        schemas.TransactionCreate.model_construct(
+            asset_id=stock.id,
+            transaction_type=models.TransactionType.BUY,
+            amount=50.0,
+            quantity_change=1.0,
+        ),
+        schemas.TransactionCreate.model_construct(
+            asset_id=stock.id,
+            transaction_type=models.TransactionType.SELL,
+            amount=50.0,
+            quantity_change=1.0,
+        ),
+        schemas.TransactionCreate.model_construct(
+            asset_id=stock.id,
+            transaction_type=models.TransactionType.DEPOSIT,
+            amount=50.0,
+            quantity_change=50.0,
+            price_at_transaction=-1.0,
+        ),
+        schemas.TransactionCreate.model_construct(
+            asset_id=stock.id,
+            transaction_type=models.TransactionType.DEPOSIT,
+            amount=50.0,
+            quantity_change=50.0,
+            source_amount=-1.0,
+        ),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            TransactionService.create(db_session, bypassed, "user-1")
+        assert exc_info.value.status_code == 400
+
+    # Decimal precision without 0.1 + 0.2 float drift & JSON numeric output.
+    cash = _create_asset(
+        db_session,
+        name="Decimal Cash",
+        asset_type=models.AssetType.CASH,
+        currency="TWD",
+        symbol=None,
+        initial_quantity=0.1,
+        initial_total_cost=0.1,
+    )
+    dep_tx = TransactionService.create(
+        db_session,
+        schemas.TransactionCreate(
+            asset_id=cash.id,
+            transaction_type=models.TransactionType.DEPOSIT,
+            amount=0.2,
+            quantity_change=0.2,
+        ),
+        "user-1",
+    )
+    db_session.refresh(cash)
+    assert cash.book_value == Decimal("0.3")
+    assert cash.quantity == Decimal("0.3")
+
+    dumped = schemas.TransactionResponse.model_validate(dep_tx).model_dump(mode="json")
+    assert type(dumped["amount"]) is float
+    assert type(dumped["balance_after"]) is float
+    assert dumped["balance_after"] == 0.3

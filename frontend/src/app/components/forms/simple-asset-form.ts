@@ -18,7 +18,7 @@ import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angul
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { map, startWith } from 'rxjs/operators';
 import { getLocalISODate } from '../../core/helpers/date.helper';
-import { AssetType } from '../../core/models/asset.model';
+import { AssetCreate, AssetType } from '../../core/models/asset.model';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { ModalService } from '../../core/services/modal.service';
 import { AssetStore } from '../../core/store/asset.store';
@@ -132,15 +132,22 @@ export class SimpleAssetFormComponent {
     return this.rateStore.rateMap()[`${currency}-${base}`] ?? null;
   });
 
-  readonly estimatedCost = computed(() => {
+  readonly estimatedCost = computed<number | null>(() => {
     const amt = this.amountValue();
-    const rate = this.rateValue() ?? 1;
+    const rate = this.rateValue();
+    if (rate === null || !Number.isFinite(rate) || rate <= 0) {
+      return null;
+    }
     return Math.round(amt * rate);
   });
 
-  readonly formattedEstimatedCost = computed(() =>
-    formatCurrencyAmount(this.estimatedCost(), this.settingsStore.baseCurrency()),
-  );
+  readonly formattedEstimatedCost = computed(() => {
+    const cost = this.estimatedCost();
+    if (cost === null) {
+      return '匯率暫無法取得';
+    }
+    return formatCurrencyAmount(cost, this.settingsStore.baseCurrency());
+  });
 
   readonly impliedExchangeRate = computed(() =>
     computeImpliedExchangeRate(
@@ -390,25 +397,31 @@ export class SimpleAssetFormComponent {
     }
 
     const raw = this.form.getRawValue();
-    const payload = buildSimpleAssetPayload(
-      this.assetType() as AssetType,
-      {
-        name: raw.name.trim(),
-        currency: raw.currency,
-        amount: parseNormalizedNumber(raw.amount).value,
-        exchange_rate: parseNormalizedNumber(raw.exchange_rate).value,
-        date: raw.date,
-        include_in_net_worth: raw.include_in_net_worth,
-        note: raw.note.trim(),
-        source_asset_id: raw.source_asset_id,
-        source_amount: parseNormalizedNumber(raw.source_amount).value,
-      },
-      this.config().isLiability,
-      this.settingsStore.baseCurrency(),
-      this.referenceRate(),
-      this.rateStore.rateMap(),
-      this.fundingSources(),
-    );
+    let payload: AssetCreate;
+    try {
+      payload = buildSimpleAssetPayload(
+        this.assetType() as AssetType,
+        {
+          name: raw.name.trim(),
+          currency: raw.currency,
+          amount: parseNormalizedNumber(raw.amount).value,
+          exchange_rate: parseNormalizedNumber(raw.exchange_rate).value,
+          date: raw.date,
+          include_in_net_worth: raw.include_in_net_worth,
+          note: raw.note.trim(),
+          source_asset_id: raw.source_asset_id,
+          source_amount: parseNormalizedNumber(raw.source_amount).value,
+        },
+        this.config().isLiability,
+        this.settingsStore.baseCurrency(),
+        this.referenceRate(),
+        this.rateStore.rateMap(),
+        this.fundingSources(),
+      );
+    } catch (err: unknown) {
+      this.submitError.set(err instanceof Error ? err.message : '匯率暫無法取得，請確認後重試。');
+      return;
+    }
 
     this.isSubmitting.set(true);
     await this.assetStore.addAsset(payload);

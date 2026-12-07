@@ -253,4 +253,35 @@ describe('DashboardComponent', () => {
     expect(host.querySelector('.stale-banner')?.textContent).toContain('部分報價或匯率更新失敗');
     expect(host.querySelector('.retry-btn')).toBeTruthy();
   });
+
+  it('excludes foreign assets with missing FX from totalWealth and surfaces missing-FX banner', () => {
+    activeAssetsSignal.set([
+      makeAsset({ id: 1, name: 'TWD Cash', currency: 'TWD', quantity: 10000, book_value: 10000 }),
+      makeAsset({
+        id: 2,
+        name: 'USD Cash',
+        currency: 'USD',
+        quantity: 500,
+        book_value: 500,
+        average_cost: 31,
+      }),
+    ]);
+    assetsSignal.set(activeAssetsSignal());
+    rateStoreMock.rateMap.set({});
+
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    expect(cmp.totalWealth()).toBe(10000);
+    expect(cmp.missingFxCurrencies()).toEqual(['USD']);
+    expect(cmp.effectiveBannerError()).toBe(
+      '部分外幣匯率暫無法取得（USD），該外幣暫未計入總資產淨值。',
+    );
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.stale-banner')?.textContent).toContain(
+      '部分外幣匯率暫無法取得（USD），該外幣暫未計入總資產淨值。',
+    );
+  });
 });

@@ -102,4 +102,59 @@ describe('TotalWealthCard & computeWealthAllocationSlices', () => {
     expect(host.textContent).toContain('20%');
     expect(host.textContent).not.toContain('100,000');
   });
+
+  it('skips null-FX assets across totals/slices and computes -100% ROI accurately from cost basis', () => {
+    TestBed.configureTestingModule({
+      imports: [TotalWealthCard],
+    });
+    const fixture: ComponentFixture<TotalWealthCard> = TestBed.createComponent(TotalWealthCard);
+    fixture.componentRef.setInput('assets', [
+      makeAssetView({
+        id: 1,
+        asset_type: AssetType.STOCK,
+        book_value: 10000,
+        baseBookValue: 10000,
+        baseMarketValue: 0,
+        unrealizedPnl: -10000,
+        returnRate: -100,
+      }),
+      makeAssetView({
+        id: 2,
+        asset_type: AssetType.CASH,
+        currency: 'USD',
+        baseMarketValue: null,
+        baseBookValue: null,
+        displayAmount: null,
+        exchangeRate: null,
+        unrealizedPnl: null,
+        fxUnavailable: true,
+      }),
+      makeAssetView({
+        id: 3,
+        asset_type: AssetType.PENDING,
+        currency: 'USD',
+        baseMarketValue: null,
+        exchangeRate: null,
+        fxUnavailable: true,
+      }),
+      makeAssetView({
+        id: 4,
+        asset_type: AssetType.LIABILITY,
+        currency: 'USD',
+        baseMarketValue: null,
+        exchangeRate: null,
+        fxUnavailable: true,
+      }),
+    ]);
+    fixture.componentRef.setInput('baseCurrency', 'TWD');
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance;
+    expect(cmp.netWorth()).toBe(0);
+    expect(cmp.netPending()).toBe(0);
+    expect(cmp.totalDebt()).toBe(0);
+    expect(cmp.totalPnl()).toBe(-10000);
+    expect(cmp.totalRoi()).toBe(-100);
+    expect(cmp.allocationSlices()).toEqual([]);
+  });
 });

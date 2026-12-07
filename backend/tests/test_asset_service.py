@@ -1,5 +1,7 @@
 """Offline characterization tests for AssetService and cross-user isolation."""
 
+from decimal import Decimal
+
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -107,10 +109,24 @@ def test_create_zero_balance_asset_skips_genesis_transaction(
         "user-a",
     )
     assert empty_wallet.status == models.AssetStatus.ACTIVE
-    assert empty_wallet.average_cost == 1.0
+    assert empty_wallet.average_cost == Decimal("0")
     assert (
         TransactionService.get_by_asset_id(db_session, empty_wallet.id, "user-a") == []
     )
+
+    empty_usd = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="Empty USD",
+            asset_type=models.AssetType.CASH,
+            currency="USD",
+            initial_quantity=0.0,
+            initial_total_cost=0.0,
+            exchange_rate=31.5,
+        ),
+        "user-a",
+    )
+    assert empty_usd.average_cost == Decimal("0")
 
 
 def test_update_delete_and_cross_user_isolation_returns_404(
@@ -230,3 +246,125 @@ def test_delete_funded_asset_rolls_back_source_cash_and_clears_links(
     tsmc_txs = TransactionService.get_by_asset_id(db_session, tsmc.id, "user-a")
     assert len(tsmc_txs) == 1
     assert tsmc_txs[0].related_transaction_id is None
+
+
+def test_foreign_cash_initial_valuation_avoids_double_fx_and_resolves_source_currency(
+    db_session: Session,
+) -> None:
+    twd_bank = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="TWD Bank",
+            asset_type=models.AssetType.CASH,
+            currency="TWD",
+            initial_quantity=50000.0,
+            initial_total_cost=50000.0,
+        ),
+        "user-a",
+    )
+
+    # 1. Linked TWD funding resolves source_currency="TWD" when omitted.
+    usd_from_twd = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="USD via TWD",
+            asset_type=models.AssetType.CASH,
+            currency="USD",
+            initial_quantity=100.0,
+            initial_total_cost=100.0,
+            source_asset_id=twd_bank.id,
+            source_amount=3150.0,
+        ),
+        "user-a",
+    )
+    assert usd_from_twd.average_cost == Decimal("31.5")
+    usd_txs = TransactionService.get_by_asset_id(
+        db_session, usd_from_twd.id, "user-a"
+    )
+    assert usd_txs[0].source_currency == "TWD"
+    assert usd_txs[0].exchange_rate == Decimal("31.5")
+
+    # 2. Frontend pre-multiplied initial_total_cost is not double-multiplied by FX.
+    usd_premultiplied = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="USD Premultiplied",
+            asset_type=models.AssetType.CASH,
+            currency="USD",
+            initial_quantity=100.0,
+            initial_total_cost=3100.0,
+            exchange_rate=31.0,
+        ),
+        "user-a",
+    )
+    assert usd_premultiplied.book_value == Decimal("100")
+    assert usd_premultiplied.average_cost == Decimal("31")
+
+    # 3. Native-only cost uses explicit exchange_rate fallback.
+    usd_with_rate = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="USD Rate Only",
+            asset_type=models.AssetType.CASH,
+            currency="USD",
+            initial_quantity=100.0,
+            initial_total_cost=100.0,
+            exchange_rate=32.25,
+        ),
+        "user-a",
+    )
+    assert usd_with_rate.average_cost == Decimal("32.25")
+
+    # 4. Foreign cash without cost basis or FX rate defaults average_cost to 0 (not 1).
+    usd_unpriced = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="USD Unpriced",
+            asset_type=models.AssetType.CASH,
+            currency="USD",
+            initial_quantity=100.0,
+            initial_total_cost=100.0,
+        ),
+        "user-a",
+    )
+    assert usd_unpriced.average_cost == Decimal("0")
+
+
+def test_asset_create_validation_and_json_numeric_response(
+    db_session: Session,
+) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        schemas.AssetCreate(
+            name="Neg Source",
+            asset_type=models.AssetType.CASH,
+            currency="TWD",
+            source_amount=-1.0,
+        )
+
+    for bad_rate in (0.0, -5.0, float("nan"), float("inf")):
+        with pytest.raises(ValidationError):
+            schemas.AssetCreate(
+                name="Bad Rate",
+                asset_type=models.AssetType.CASH,
+                currency="USD",
+                exchange_rate=bad_rate,
+            )
+
+    cash = AssetService.create_asset(
+        db_session,
+        schemas.AssetCreate(
+            name="Precision Cash",
+            asset_type=models.AssetType.CASH,
+            currency="TWD",
+            initial_quantity=0.1,
+            initial_total_cost=0.1,
+        ),
+        "user-a",
+    )
+    dumped = schemas.AssetResponse.model_validate(cash).model_dump(mode="json")
+    assert type(dumped["quantity"]) is float
+    assert type(dumped["average_cost"]) is float
+    assert type(dumped["book_value"]) is float
+    assert dumped["book_value"] == 0.1

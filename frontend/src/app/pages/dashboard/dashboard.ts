@@ -146,7 +146,12 @@ export class DashboardComponent implements OnInit {
 
     return assets.map((asset) => {
       const isBaseCurrency = asset.currency === baseCurr;
-      const rateToBase = isBaseCurrency ? 1.0 : rates[`${asset.currency}-${baseCurr}`] || 1.0;
+      const rawRate = rates[`${asset.currency}-${baseCurr}`];
+      const rateToBase = isBaseCurrency
+        ? 1.0
+        : typeof rawRate === 'number' && Number.isFinite(rawRate) && rawRate > 0
+          ? rawRate
+          : null;
 
       let marketPrice = 0;
       if (asset.symbol) {
@@ -160,8 +165,30 @@ export class DashboardComponent implements OnInit {
 
   readonly totalWealth = computed(() => {
     return this.assetsWithMarketValue()
-      .filter((a) => a.include_in_net_worth)
-      .reduce((sum, a) => sum + a.baseMarketValue, 0);
+      .filter((a) => a.include_in_net_worth && a.baseMarketValue !== null)
+      .reduce((sum, a) => sum + (a.baseMarketValue ?? 0), 0);
+  });
+
+  readonly missingFxCurrencies = computed<string[]>(() => {
+    const missing = new Set<string>();
+    for (const asset of this.assetsWithMarketValue()) {
+      if (asset.fxUnavailable) {
+        missing.add(asset.currency);
+      }
+    }
+    return Array.from(missing);
+  });
+
+  readonly effectiveBannerError = computed<string | null>(() => {
+    const directError = this.refreshError() || this.assetStore.error();
+    if (directError) {
+      return directError;
+    }
+    const missing = this.missingFxCurrencies();
+    if (missing.length > 0) {
+      return `部分外幣匯率暫無法取得（${missing.join('、')}），該外幣暫未計入總資產淨值。`;
+    }
+    return null;
   });
 
   private async loadInitialDashboard(): Promise<void> {

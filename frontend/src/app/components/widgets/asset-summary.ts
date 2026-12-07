@@ -72,9 +72,13 @@ export class AssetSummaryComponent {
     this.asset().asset_type === AssetType.GOLD ? '目前金價' : '目前市價',
   );
 
-  readonly formattedDisplayAmount = computed(() =>
-    formatCurrencyAmount(this.asset().displayAmount, this.asset().displayCurrency),
-  );
+  readonly formattedDisplayAmount = computed(() => {
+    const amount = this.asset().displayAmount;
+    if (amount === null) {
+      return '匯率暫無法取得';
+    }
+    return formatCurrencyAmount(amount, this.asset().displayCurrency);
+  });
 
   readonly formattedAverageCost = computed(() =>
     formatCurrencyAmount(this.asset().average_cost, this.asset().currency, {

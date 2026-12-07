@@ -35,8 +35,8 @@ export function computeWealthAllocationSlices(
   };
 
   for (const asset of assets) {
-    if (!asset.include_in_net_worth) continue;
-    const val = Number(asset.baseMarketValue || 0);
+    if (!asset.include_in_net_worth || asset.baseMarketValue === null) continue;
+    const val = Number(asset.baseMarketValue);
 
     switch (asset.asset_type) {
       case AssetType.STOCK:
@@ -144,8 +144,8 @@ export class TotalWealthCard implements OnDestroy {
 
   readonly netWorth = computed(() => {
     return this.assets()
-      .filter((a) => a.include_in_net_worth)
-      .reduce((sum, a) => sum + (a.baseMarketValue || 0), 0);
+      .filter((a) => a.include_in_net_worth && a.baseMarketValue !== null)
+      .reduce((sum, a) => sum + (a.baseMarketValue ?? 0), 0);
   });
 
   readonly formattedNetWorth = computed(() =>
@@ -163,13 +163,19 @@ export class TotalWealthCard implements OnDestroy {
   private readonly marketStats = computed(() => {
     return this.assets().reduce(
       (acc, a) => {
-        if (a.include_in_net_worth && this.isMarketAsset(a)) {
-          const mv = Number(a.baseMarketValue || 0);
-          const roi = Number(a.returnRate || 0);
-          const divisor = 1 + roi / 100;
-          const cost = divisor !== 0 ? mv / divisor : 0;
+        if (a.include_in_net_worth && this.isMarketAsset(a) && a.baseMarketValue !== null) {
+          const cost =
+            a.baseBookValue !== undefined && a.baseBookValue !== null
+              ? a.baseBookValue
+              : a.exchangeRate !== null &&
+                  Number.isFinite(a.exchangeRate) &&
+                  a.exchangeRate > 0
+                ? a.book_value * a.exchangeRate
+                : a.unrealizedPnl !== null
+                  ? a.baseMarketValue - a.unrealizedPnl
+                  : 0;
 
-          acc.marketValue += mv;
+          acc.marketValue += a.baseMarketValue;
           acc.cost += cost;
         }
         return acc;
@@ -191,8 +197,8 @@ export class TotalWealthCard implements OnDestroy {
 
   readonly netPending = computed(() => {
     return this.assets()
-      .filter((a) => a.asset_type === AssetType.PENDING)
-      .reduce((sum, a) => sum + (a.baseMarketValue || 0), 0);
+      .filter((a) => a.asset_type === AssetType.PENDING && a.baseMarketValue !== null)
+      .reduce((sum, a) => sum + (a.baseMarketValue ?? 0), 0);
   });
 
   readonly totalDebt = computed(() => {
@@ -200,9 +206,10 @@ export class TotalWealthCard implements OnDestroy {
       .filter(
         (a) =>
           a.include_in_net_worth &&
+          a.baseMarketValue !== null &&
           (a.asset_type === AssetType.LIABILITY || a.asset_type === AssetType.CREDIT_CARD),
       )
-      .reduce((sum, a) => sum + (a.baseMarketValue || 0), 0);
+      .reduce((sum, a) => sum + (a.baseMarketValue ?? 0), 0);
   });
 
   readonly formattedPnl = computed(() => {

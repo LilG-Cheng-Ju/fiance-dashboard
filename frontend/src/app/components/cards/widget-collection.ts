@@ -132,8 +132,8 @@ export class WidgetCollectionComponent {
       .reduce(
         (acc, curr) => {
           // Use baseMarketValue so cross-currency asset slices compare apples to apples.
-          const value = curr.baseMarketValue || 0;
-          if (value > 0) {
+          const value = curr.baseMarketValue;
+          if (value !== null && value > 0) {
             acc[curr.asset_type] = (acc[curr.asset_type] || 0) + value;
           }
           return acc;

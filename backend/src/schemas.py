@@ -68,7 +68,9 @@ class TransactionCreate(BaseModel):
         default=None,
         description="Optional override timestamp for the transaction.",
     )
-    exchange_rate: float = Field(1.0, description="Exchange rate at transaction")
+    exchange_rate: float | None = Field(
+        default=None, description="Exchange rate at transaction"
+    )
     source_amount: float | None = Field(
         None,
         description=(
@@ -106,12 +108,32 @@ class TransactionCreate(BaseModel):
         checked = _require_finite_float(value, info.field_name or "value")
         if info.field_name == "exchange_rate" and checked is not None and checked <= 0:
             raise ValueError("exchange_rate must be greater than 0")
+        if info.field_name == "source_amount" and checked is not None and checked < 0:
+            raise ValueError("source_amount must be non-negative")
         return checked
 
     @field_validator("source_currency", mode="before")
     @classmethod
     def _validate_source_currency(cls, value: Any) -> Any:
         return _validate_currency_code(value, allow_none=True)
+
+    @model_validator(mode="after")
+    def _validate_transaction_invariants(self) -> "TransactionCreate":
+        if self.price_at_transaction is not None and self.price_at_transaction < 0:
+            raise ValueError("price_at_transaction must be non-negative")
+        if self.source_amount is not None and self.source_amount < 0:
+            raise ValueError("source_amount must be non-negative")
+        if self.transaction_type == models.TransactionType.BUY:
+            if self.quantity_change <= 0:
+                raise ValueError("BUY requires quantity_change > 0")
+            if self.amount > 0:
+                raise ValueError("BUY requires amount <= 0")
+        elif self.transaction_type == models.TransactionType.SELL:
+            if self.quantity_change >= 0:
+                raise ValueError("SELL requires quantity_change < 0")
+            if self.amount < 0:
+                raise ValueError("SELL requires amount >= 0")
+        return self
 
 
 class TransactionResponse(BaseModel):
@@ -155,7 +177,7 @@ class AssetCreate(BaseModel):
         None, description="Initial source currency code"
     )
     exchange_rate: float | None = Field(
-        1.0, description="Exchange rate at the time of creation"
+        default=None, description="Exchange rate at the time of creation"
     )
     transaction_time: datetime | None = Field(
         default=None,
@@ -197,6 +219,8 @@ class AssetCreate(BaseModel):
         checked = _require_finite_float(value, info.field_name or "value")
         if info.field_name == "exchange_rate" and checked is not None and checked <= 0:
             raise ValueError("exchange_rate must be greater than 0")
+        if info.field_name == "source_amount" and checked is not None and checked < 0:
+            raise ValueError("source_amount must be non-negative")
         return checked
 
     @field_validator("meta_data", mode="before")

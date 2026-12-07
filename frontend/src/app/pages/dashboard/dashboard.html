@@ -8,11 +8,11 @@
   </app-desktop-header>
 
   <main class="main-content">
-    @if (refreshError() || assetStore.error()) {
+    @if (effectiveBannerError(); as bannerError) {
       <div class="error-banner stale-banner" role="alert">
         <div class="banner-text">
           <span class="material-symbols-rounded banner-icon" aria-hidden="true">warning</span>
-          <span>{{ refreshError() || assetStore.error() }}</span>
+          <span>{{ bannerError }}</span>
         </div>
         <button
           type="button"
@@ -34,7 +34,7 @@
           [isRefreshing]="isRefreshing()"
           [loading]="assetStore.isLoading() && assetsWithMarketValue().length === 0"
           [lastUpdated]="lastUpdated()"
-          [isStale]="isStale()"
+          [isStale]="isStale() || missingFxCurrencies().length > 0"
           (refreshRequested)="refreshDashboard()">
         </app-total-wealth-card>
       </div>

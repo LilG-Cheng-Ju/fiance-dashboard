@@ -1,11 +1,12 @@
 """Offline characterization tests for SnapshotService daily net-worth rollup."""
 
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 import pytest
 from sqlalchemy.orm import Session
 
-from src import models
+from src import models, schemas
 from src.core import time as core_time
 from src.services import market
 from src.services.snapshot_service import SnapshotService
@@ -309,3 +310,55 @@ def test_snapshot_defaults_to_explicit_taipei_utc8_date(
     )
     assert snap is not None
     assert snap.total_net_worth == 1200.0
+
+
+def test_snapshot_decimal_aggregation_avoids_float_drift_and_outputs_numeric_json(
+    db_session: Session,
+) -> None:
+    _seed_user(db_session, "decimal-snap-user")
+    db_session.add_all(
+        [
+            models.Asset(
+                name="Cash A",
+                user_id="decimal-snap-user",
+                asset_type=models.AssetType.CASH,
+                status=models.AssetStatus.ACTIVE,
+                include_in_net_worth=True,
+                quantity=Decimal("0.1"),
+                book_value=Decimal("0.1"),
+                average_cost=Decimal("1"),
+                currency="TWD",
+            ),
+            models.Asset(
+                name="Cash B",
+                user_id="decimal-snap-user",
+                asset_type=models.AssetType.CASH,
+                status=models.AssetStatus.ACTIVE,
+                include_in_net_worth=True,
+                quantity=Decimal("0.2"),
+                book_value=Decimal("0.2"),
+                average_cost=Decimal("1"),
+                currency="TWD",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    target = date(2026, 5, 1)
+    net_worth = SnapshotService.create_daily_snapshot(
+        db_session, "decimal-snap-user", target
+    )
+    assert type(net_worth) is float
+    assert net_worth == 0.3
+
+    row = SnapshotService.get_snapshot_for_date(
+        db_session, "decimal-snap-user", target
+    )
+    assert row is not None
+    assert row.total_net_worth == Decimal("0.3000")
+    assert row.breakdown == {"CASH": 0.3}
+
+    dumped = schemas.AssetSnapshotResponse.model_validate(row).model_dump(mode="json")
+    assert type(dumped["total_net_worth"]) is float
+    assert type(dumped["breakdown"]["CASH"]) is float
+    assert dumped["total_net_worth"] == 0.3

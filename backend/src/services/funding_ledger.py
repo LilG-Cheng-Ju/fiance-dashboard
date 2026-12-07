@@ -7,6 +7,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models
+from src.core.decimal_utils import (
+    ONE,
+    ZERO,
+    DecimalInput,
+    quantize_amount,
+    quantize_rate_qty,
+    to_decimal,
+    to_optional_decimal,
+)
 from src.services.inventory_accounting import (
     SIMPLE_ASSET_TYPES,
     apply_simple_transaction,
@@ -43,7 +52,7 @@ def apply_funding_deduction(
     target_asset_id: int | None = None,
     target_name: str,
     current_user: str,
-    deduct_amount: float,
+    deduct_amount: DecimalInput,
     tx_date: datetime,
     note: str | None = None,
 ) -> int | None:
@@ -55,24 +64,29 @@ def apply_funding_deduction(
         current_user=current_user,
     )
 
-    if deduct_amount <= 0:
+    deduct_dec = to_decimal(deduct_amount)
+    if deduct_dec <= ZERO:
         return None
+
+    cur_book = to_decimal(source_asset.book_value)
+    cur_qty = to_decimal(source_asset.quantity)
+    new_book = quantize_amount(cur_book - deduct_dec)
 
     tx_note = note if note is not None else f"交易扣款: {target_name}"
     source_tx = models.Transaction(
         asset_id=source_asset.id,
         user_id=current_user,
         transaction_type=models.TransactionType.TRANSFER_OUT,
-        amount=-deduct_amount,
-        balance_after=source_asset.book_value - deduct_amount,
+        amount=quantize_amount(-deduct_dec),
+        balance_after=new_book,
         note=tx_note,
         transaction_date=tx_date,
     )
     db.add(source_tx)
 
-    source_asset.book_value -= deduct_amount
+    source_asset.book_value = new_book
     if source_asset.asset_type in SIMPLE_ASSET_TYPES:
-        source_asset.quantity -= deduct_amount
+        source_asset.quantity = quantize_rate_qty(cur_qty - deduct_dec)
 
     # Flush immediately so callers can link related_transaction_id within the same tx.
     db.flush()
@@ -86,10 +100,11 @@ def apply_funding_credit(
     target_asset_id: int | None = None,
     target_name: str,
     current_user: str,
-    credit_amount: float,
+    credit_amount: DecimalInput,
     tx_date: datetime,
     origin_currency: str | None = None,
-    origin_amount: float | None = None,
+    origin_amount: DecimalInput | None = None,
+    exchange_rate: DecimalInput | None = None,
     note: str | None = None,
 ) -> int | None:
     """Credit proceeds into a destination asset and return the TRANSFER_IN tx ID."""
@@ -100,37 +115,55 @@ def apply_funding_credit(
         current_user=current_user,
     )
 
-    if credit_amount <= 0:
+    credit_dec = to_decimal(credit_amount)
+    if credit_dec <= ZERO:
         return None
 
+    origin_amt_dec = to_optional_decimal(origin_amount)
+    rate_dec = to_optional_decimal(exchange_rate)
+    dest_currency = destination_asset.currency.upper()
+    origin_curr = origin_currency.upper() if origin_currency else None
+    dest_avg_cost = to_decimal(destination_asset.average_cost)
+
     # Record base-currency cost so deleting TRANSFER_IN restores FX average_cost.
-    if destination_asset.currency == "TWD":
-        added_base_cost = credit_amount
+    if dest_currency == "TWD":
+        added_base_cost = quantize_amount(credit_dec)
     elif (
-        origin_currency == "TWD"
-        and origin_amount is not None
-        and abs(origin_amount) > 0
+        origin_curr == "TWD"
+        and origin_amt_dec is not None
+        and abs(origin_amt_dec) > ZERO
     ):
-        added_base_cost = abs(origin_amount)
+        added_base_cost = quantize_amount(abs(origin_amt_dec))
+    elif rate_dec is not None and rate_dec > ZERO:
+        added_base_cost = quantize_amount(credit_dec * rate_dec)
+    elif dest_avg_cost > ZERO:
+        added_base_cost = quantize_amount(credit_dec * dest_avg_cost)
     else:
-        existing_rate = (
-            destination_asset.average_cost
-            if destination_asset.average_cost > 0
-            else 1.0
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Exchange rate is required when crediting an empty foreign "
+                f"currency account ({destination_asset.currency})"
+            ),
         )
-        added_base_cost = credit_amount * existing_rate
 
     apply_simple_transaction(
-        destination_asset, credit_amount, credit_amount, added_base_cost
+        destination_asset, credit_dec, credit_dec, added_base_cost
     )
 
     tx_note = note if note is not None else f"交易入帳: {target_name}"
+    tx_rate = (
+        quantize_rate_qty(rate_dec)
+        if rate_dec is not None and rate_dec > ZERO
+        else ONE
+    )
     dest_tx = models.Transaction(
         asset_id=destination_asset.id,
         user_id=current_user,
         transaction_type=models.TransactionType.TRANSFER_IN,
-        amount=credit_amount,
-        quantity_change=credit_amount,
+        amount=quantize_amount(credit_dec),
+        quantity_change=quantize_rate_qty(credit_dec),
+        exchange_rate=tx_rate,
         source_amount=added_base_cost,
         balance_after=destination_asset.book_value,
         note=tx_note,

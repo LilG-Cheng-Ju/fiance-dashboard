@@ -128,15 +128,22 @@ export class TransactionFormComponent {
     return this.fundingSources().find((a) => a.id === Number(id))?.currency ?? null;
   });
 
-  readonly estimatedCost = computed(() => {
+  readonly estimatedCost = computed<number | null>(() => {
     const amt = parseNormalizedNumber(this.formValues().amount).value ?? 0;
-    const rate = parseNormalizedNumber(this.formValues().exchange_rate).value ?? 1;
+    const rate = parseNormalizedNumber(this.formValues().exchange_rate).value;
+    if (rate === null || !Number.isFinite(rate) || rate <= 0) {
+      return null;
+    }
     return Math.round(amt * rate);
   });
 
-  readonly formattedEstimatedCost = computed(() =>
-    formatCurrencyAmount(this.estimatedCost(), this.settingsStore.baseCurrency()),
-  );
+  readonly formattedEstimatedCost = computed(() => {
+    const cost = this.estimatedCost();
+    if (cost === null) {
+      return '匯率暫無法取得';
+    }
+    return formatCurrencyAmount(cost, this.settingsStore.baseCurrency());
+  });
 
   readonly maxSellQty = computed(() => (this.action() === 'SELL' ? this.asset().quantity : null));
 
@@ -409,6 +416,8 @@ export class TransactionFormComponent {
       pendingDirection: this.pendingDirection(),
       isPositiveAction: this.isPositiveAction(),
       showExchangeRate: this.showExchangeRate(),
+      referenceRate: this.referenceRate(),
+      baseCurrency: this.settingsStore.baseCurrency(),
       formValue: {
         date: raw.date,
         price: parseNormalizedNumber(raw.price).value,

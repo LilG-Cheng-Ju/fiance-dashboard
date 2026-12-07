@@ -138,4 +138,79 @@ describe('transaction-form.utils', () => {
     expect(payload.source_amount).toBe(15750);
     expect(payload.source_asset_id).toBeNull();
   });
+
+  it('leaves exchange_rate undefined when foreign FX rate is unknown instead of falling back to 1.0', () => {
+    const payload = buildTransactionPayload({
+      asset: { id: 5, currency: 'USD' },
+      action: 'DEPOSIT',
+      pendingDirection: 'RECEIVABLE',
+      isPositiveAction: true,
+      showExchangeRate: true,
+      referenceRate: null,
+      baseCurrency: 'TWD',
+      fundingSources: [],
+      formValue: {
+        date: '2026-03-10',
+        price: null,
+        quantity: null,
+        amount: 500,
+        exchange_rate: null,
+        source_asset_id: null,
+        source_amount: null,
+        note: 'Wire',
+      },
+    });
+
+    expect(payload.exchange_rate).toBeUndefined();
+    expect(payload.source_amount).toBeUndefined();
+  });
+
+  it('forwards referenceRate when selling foreign asset into same-currency foreign cash account', () => {
+    const usdCash = makeCashAsset({ id: 12, name: 'USD Cash', currency: 'USD', quantity: 0, average_cost: 0 });
+
+    const withRefRate = buildTransactionPayload({
+      asset: { id: 5, currency: 'USD' },
+      action: 'SELL',
+      pendingDirection: 'RECEIVABLE',
+      isPositiveAction: false,
+      showExchangeRate: false,
+      referenceRate: 32.5,
+      baseCurrency: 'TWD',
+      fundingSources: [usdCash],
+      formValue: {
+        date: '2026-03-10',
+        price: 150,
+        quantity: 2,
+        amount: 300,
+        exchange_rate: null,
+        source_asset_id: 12,
+        source_amount: 300,
+        note: '',
+      },
+    });
+    expect(withRefRate.exchange_rate).toBe(32.5);
+
+    const withoutRefRate = buildTransactionPayload({
+      asset: { id: 5, currency: 'USD' },
+      action: 'SELL',
+      pendingDirection: 'RECEIVABLE',
+      isPositiveAction: false,
+      showExchangeRate: false,
+      referenceRate: null,
+      baseCurrency: 'TWD',
+      fundingSources: [usdCash],
+      formValue: {
+        date: '2026-03-10',
+        price: 150,
+        quantity: 2,
+        amount: 300,
+        exchange_rate: null,
+        source_asset_id: 12,
+        source_amount: 0,
+        note: '',
+      },
+    });
+    expect(withoutRefRate.amount).toBe(0);
+    expect(withoutRefRate.exchange_rate).toBeUndefined();
+  });
 });

@@ -24,14 +24,21 @@ export class AssetCard {
   readonly marketPrice = computed(() => this.asset().marketPrice);
   readonly displayCurrency = computed(() => this.asset().displayCurrency);
   readonly displayAmount = computed(() => this.asset().displayAmount);
-  readonly pnl = computed(() => this.asset().unrealizedPnl || 0);
+  readonly pnl = computed(() => this.asset().unrealizedPnl ?? 0);
+  readonly hasValidPnl = computed(
+    () => this.asset().unrealizedPnl !== null && !this.asset().fxUnavailable,
+  );
   readonly roi = computed(() => this.asset().returnRate || 0);
-  readonly exchangeRate = computed(() => this.asset().exchangeRate || 1);
+  readonly exchangeRate = computed(() => this.asset().exchangeRate);
 
   readonly typeLabel = computed(() => getAssetTypeLabel(this.asset().asset_type));
-  readonly formattedAmount = computed(() =>
-    formatCurrencyAmount(this.displayAmount(), this.displayCurrency()),
-  );
+  readonly formattedAmount = computed(() => {
+    const amount = this.displayAmount();
+    if (amount === null) {
+      return '匯率暫無法取得';
+    }
+    return formatCurrencyAmount(amount, this.displayCurrency());
+  });
   readonly formattedMarketPrice = computed(() =>
     formatCurrencyAmount(this.marketPrice() || 0, this.asset().currency, {
       minimumFractionDigits: 2,

@@ -56,12 +56,14 @@ export interface Asset {
 export interface AssetView extends Asset {
   marketPrice: number;
   nativeMarketValue: number;
-  baseMarketValue: number;
+  baseMarketValue: number | null;
+  baseBookValue?: number | null;
   displayCurrency: string;
-  displayAmount: number;
-  unrealizedPnl: number;
+  displayAmount: number | null;
+  unrealizedPnl: number | null;
   returnRate: number;
-  exchangeRate: number;
+  exchangeRate: number | null;
+  fxUnavailable?: boolean;
   totalPnl?: number;
   totalReturnRate?: number;
   avgExchangeRate?: number;

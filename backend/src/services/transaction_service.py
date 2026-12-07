@@ -1,10 +1,20 @@
 """Transaction recording, querying, and atomic rollback deletion."""
 
+from decimal import Decimal
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src import models, schemas
+from src.core.decimal_utils import (
+    ONE,
+    ZERO,
+    quantize_amount,
+    quantize_rate_qty,
+    to_decimal,
+    to_optional_decimal,
+)
 from src.core.time import utcnow
 from src.services.funding_ledger import apply_funding_credit, apply_funding_deduction
 from src.services.inventory_accounting import (
@@ -75,13 +85,48 @@ class TransactionService:
         if not asset:
             raise HTTPException(status_code=404, detail="Asset not found")
 
+        amount_dec = to_decimal(tx_in.amount)
+        qty_change_dec = to_decimal(tx_in.quantity_change)
+        price_dec = to_optional_decimal(tx_in.price_at_transaction)
+        exchange_rate_dec = to_optional_decimal(tx_in.exchange_rate)
+        source_amount_dec = to_optional_decimal(tx_in.source_amount)
+
+        if price_dec is not None and price_dec < ZERO:
+            raise HTTPException(
+                status_code=400, detail="price_at_transaction must be non-negative"
+            )
+        if source_amount_dec is not None and source_amount_dec < ZERO:
+            raise HTTPException(
+                status_code=400, detail="source_amount must be non-negative"
+            )
+        if exchange_rate_dec is not None and exchange_rate_dec <= ZERO:
+            raise HTTPException(
+                status_code=400, detail="exchange_rate must be greater than 0"
+            )
+        if tx_in.transaction_type == models.TransactionType.BUY and (
+            qty_change_dec <= ZERO or amount_dec > ZERO
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="BUY requires quantity_change > 0 and amount <= 0",
+            )
+        if tx_in.transaction_type == models.TransactionType.SELL and (
+            qty_change_dec >= ZERO or amount_dec < ZERO
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="SELL requires quantity_change < 0 and amount >= 0",
+            )
+
         try:
             tx_date = tx_in.transaction_date or utcnow()
             related_tx_id = tx_in.related_transaction_id
 
             if tx_in.source_asset_id:
                 transfer_amount = (
-                    tx_in.source_amount if tx_in.source_amount else abs(tx_in.amount)
+                    source_amount_dec
+                    if source_amount_dec is not None
+                    else abs(amount_dec)
                 )
                 if tx_in.transaction_type in INFLOW_LINKED_TYPES:
                     related_tx_id = apply_funding_credit(
@@ -93,7 +138,8 @@ class TransactionService:
                         credit_amount=transfer_amount,
                         tx_date=tx_date,
                         origin_currency=asset.currency,
-                        origin_amount=tx_in.amount,
+                        origin_amount=amount_dec,
+                        exchange_rate=exchange_rate_dec,
                         note=f"交易入帳: {asset.name}",
                     )
                 else:
@@ -108,25 +154,37 @@ class TransactionService:
                         note=f"交易扣款: {asset.name}",
                     )
 
-            realized_pnl: float | None = None
+            realized_pnl: Decimal | None = None
             if asset.asset_type in MARKET_ASSET_TYPES:
                 realized_pnl = apply_market_transaction(
-                    asset, tx_in.amount, tx_in.quantity_change
+                    asset, amount_dec, qty_change_dec
                 )
             else:
                 apply_simple_transaction(
-                    asset, tx_in.amount, tx_in.quantity_change, tx_in.source_amount
+                    asset, amount_dec, qty_change_dec, source_amount_dec
                 )
 
             db_tx = models.Transaction(
                 asset_id=tx_in.asset_id,
                 user_id=current_user,
                 transaction_type=tx_in.transaction_type,
-                amount=tx_in.amount,
-                quantity_change=tx_in.quantity_change,
-                price_at_transaction=tx_in.price_at_transaction,
-                exchange_rate=tx_in.exchange_rate,
-                source_amount=tx_in.source_amount,
+                amount=quantize_amount(amount_dec),
+                quantity_change=quantize_rate_qty(qty_change_dec),
+                price_at_transaction=(
+                    quantize_rate_qty(price_dec)
+                    if price_dec is not None
+                    else None
+                ),
+                exchange_rate=(
+                    quantize_rate_qty(exchange_rate_dec)
+                    if exchange_rate_dec is not None
+                    else ONE
+                ),
+                source_amount=(
+                    quantize_amount(source_amount_dec)
+                    if source_amount_dec is not None
+                    else None
+                ),
                 source_currency=tx_in.source_currency,
                 balance_after=asset.book_value,
                 realized_pnl=realized_pnl,

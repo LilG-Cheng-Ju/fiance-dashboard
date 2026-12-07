@@ -51,7 +51,11 @@
     @if (isForeign()) {
       <div class="stat-item">
         <div class="stat-label">目前匯率</div>
-        <div class="stat-val">{{ asset().exchangeRate | number: '1.2-4' }}</div>
+        @if (asset().exchangeRate; as rate) {
+          <div class="stat-val">{{ rate | number: '1.2-4' }}</div>
+        } @else {
+          <div class="stat-val muted">暫無法取得</div>
+        }
       </div>
     }
 
@@ -60,6 +64,8 @@
         <div class="stat-label">{{ isCashLike() ? '匯差損益' : '帳面損益 (價差)' }}</div>
         @if (effectivePrivacyMode()) {
           <div class="stat-val muted">已隱藏</div>
+        } @else if (asset().unrealizedPnl === null) {
+          <div class="stat-val muted">匯率暫無法取得</div>
         } @else {
           <div
             class="stat-badge"

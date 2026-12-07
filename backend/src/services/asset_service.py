@@ -8,6 +8,14 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from src import models, schemas
+from src.core.decimal_utils import (
+    ONE,
+    ZERO,
+    quantize_amount,
+    quantize_rate_qty,
+    to_decimal,
+    to_optional_decimal,
+)
 from src.core.time import utcnow
 from src.database import SessionLocal
 from src.services.funding_ledger import apply_funding_deduction
@@ -42,11 +50,34 @@ class AssetService:
     ) -> models.Asset:
         """Create an asset, optional funding transfer, and genesis transaction."""
         try:
+            init_qty = to_decimal(asset_in.initial_quantity)
+            init_cost = to_decimal(asset_in.initial_total_cost)
+            rate_dec = to_optional_decimal(asset_in.exchange_rate)
+            src_amt_dec = to_optional_decimal(asset_in.source_amount)
+
+            resolved_source_currency = asset_in.source_currency
+            if asset_in.source_asset_id and resolved_source_currency is None:
+                source_asset = db.scalar(
+                    select(models.Asset).where(
+                        models.Asset.id == asset_in.source_asset_id,
+                        models.Asset.user_id == current_user,
+                    )
+                )
+                if not source_asset:
+                    raise HTTPException(
+                        status_code=404, detail="Source asset not found"
+                    )
+                resolved_source_currency = source_asset.currency
+
             final_quantity, final_book_value, final_avg_cost = (
                 compute_initial_valuation(
                     asset_in.asset_type,
-                    asset_in.initial_quantity,
-                    asset_in.initial_total_cost,
+                    init_qty,
+                    init_cost,
+                    currency=asset_in.currency,
+                    exchange_rate=rate_dec,
+                    source_amount=src_amt_dec,
+                    source_currency=resolved_source_currency,
                 )
             )
 
@@ -54,9 +85,7 @@ class AssetService:
             related_tx_id: int | None = None
             if asset_in.source_asset_id:
                 deduct_amount = (
-                    asset_in.source_amount
-                    if asset_in.source_amount is not None
-                    else asset_in.initial_total_cost
+                    src_amt_dec if src_amt_dec is not None else init_cost
                 )
                 related_tx_id = apply_funding_deduction(
                     db,
@@ -89,7 +118,18 @@ class AssetService:
             db.add(db_asset)
             db.flush()
 
-            if asset_in.initial_total_cost != 0 or asset_in.initial_quantity != 0:
+            if init_cost != ZERO or init_qty != ZERO:
+                if rate_dec is not None:
+                    genesis_exchange_rate = quantize_rate_qty(rate_dec)
+                elif (
+                    asset_in.asset_type == models.AssetType.CASH
+                    and asset_in.currency.upper() != "TWD"
+                    and final_avg_cost > ZERO
+                ):
+                    genesis_exchange_rate = final_avg_cost
+                else:
+                    genesis_exchange_rate = ONE
+
                 initial_tx = models.Transaction(
                     asset_id=db_asset.id,
                     transaction_type=models.TransactionType.INITIAL,
@@ -99,13 +139,13 @@ class AssetService:
                     note="初始餘額",
                     transaction_date=tx_time,
                     related_transaction_id=related_tx_id,
-                    exchange_rate=(
-                        asset_in.exchange_rate
-                        if asset_in.exchange_rate is not None
-                        else 1.0
+                    exchange_rate=genesis_exchange_rate,
+                    source_amount=(
+                        quantize_amount(src_amt_dec)
+                        if src_amt_dec is not None
+                        else None
                     ),
-                    source_amount=asset_in.source_amount,
-                    source_currency=asset_in.source_currency,
+                    source_currency=resolved_source_currency,
                     user_id=current_user,
                 )
                 db.add(initial_tx)
