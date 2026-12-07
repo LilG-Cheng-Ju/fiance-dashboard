@@ -38,22 +38,20 @@
         </app-info-tooltip>
       </div>
 
-      <div class="select-wrapper">
-        <select
-          id="settle-target-select"
-          class="field-input"
-          [(ngModel)]="selectedTargetId"
-          [disabled]="isSubmitting() || hasCreatedLinkedTx()"
-        >
-          <option [ngValue]="null">不連動（僅刪除紀錄）</option>
-          @for (asset of availableTargets(); track asset.id) {
-            <option [ngValue]="asset.id">
-              {{ asset.name }}
-            </option>
-          }
-        </select>
-        <span class="material-symbols-rounded arrow" aria-hidden="true">expand_more</span>
-      </div>
+      <select
+        id="settle-target-select"
+        class="field-input"
+        [value]="selectedTargetId() ?? ''"
+        (change)="onTargetChange($event)"
+        [disabled]="isSubmitting() || hasCreatedLinkedTx()"
+      >
+        <option value="">不連動（僅刪除紀錄）</option>
+        @for (asset of availableTargets(); track asset.id) {
+          <option [value]="asset.id">
+            {{ asset.name }}
+          </option>
+        }
+      </select>
     </div>
   </div>
 

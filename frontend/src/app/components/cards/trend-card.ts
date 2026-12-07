@@ -24,7 +24,6 @@ interface SeriesChipButton extends ChipButton<ChartSeriesType> {
 
 @Component({
   selector: 'app-trend-card',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, TrendChartComponent],
   templateUrl: './trend-card.html',

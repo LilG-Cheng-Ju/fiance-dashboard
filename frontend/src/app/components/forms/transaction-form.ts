@@ -66,7 +66,6 @@ type TransactionFormControls = {
 
 @Component({
   selector: 'app-transaction-form',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule],
   templateUrl: './transaction-form.html',

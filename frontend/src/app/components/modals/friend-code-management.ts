@@ -5,7 +5,6 @@ import { FriendCodeAdminStore } from '../../core/store/friend-code-admin.store';
 
 @Component({
   selector: 'app-friend-code-management-modal',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe],
   providers: [FriendCodeAdminStore],

@@ -1,11 +1,11 @@
-# Finance Dashboard (`fiance-dashboard`)
+# Growpilot (`fiance-dashboard`)
 
 Personal wealth & multi-currency portfolio tracker featuring an Angular SignalStore dashboard, FastAPI + SQLAlchemy 2 backend, daily net-worth snapshots, interactive Release Notes, and a Remote Streamable HTTP MCP server for AI assistants.
 
 ## Architecture
 
 - **Backend (`backend/`)**: Python 3.12, FastAPI, SQLAlchemy 2.0 (`Mapped[...]`), Pydantic v2 (`pydantic-settings`), Alembic migrations, Firebase Admin Auth + Personal API Tokens (`fd_pat_...`), Remote MCP (`POST /mcp`, `GET /llms.txt`), `yfinance` market quotes/FX.
-- **Frontend (`frontend/`)**: Angular 21 standalone components, Signals & modular NgRx `SignalStore`, Reactive Forms, `ngx-echarts`, Angular Service Worker PWA, Vitest unit tests, ESLint + `angular-eslint`.
+- **Frontend (`frontend/`)**: Angular 22 standalone components, Signals & modular NgRx `SignalStore`, Signal Forms & Reactive Forms (zero `FormsModule`), `ngx-echarts`, Angular Service Worker PWA, Vitest unit tests, ESLint + `angular-eslint`.
 - **Hosting & Containers**: Firebase Hosting (`firebase.json` with `/api/**`, `/mcp`, `/llms.txt` Cloud Run rewrites and strict AOT CSP), multi-stage non-root `backend/Dockerfile`, and `docker-compose.yaml`.
 
 ## Environment Variables (`backend/`)
@@ -13,7 +13,7 @@ Personal wealth & multi-currency portfolio tracker featuring an Angular SignalSt
 | Variable | Default | Description |
 |---|---|---|
 | `APP_ENV` | `PROD` | Runtime mode (`DEV` or `PROD`). Fails closed in `PROD` (docs disabled, rate limits on, sanitized errors). |
-| `DATABASE_URL` | `sqlite:///./assets.db` | SQLAlchemy connection URL (`postgres://` is normalized to `postgresql://`). |
+| `DATABASE_URL` | `sqlite:///./assets.db` | SQLAlchemy connection URL (`postgres://` and bare `postgresql://` are normalized to `postgresql+psycopg://`). |
 | `CORS_ORIGINS` | `http://localhost:4200` | Comma-separated explicit origin allowlist (`*` is rejected). |
 | `CRON_SECRET` | *(unset)* | Required header `X-Cron-Secret` for `POST /api/snapshots/capture-all`. |
 | `OWNER_EMAILS` | `""` | Comma-separated emails automatically granted `OWNER` role. |
@@ -46,7 +46,7 @@ uv run pytest -v
 
 ```bash
 cd frontend
-npm ci --legacy-peer-deps
+npm ci
 npm start
 ```
 

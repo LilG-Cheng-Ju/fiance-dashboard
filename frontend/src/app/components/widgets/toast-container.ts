@@ -3,7 +3,6 @@ import { TOAST_BRIDGE } from '../../core/services/toast.service';
 
 @Component({
   selector: 'app-toast-container',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './toast-container.html',
   styleUrls: ['./toast-container.scss'],

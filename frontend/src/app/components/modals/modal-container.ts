@@ -12,7 +12,6 @@ import type { ModalDialogData } from '../../core/services/modal.service';
 
 @Component({
   selector: 'app-modal-container',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [NgComponentOutlet],
   templateUrl: './modal-container.html',

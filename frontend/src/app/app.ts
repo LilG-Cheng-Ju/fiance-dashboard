@@ -10,7 +10,6 @@ import { SettingsStore } from './core/store/settings.store';
 
 @Component({
   selector: 'app-root',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, UpdateToastComponent],
   templateUrl: './app.html',

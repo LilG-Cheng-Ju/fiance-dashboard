@@ -41,7 +41,6 @@ const BOTTOM_FIRST_POSITIONS: ConnectedPosition[] = [
 
 @Component({
   selector: 'app-info-tooltip',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CdkOverlayOrigin, CdkConnectedOverlay],
   templateUrl: './info-tooltip.html',

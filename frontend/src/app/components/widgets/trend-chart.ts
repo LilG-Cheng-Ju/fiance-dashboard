@@ -37,7 +37,6 @@ function formatCompactCurrency(value: number, currency: string): string {
 
 @Component({
   selector: 'app-trend-chart',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, NgxEchartsDirective],
   templateUrl: './trend-chart.html',

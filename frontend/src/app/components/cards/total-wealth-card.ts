@@ -104,7 +104,6 @@ export function computeWealthAllocationSlices(
 
 @Component({
   selector: 'app-total-wealth-card',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, DatePipe],
   templateUrl: './total-wealth-card.html',

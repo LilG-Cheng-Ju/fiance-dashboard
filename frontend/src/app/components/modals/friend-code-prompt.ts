@@ -19,7 +19,6 @@ export interface FriendCodePromptData {
 
 @Component({
   selector: 'app-friend-code-prompt',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule],
   templateUrl: './friend-code-prompt.html',

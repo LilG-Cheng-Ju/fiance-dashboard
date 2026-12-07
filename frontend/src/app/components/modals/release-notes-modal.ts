@@ -5,7 +5,6 @@ import { ReleaseNotesService } from '../../core/services/release-notes.service';
 
 @Component({
   selector: 'app-release-notes-modal',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [],
   templateUrl: './release-notes-modal.html',

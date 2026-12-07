@@ -31,7 +31,6 @@ import { SettleModalComponent, SettleModalData } from './settle-modal';
 
 @Component({
   selector: 'app-asset-detail-modal',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CommonModule,

@@ -36,7 +36,6 @@ function escapeHtml(text: string): string {
 
 @Component({
   selector: 'app-allocation-pie',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, NgxEchartsDirective],
   templateUrl: './allocation-pie.html',

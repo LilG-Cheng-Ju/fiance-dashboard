@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.2.3 (2026-12-08) — 介面元件統一與外部連線穩定度提升
+*Unified Controls & Connection Stability*
+
+- 統一全站下拉選單箭頭與開關樣式，亮暗色比例更協調
+- 簡化結清與權杖設定表單互動，操作狀態更即時穩定
+- 優化外部整合查詢時的資料庫連線釋放，降低高併發等待
+
 ## v2.2.2 (2026-12-08) — 帳務精度升級、匯率防護與安全強化
 *Ledger Precision, FX Guards & Security*
 

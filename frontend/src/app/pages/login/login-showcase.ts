@@ -95,7 +95,6 @@ const SHOWCASE_SLIDES: readonly ShowcaseSlide[] = [
 /** Presentational finance terminal preview rotating multi-currency portfolio snapshots. */
 @Component({
   selector: 'app-login-showcase',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div

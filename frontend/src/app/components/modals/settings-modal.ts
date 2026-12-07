@@ -19,7 +19,6 @@ const THEME_OPTIONS: readonly ThemeOption[] = [
 
 @Component({
   selector: 'app-settings-modal',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [],
   templateUrl: './settings-modal.html',

@@ -42,7 +42,6 @@ const THEME_OPTIONS: readonly UserMenuThemeOption[] = [
 
 @Component({
   selector: 'app-user-menu',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CdkOverlayOrigin, CdkConnectedOverlay, CdkMenu, CdkMenuItem],
   templateUrl: './user-menu.html',

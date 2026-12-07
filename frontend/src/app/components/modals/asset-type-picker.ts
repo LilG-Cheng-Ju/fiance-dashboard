@@ -18,7 +18,6 @@ const PREMIUM_ASSET_TYPES = ['CRYPTO', 'GOLD', 'PENDING', 'CREDIT_CARD'];
 
 @Component({
   selector: 'app-asset-type-picker',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [],
   templateUrl: './asset-type-picker.html',

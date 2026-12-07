@@ -10,7 +10,6 @@ export interface AssetFilterState {
 
 @Component({
   selector: 'app-asset-filter',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule],
   templateUrl: './asset-filter.html',

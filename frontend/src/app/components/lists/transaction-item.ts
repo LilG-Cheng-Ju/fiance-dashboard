@@ -8,7 +8,6 @@ import { getTransactionTypeLabel } from '../forms/transaction-form.utils';
 
 @Component({
   selector: 'app-transaction-item',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe],
   templateUrl: './transaction-item.html',

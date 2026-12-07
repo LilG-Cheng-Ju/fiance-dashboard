@@ -23,7 +23,6 @@ import { extractForeignCurrencies, extractTrackedSymbols } from '../../core/util
 
 @Component({
   selector: 'app-dashboard',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CommonModule,

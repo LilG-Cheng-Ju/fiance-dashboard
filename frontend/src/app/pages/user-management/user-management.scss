@@ -216,12 +216,14 @@
 
 .role-select {
   min-height: 34px;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) 30px var(--space-1) 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-input-border);
   font-family: var(--font-sans);
   font-size: var(--fs-sm);
   background-color: var(--color-surface);
+  background-position: right 8px center;
+  background-size: 14px 14px;
   font-weight: 500;
   color: var(--color-text-primary);
   cursor: pointer;

@@ -11,7 +11,6 @@ import {
 } from '@angular/core';
 import {
   FormControl,
-  FormsModule,
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
@@ -47,9 +46,8 @@ const FULL_ACCESS_SCOPES: readonly string[] = [
 
 @Component({
   selector: 'app-pat-management-modal',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ReactiveFormsModule],
+  imports: [ReactiveFormsModule],
   templateUrl: './pat-management-modal.html',
   styleUrls: ['./pat-management-modal.scss'],
 })
@@ -126,6 +124,18 @@ export class PatManagementModalComponent implements OnInit {
     this.aiSurfaceTab.set(next);
     const targetBtn = next === 'mcp' ? this.mcpTabBtn() : this.chatgptTabBtn();
     targetBtn?.nativeElement.focus();
+  }
+
+  onExpiryChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    if (
+      value === 'never' ||
+      value === '30' ||
+      value === '90' ||
+      value === '365'
+    ) {
+      this.expiryOption.set(value);
+    }
   }
 
   onNameEnter(event: Event): void {

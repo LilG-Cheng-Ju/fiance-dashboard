@@ -26,7 +26,6 @@ interface ActionButton {
 
 @Component({
   selector: 'app-transaction-collection',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TransactionItemComponent],
   templateUrl: './transaction-collection.html',

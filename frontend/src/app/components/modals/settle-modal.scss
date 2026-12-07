@@ -116,25 +116,6 @@
     gap: var(--space-1);
     margin-bottom: var(--space-2);
   }
-
-  .select-wrapper {
-    position: relative;
-
-    select {
-      padding-right: 40px;
-      appearance: none;
-      cursor: pointer;
-    }
-
-    .arrow {
-      position: absolute;
-      right: var(--space-3);
-      top: 50%;
-      transform: translateY(-50%);
-      color: var(--color-text-secondary);
-      pointer-events: none;
-    }
-  }
 }
 
 .footer {

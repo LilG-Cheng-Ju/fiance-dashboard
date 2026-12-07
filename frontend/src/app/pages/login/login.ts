@@ -16,7 +16,6 @@ type AuthMode = 'signin' | 'signup';
 
 @Component({
   selector: 'app-login',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, LoginShowcaseComponent],
   templateUrl: './login.html',

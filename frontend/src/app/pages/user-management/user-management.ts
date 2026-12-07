@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, SlicePipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { FriendCodeManagementModalComponent } from '../../components/modals/friend-code-management';
 import { UserRole } from '../../core/models/user.model';
@@ -12,9 +11,8 @@ import { getUserRoleLabel } from '../../core/utils/format.utils';
 
 @Component({
   selector: 'app-user-management',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, SlicePipe],
+  imports: [DatePipe, SlicePipe],
   providers: [UserManagementStore],
   templateUrl: './user-management.html',
   styleUrls: ['./user-management.scss'],

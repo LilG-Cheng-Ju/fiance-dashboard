@@ -3,7 +3,6 @@ import { ReleaseNoteEntry } from '../../core/config/release-notes.generated';
 
 @Component({
   selector: 'app-update-toast',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [],
   templateUrl: './update-toast.html',

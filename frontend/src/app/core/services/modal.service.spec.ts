@@ -6,7 +6,6 @@ import { ModalService } from './modal.service';
 
 @Component({
   selector: 'app-test-modal-dummy',
-  standalone: true,
   template: `
     <div class="dummy-dialog">
       <h3>測試標題</h3>

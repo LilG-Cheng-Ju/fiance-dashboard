@@ -1,6 +1,6 @@
 {
   "name": "growpilot",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -8,18 +8,6 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "eslint src"
-  },
-  "prettier": {
-    "printWidth": 100,
-    "singleQuote": true,
-    "overrides": [
-      {
-        "files": "*.html",
-        "options": {
-          "parser": "angular"
-        }
-      }
-    ]
   },
   "private": true,
   "packageManager": "npm@11.6.2",

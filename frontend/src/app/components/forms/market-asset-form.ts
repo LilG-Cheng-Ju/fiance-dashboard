@@ -67,7 +67,6 @@ const MARKET_CONFIG_MAP: Record<string, MarketFormConfig> = {
 
 @Component({
   selector: 'app-market-asset-form',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, FormField, InfoTooltipComponent],
   templateUrl: './market-asset-form.html',

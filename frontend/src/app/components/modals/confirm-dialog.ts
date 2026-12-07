@@ -14,7 +14,6 @@ export interface ConfirmDialogOptions {
 
 @Component({
   selector: 'app-confirm-dialog',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [A11yModule],
   templateUrl: './confirm-dialog.html',

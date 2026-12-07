@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { getLocalISODate } from '../../core/helpers/date.helper';
 import { AssetView, TransactionType } from '../../core/models/asset.model';
 import { Transaction, TransactionCreate } from '../../core/models/transaction.model';
@@ -18,9 +17,8 @@ export interface SettleModalData {
 
 @Component({
   selector: 'app-settle-modal',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, DatePipe, InfoTooltipComponent],
+  imports: [CommonModule, DatePipe, InfoTooltipComponent],
   templateUrl: './settle-modal.html',
   styleUrls: ['./settle-modal.scss'],
 })
@@ -59,6 +57,16 @@ export class SettleModalComponent {
     const formatted = formatCurrencyAmount(amt, this.pendingAsset().currency, { showSign: true });
     return symbol ? `${symbol} ${formatted}` : formatted;
   });
+
+  onTargetChange(event: Event): void {
+    const raw = (event.target as HTMLSelectElement).value;
+    if (!raw) {
+      this.selectedTargetId.set(null);
+      return;
+    }
+    const parsed = Number(raw);
+    this.selectedTargetId.set(Number.isFinite(parsed) && parsed > 0 ? parsed : null);
+  }
 
   close(): void {
     this.modalService.close();
@@ -105,13 +113,15 @@ export class SettleModalComponent {
     const amount = Math.abs(pendingTx.amount);
     const note = `結清: ${this.pendingAsset().name} ${pendingTx.note ? '- ' + pendingTx.note : ''}`;
 
+    const exchangeRate = this.pendingAsset().currency === 'TWD' ? 1.0 : undefined;
+
     return {
       asset_id: targetAssetId,
       transaction_type: isInflow ? TransactionType.DEPOSIT : TransactionType.WITHDRAW,
       amount: isInflow ? amount : -amount,
       transaction_date: `${getLocalISODate()}T00:00:00`,
       note,
-      exchange_rate: 1.0,
+      exchange_rate: exchangeRate,
     };
   }
 }

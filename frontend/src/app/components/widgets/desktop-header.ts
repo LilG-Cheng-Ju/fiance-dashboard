@@ -4,7 +4,6 @@ import { UserMenuComponent } from './user-menu';
 
 @Component({
   selector: 'app-desktop-header',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [UserMenuComponent],
   templateUrl: './desktop-header.html',

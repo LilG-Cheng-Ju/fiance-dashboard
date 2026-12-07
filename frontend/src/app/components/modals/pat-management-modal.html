@@ -215,9 +215,8 @@
           <span class="expiry-label">效期</span>
           <select
             id="pat-expiry-select"
-            [ngModel]="expiryOption()"
-            (ngModelChange)="expiryOption.set($event)"
-            name="expiryOption"
+            [value]="expiryOption()"
+            (change)="onExpiryChange($event)"
           >
             <option value="never">永不過期</option>
             <option value="30">30 天</option>

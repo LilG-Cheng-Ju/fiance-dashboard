@@ -10,7 +10,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from firebase_admin import auth as fb_auth
 from firebase_admin.auth import InvalidIdTokenError
-from httpx2 import Headers
 from pydantic import ValidationError
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -926,7 +925,7 @@ def test_non_ascii_secrets_and_bearer_tokens_fail_closed_without_500(
     try:
         cron_resp = dev_client.post(
             "/api/snapshots/capture-all",
-            headers=Headers({"X-Cron-Secret": "caf\xe9-secret"}, encoding="utf-8"),
+            headers={b"X-Cron-Secret": "caf\xe9-secret".encode()},
         )
         assert cron_resp.status_code == 403
 
@@ -936,9 +935,7 @@ def test_non_ascii_secrets_and_bearer_tokens_fail_closed_without_500(
         monkeypatch.setattr(fb_auth, "verify_id_token", _reject_non_ascii)
         auth_resp = dev_client.get(
             "/api/users/me",
-            headers=Headers(
-                {"Authorization": "Bearer caf\xe9-token"}, encoding="utf-8"
-            ),
+            headers={b"Authorization": "Bearer caf\xe9-token".encode()},
         )
         assert auth_resp.status_code == 401
     finally:

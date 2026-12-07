@@ -7,14 +7,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from firebase_admin import auth as fb_auth
 from firebase_admin.auth import InvalidIdTokenError
-from httpx2 import Headers
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import QueuePool, StaticPool
 
 from main import create_app
 from src import models
@@ -506,9 +505,7 @@ def test_remote_mcp_lifecycle_tools_scopes_and_idor(
         assert (
             client.post(
                 "/mcp",
-                headers=Headers(
-                    {"Authorization": "Bearer fd_pat_caf\xe9"}, encoding="utf-8"
-                ),
+                headers={b"Authorization": "Bearer fd_pat_caf\xe9".encode()},
                 json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
             ).status_code
             == 401
@@ -1322,3 +1319,113 @@ def test_mcp_parallel_tool_calls_use_isolated_thread_sessions(
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
     reset_rate_limiters()
+
+
+def test_mcp_releases_auth_db_before_tool_dispatch_and_market_calls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import src.mcp as mcp_pkg
+    from src.services.asset_service import AssetService
+
+    reset_rate_limiters()
+    db_file = tmp_path / "single_conn_mcp.db"
+    engine = create_engine(
+        f"sqlite:///{db_file.as_posix()}",
+        connect_args={"check_same_thread": False},
+        poolclass=QueuePool,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=2,
+    )
+    assert isinstance(engine.pool, QueuePool)
+    pool = engine.pool
+    configure_sqlite_foreign_keys(engine)
+    Base.metadata.create_all(bind=engine)
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+    def _per_request_db() -> Generator[Session, None, None]:
+        with session_factory() as req_session:
+            yield req_session
+
+    with session_factory() as seed_db:
+        UserService.create_user(
+            seed_db, "pool-u1", "pool@example.com", models.UserRole.USER
+        )
+        from src import schemas
+
+        AssetService.create_asset(
+            seed_db,
+            schemas.AssetCreate(
+                name="Pool Cash",
+                asset_type=models.AssetType.CASH,
+                currency="TWD",
+                initial_quantity=1000.0,
+                initial_total_cost=1000.0,
+            ),
+            "pool-u1",
+        )
+        plaintext, prefix, token_hash = generate_personal_token()
+        seed_db.add(
+            models.ApiToken(
+                user_id="pool-u1",
+                name="pool-mcp",
+                token_prefix=prefix,
+                token_hash=token_hash,
+                scopes=list(ALL_SCOPES),
+            )
+        )
+        seed_db.commit()
+
+    checkedout_before_dispatch: list[int] = []
+    checkedout_during_market: list[int] = []
+    orig_dispatch = mcp_pkg.dispatch_stateless_mcp
+
+    async def _spied_dispatch(request: Request) -> Any:
+        checkedout_before_dispatch.append(pool.checkedout())
+        return await orig_dispatch(request)
+
+    def _spied_stock_data(ticker: str, region: str = "US") -> dict[str, Any]:
+        checkedout_during_market.append(pool.checkedout())
+        return {"symbol": f"{ticker}.{region}", "price": 123.45, "currency": "USD"}
+
+    monkeypatch.setattr(mcp_pkg, "dispatch_stateless_mcp", _spied_dispatch)
+    monkeypatch.setattr(market, "get_stock_data", _spied_stock_data)
+
+    app = create_app(
+        settings_override=Settings(
+            app_env="PROD",
+            rate_limit_enabled=False,
+        )
+    )
+    app.dependency_overrides[get_db] = _per_request_db
+
+    try:
+        with TestClient(app) as client:
+            pat_hdrs = {"Authorization": f"Bearer {plaintext}"}
+
+            assets_res, assets_err = _mcp_tool_call(
+                client, pat_hdrs, "list_assets", {}, req_id=1
+            )
+            assert not assets_err
+            assert len(assets_res["items"]) == 1
+            assert assets_res["items"][0]["name"] == "Pool Cash"
+            assert pool.checkedout() == 0
+
+            quote_res, quote_err = _mcp_tool_call(
+                client,
+                pat_hdrs,
+                "get_stock_price",
+                {"ticker": "AAPL", "region": "US"},
+                req_id=2,
+            )
+            assert not quote_err
+            assert quote_res["price"] == 123.45
+            assert pool.checkedout() == 0
+
+        assert checkedout_before_dispatch == [0, 0]
+        assert checkedout_during_market == [0]
+    finally:
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+        reset_rate_limiters()

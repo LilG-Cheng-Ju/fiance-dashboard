@@ -4,7 +4,6 @@ import { UserMenuComponent } from './user-menu';
 
 @Component({
   selector: 'app-mobile-nav',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [UserMenuComponent],
   templateUrl: './mobile-nav.html',

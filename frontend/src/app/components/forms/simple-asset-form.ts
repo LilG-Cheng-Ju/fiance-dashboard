@@ -65,7 +65,6 @@ type SimpleAssetFormControls = {
 
 @Component({
   selector: 'app-simple-asset-form',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, ReactiveFormsModule, InfoTooltipComponent],
   templateUrl: './simple-asset-form.html',

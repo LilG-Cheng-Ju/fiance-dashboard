@@ -10,7 +10,6 @@ import {
 
 @Component({
   selector: 'app-asset-summary',
-  standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, DecimalPipe],
   templateUrl: './asset-summary.html',
