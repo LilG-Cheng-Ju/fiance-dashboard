@@ -2,6 +2,12 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.2.4 (2026-12-21) — 修正個人存取權杖建立流程
+*Personal API Token Creation Fix*
+
+- 修正建立個人存取權杖時誤觸發頁面重新整理，確保金鑰能直接複製保存
+- 強化空白名稱防呆驗證，送出前即時提示錯誤而不關閉設定視窗
+
 ## v2.2.3 (2026-12-08) — 介面元件統一與外部連線穩定度提升
 *Unified Controls & Connection Stability*
 

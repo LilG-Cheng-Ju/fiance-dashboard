@@ -144,7 +144,8 @@ export class PatManagementModalComponent implements OnInit {
     }
   }
 
-  async createToken(): Promise<void> {
+  async createToken(event?: Event): Promise<void> {
+    event?.preventDefault();
     this.errorMsg.set(null);
     this.nameError.set(null);
 

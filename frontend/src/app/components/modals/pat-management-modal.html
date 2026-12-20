@@ -162,7 +162,7 @@
         }
       </div>
 
-      <form class="create-form" (ngSubmit)="createToken()">
+      <form class="create-form" (submit)="createToken($event)" novalidate>
         <div class="field pat-name-field">
           <label class="field-label" for="pat-token-name">權杖名稱</label>
           <div class="create-input-row">

@@ -5,22 +5,20 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "2.2.3",
-  "date": "2026-12-08",
+  "version": "2.2.4",
+  "date": "2026-12-21",
   "title": {
-    "zh-TW": "介面元件統一與外部連線穩定度提升",
-    "en": "Unified Controls & Connection Stability"
+    "zh-TW": "修正個人存取權杖建立流程",
+    "en": "Personal API Token Creation Fix"
   },
   "changes": {
     "zh-TW": [
-      "統一全站下拉選單箭頭與開關樣式，亮暗色比例更協調",
-      "簡化結清與權杖設定表單互動，操作狀態更即時穩定",
-      "優化外部整合查詢時的資料庫連線釋放，降低高併發等待"
+      "修正建立個人存取權杖時誤觸發頁面重新整理，確保金鑰能直接複製保存",
+      "強化空白名稱防呆驗證，送出前即時提示錯誤而不關閉設定視窗"
     ],
     "en": [
-      "Unified dropdown arrows and toggle switches across all modals for balanced light and dark themes",
-      "Streamlined settlement and token management forms for more consistent input behavior",
-      "Released authentication database connections earlier during external queries to prevent pool contention"
+      "Fixed token creation prematurely reloading the dashboard so new tokens stay visible for copying",
+      "Kept the token dialog open with inline validation messages when submitting an empty name"
     ]
   }
 };

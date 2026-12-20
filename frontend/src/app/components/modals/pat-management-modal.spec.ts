@@ -156,4 +156,36 @@ describe('PatManagementModalComponent', () => {
     expect(apiTokenServiceMock.revokeToken).toHaveBeenCalledWith('tok-1');
     expect(fixture.componentInstance.activeTokens()).toEqual([]);
   });
+
+  it('prevents native form GET reload on DOM submit for both empty and valid token names', async () => {
+    const fixture = TestBed.createComponent(PatManagementModalComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const form = host.querySelector<HTMLFormElement>('form.create-form');
+    expect(form).not.toBeNull();
+
+    const emptySubmit = new Event('submit', { bubbles: true, cancelable: true });
+    form!.dispatchEvent(emptySubmit);
+    fixture.detectChanges();
+
+    expect(emptySubmit.defaultPrevented).toBe(true);
+    expect(apiTokenServiceMock.createToken).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('請輸入權杖名稱');
+
+    fixture.componentInstance.nameControl.setValue('DOM Submit Token');
+    const validSubmit = new Event('submit', { bubbles: true, cancelable: true });
+    form!.dispatchEvent(validSubmit);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(validSubmit.defaultPrevented).toBe(true);
+    expect(apiTokenServiceMock.createToken).toHaveBeenCalledWith({
+      name: 'DOM Submit Token',
+      scopes: ['assets:read', 'transactions:read', 'snapshots:read'],
+    });
+    expect(host.textContent).toContain('fd_pat_new123_secret');
+  });
 });
