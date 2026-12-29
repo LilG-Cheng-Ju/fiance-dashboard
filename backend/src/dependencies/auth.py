@@ -9,7 +9,6 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
-import anyio.from_thread
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi_core.oauth import OAuthService
@@ -17,6 +16,7 @@ from firebase_admin import auth
 from firebase_admin.auth import InvalidIdTokenError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from src import models
 from src.config import firebase
@@ -100,6 +100,19 @@ def _fetch_user_by_uid(db: Session, uid: str) -> models.User | None:
     return db.scalar(select(models.User).where(models.User.uid == uid))
 
 
+def _verify_firebase_token(
+    raw_token: str, settings: Settings
+) -> tuple[str, str | None]:
+    firebase.init_app(settings)
+    decoded_token = auth.verify_id_token(raw_token)
+    raw_uid = decoded_token.get("uid")
+    if not isinstance(raw_uid, str) or not raw_uid:
+        raise ValueError("Missing uid claim in Firebase token")
+    raw_email = decoded_token.get("email")
+    email = raw_email if isinstance(raw_email, str) else None
+    return raw_uid, email
+
+
 def _verify_pat(db: Session, raw_token: str) -> AuthContext:
     token_digest = hash_token(raw_token)
     api_token = db.scalar(
@@ -149,16 +162,16 @@ def _verify_pat(db: Session, raw_token: str) -> AuthContext:
     )
 
 
-def _verify_oauth(
+async def _verify_oauth(
     db: Session, raw_token: str, settings: Settings
 ) -> AuthContext:
     from src.core.oauth_wiring import build_oauth_settings
 
     oauth_settings = build_oauth_settings(settings)
     service = OAuthService(db, oauth_settings, models.OAUTH_MODELS)
-    user_id, scopes = anyio.from_thread.run(service.verify_access_token, raw_token)
+    user_id, scopes = await service.verify_access_token(raw_token)
     # Load User after verify_access_token because it may commit last_used_at.
-    user = _fetch_user_by_uid(db, user_id)
+    user = await run_in_threadpool(_fetch_user_by_uid, db, user_id)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -172,7 +185,7 @@ def _verify_oauth(
     )
 
 
-def require_auth_context(
+async def require_auth_context(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -187,10 +200,10 @@ def require_auth_context(
     raw_token = credentials.credentials
 
     if raw_token.startswith(PAT_PREFIX):
-        return _verify_pat(db, raw_token)
+        return await run_in_threadpool(_verify_pat, db, raw_token)
 
     if raw_token.startswith(OAUTH_ACCESS_TOKEN_PREFIX):
-        return _verify_oauth(db, raw_token, settings)
+        return await _verify_oauth(db, raw_token, settings)
 
     if raw_token.startswith(OAUTH_REFRESH_TOKEN_PREFIX):
         raise HTTPException(
@@ -217,14 +230,9 @@ def require_auth_context(
         method = AuthMethod.DEV
     else:
         try:
-            firebase.init_app(settings)
-            decoded_token = auth.verify_id_token(raw_token)
-            raw_uid = decoded_token.get("uid")
-            if not isinstance(raw_uid, str) or not raw_uid:
-                raise ValueError("Missing uid claim in Firebase token")
-            uid = raw_uid
-            raw_email = decoded_token.get("email")
-            email = raw_email if isinstance(raw_email, str) else None
+            uid, email = await run_in_threadpool(
+                _verify_firebase_token, raw_token, settings
+            )
         except (InvalidIdTokenError, ValueError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -238,8 +246,12 @@ def require_auth_context(
             ) from exc
         method = AuthMethod.FIREBASE
 
-    user = user_service.UserService.get_or_create_user(
-        db, uid, email, settings=settings
+    user = await run_in_threadpool(
+        user_service.UserService.get_or_create_user,
+        db,
+        uid,
+        email,
+        settings=settings,
     )
     _ensure_active_user(user)
     return AuthContext(user=user, method=method, scopes=_ALL_SCOPES_SET)
@@ -258,7 +270,7 @@ def _resolve_mcp_challenge_origin(
     return None
 
 
-def require_mcp_auth_context(
+async def require_mcp_auth_context(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     db: Annotated[Session, Depends(get_db)],
@@ -267,7 +279,7 @@ def require_mcp_auth_context(
     """Auth dependency for POST /mcp adding RFC 9728 WWW-Authenticate on 401."""
     has_token = bool(credentials and credentials.credentials)
     try:
-        return require_auth_context(credentials, db, settings)
+        return await require_auth_context(credentials, db, settings)
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
             origin = _resolve_mcp_challenge_origin(request, settings)
