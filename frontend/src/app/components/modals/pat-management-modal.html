@@ -14,290 +14,371 @@
       <div class="error-banner" role="alert">{{ err }}</div>
     }
 
-    <section class="section">
-      <h4 class="section-title">連線 AI 助理</h4>
-
-      <div class="ai-tabs" role="tablist" aria-label="AI 整合方式">
-        <button
-          #mcpTabBtn
-          id="ai-tab-mcp"
-          type="button"
-          role="tab"
-          class="ai-tab"
-          [class.active]="aiSurfaceTab() === 'mcp'"
-          [attr.aria-selected]="aiSurfaceTab() === 'mcp'"
-          aria-controls="ai-panel-mcp"
-          [attr.tabindex]="aiSurfaceTab() === 'mcp' ? 0 : -1"
-          (click)="aiSurfaceTab.set('mcp')"
-          (keydown)="onTabKeydown($event, 'mcp')"
-        >
-          MCP 桌面工具
-        </button>
-        <button
-          #chatgptTabBtn
-          id="ai-tab-chatgpt"
-          type="button"
-          role="tab"
-          class="ai-tab"
-          [class.active]="aiSurfaceTab() === 'chatgpt'"
-          [attr.aria-selected]="aiSurfaceTab() === 'chatgpt'"
-          aria-controls="ai-panel-chatgpt"
-          [attr.tabindex]="aiSurfaceTab() === 'chatgpt' ? 0 : -1"
-          (click)="aiSurfaceTab.set('chatgpt')"
-          (keydown)="onTabKeydown($event, 'chatgpt')"
-        >
-          ChatGPT 助理
-        </button>
+    <div class="endpoint-card shared-endpoint">
+      <div class="endpoint-info">
+        <span class="endpoint-label">Remote MCP 端點（支援 OAuth 2.1 自動連線）</span>
+        <code class="endpoint-url">{{ mcpUrl }}</code>
       </div>
+      <button
+        type="button"
+        class="btn-ghost compact-btn copy-btn"
+        (click)="copyText('mcp', mcpUrl)"
+      >
+        <span class="material-symbols-rounded" aria-hidden="true">
+          {{ copiedKey() === 'mcp' ? 'check' : 'content_copy' }}
+        </span>
+        <span>{{ copiedKey() === 'mcp' ? '已複製' : '複製' }}</span>
+      </button>
+    </div>
 
-      @if (aiSurfaceTab() === 'mcp') {
-        <div
-          id="ai-panel-mcp"
-          class="tab-panel"
-          role="tabpanel"
-          aria-labelledby="ai-tab-mcp"
-          tabindex="0"
-        >
-          <p class="section-desc">
-            支援 Antigravity、Gemini CLI、Claude Desktop、Cursor 與 Codex，貼上設定或提示詞即可自動載入指南與工具。
-          </p>
-
-          <div class="endpoint-card">
-            <div class="endpoint-info">
-              <span class="endpoint-label">Remote MCP 端點</span>
-              <code class="endpoint-url">{{ mcpUrl }}</code>
-            </div>
-            <button
-              type="button"
-              class="btn-ghost compact-btn copy-btn"
-              (click)="copyText('mcp', mcpUrl)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">
-                {{ copiedKey() === 'mcp' ? 'check' : 'content_copy' }}
-              </span>
-              <span>{{ copiedKey() === 'mcp' ? '已複製' : '複製' }}</span>
-            </button>
-          </div>
-
-          <div class="action-row">
-            <button
-              type="button"
-              class="btn-ghost btn-secondary primary-outline"
-              (click)="copyText('mcpJson', mcpConfigJson())"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">
-                {{ copiedKey() === 'mcpJson' ? 'check' : 'data_object' }}
-              </span>
-              <span>{{ copiedKey() === 'mcpJson' ? '已複製 MCP 設定 JSON' : '複製 MCP 設定 JSON' }}</span>
-            </button>
-            <button
-              type="button"
-              class="btn-ghost btn-secondary"
-              (click)="copyText('prompt', quickStartPrompt())"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">
-                {{ copiedKey() === 'prompt' ? 'check' : 'chat' }}
-              </span>
-              <span>{{ copiedKey() === 'prompt' ? '已複製連線提示詞' : '複製連線提示詞' }}</span>
-            </button>
-          </div>
-        </div>
-      } @else {
-        <div
-          id="ai-panel-chatgpt"
-          class="tab-panel"
-          role="tabpanel"
-          aria-labelledby="ai-tab-chatgpt"
-          tabindex="0"
-        >
-          <div class="endpoint-card">
-            <div class="endpoint-info">
-              <span class="endpoint-label">OpenAPI Schema (/gpt-openapi.json)</span>
-              <code class="endpoint-url">{{ gptOpenApiUrl }}</code>
-            </div>
-            <button
-              type="button"
-              class="btn-ghost compact-btn copy-btn"
-              (click)="copyText('openapi', gptOpenApiUrl)"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">
-                {{ copiedKey() === 'openapi' ? 'check' : 'content_copy' }}
-              </span>
-              <span>{{ copiedKey() === 'openapi' ? '已複製' : '複製' }}</span>
-            </button>
-          </div>
-
-          <ol class="ai-steps">
-            <li>前往 ChatGPT → Explore GPTs → Create → Actions，匯入上方 OpenAPI Schema URL。</li>
-            <li>Authentication 選擇 API Key（Bearer），並貼上你的 <code>fd_pat_…</code> 個人權杖。</li>
-          </ol>
-
-          <div class="action-row">
-            <button
-              type="button"
-              class="btn-ghost btn-secondary primary-outline"
-              (click)="copyText('gptPrompt', customGptInstructions())"
-            >
-              <span class="material-symbols-rounded" aria-hidden="true">
-                {{ copiedKey() === 'gptPrompt' ? 'check' : 'assignment' }}
-              </span>
-              <span>{{ copiedKey() === 'gptPrompt' ? '已複製 GPT 指令範本' : '複製 GPT 指令範本' }}</span>
-            </button>
-          </div>
-        </div>
-      }
-
-      <p class="ai-footnote">
-        注意：消費版網頁聊天（如 Claude.ai / Gemini 網頁版）尚未支援靜態 Bearer 權杖，建議使用上方 MCP 桌面工具或 ChatGPT Actions。
-      </p>
-    </section>
-
-    <div class="divider"></div>
-
-    <section class="section">
-      <div class="section-head">
-        <h4 class="section-title">個人存取權杖 (PAT)</h4>
+    <div class="ai-tabs" role="tablist" aria-label="AI 連線管理分頁">
+      <button
+        #mcpTabBtn
+        id="ai-tab-mcp"
+        type="button"
+        role="tab"
+        class="ai-tab"
+        [class.active]="aiSurfaceTab() === 'mcp'"
+        [attr.aria-selected]="aiSurfaceTab() === 'mcp'"
+        aria-controls="ai-panel-mcp"
+        [attr.tabindex]="aiSurfaceTab() === 'mcp' ? 0 : -1"
+        (click)="aiSurfaceTab.set('mcp')"
+        (keydown)="onTabKeydown($event, 'mcp')"
+      >
+        MCP 伺服器與授權
+      </button>
+      <button
+        #patTabBtn
+        id="ai-tab-pat"
+        type="button"
+        role="tab"
+        class="ai-tab"
+        [class.active]="aiSurfaceTab() === 'pat'"
+        [attr.aria-selected]="aiSurfaceTab() === 'pat'"
+        aria-controls="ai-panel-pat"
+        [attr.tabindex]="aiSurfaceTab() === 'pat' ? 0 : -1"
+        (click)="aiSurfaceTab.set('pat')"
+        (keydown)="onTabKeydown($event, 'pat')"
+      >
+        <span>個人存取權杖 (PAT)</span>
         @if (activeTokens().length > 0) {
           <span class="badge count-badge tabular-nums">{{ activeTokens().length }}</span>
         }
-      </div>
+      </button>
+    </div>
 
-      <form class="create-form" (submit)="createToken($event)" novalidate>
-        <div class="field pat-name-field">
-          <label class="field-label" for="pat-token-name">權杖名稱</label>
-          <div class="create-input-row">
-            <input
-              id="pat-token-name"
-              type="text"
-              maxlength="100"
-              class="field-input"
-              [formControl]="nameControl"
-              [attr.aria-invalid]="nameError() !== null ? 'true' : null"
-              [attr.aria-describedby]="nameError() !== null ? 'pat-token-name-error' : null"
-              placeholder="例如：Antigravity、Claude Desktop"
-              (keydown.enter)="onNameEnter($event)"
-              (input)="nameError.set(null)"
-            />
-            <button type="submit" class="btn-primary create-submit-btn" [disabled]="creating()">
-              <span class="material-symbols-rounded" aria-hidden="true">add</span>
-              <span>{{ creating() ? '建立中…' : '建立權杖' }}</span>
-            </button>
+    @if (aiSurfaceTab() === 'mcp') {
+      <div
+        id="ai-panel-mcp"
+        class="tab-panel"
+        role="tabpanel"
+        aria-labelledby="ai-tab-mcp"
+        tabindex="0"
+      >
+        <section class="section">
+          <h4 class="section-title">平台連線指南</h4>
+
+          <div class="platform-tabs" role="tablist" aria-label="選擇 AI 平台指南">
+            @for (platform of platforms; track platform.id; let idx = $index) {
+              <button
+                #platformTabBtn
+                [id]="'platform-tab-' + platform.id"
+                type="button"
+                role="tab"
+                class="platform-tab"
+                [class.active]="activePlatformId() === platform.id"
+                [attr.aria-selected]="activePlatformId() === platform.id"
+                [attr.aria-controls]="'platform-panel-' + platform.id"
+                [attr.tabindex]="activePlatformId() === platform.id ? 0 : -1"
+                (click)="activePlatformId.set(platform.id)"
+                (keydown)="onPlatformTabKeydown($event, idx)"
+              >
+                <span class="material-symbols-rounded platform-icon" aria-hidden="true">
+                  {{ platform.icon }}
+                </span>
+                <span>{{ platform.label }}</span>
+              </button>
+            }
           </div>
-          @if (nameError(); as err) {
-            <p id="pat-token-name-error" class="field-error" role="alert">{{ err }}</p>
-          }
-        </div>
-      </form>
 
-      <div class="token-options">
-        <div class="scope-group" role="group" aria-label="權限範圍">
-          <button
-            type="button"
-            class="preset-btn"
-            [class.active]="scopePreset() === 'readonly'"
-            [attr.aria-pressed]="scopePreset() === 'readonly'"
-            (click)="scopePreset.set('readonly')"
-          >
-            唯讀查詢（建議）
-          </button>
-          <button
-            type="button"
-            class="preset-btn"
-            [class.active]="scopePreset() === 'full'"
-            [attr.aria-pressed]="scopePreset() === 'full'"
-            (click)="scopePreset.set('full')"
-          >
-            完整讀寫
-          </button>
-        </div>
-
-        <label class="expiry-select-wrap" for="pat-expiry-select">
-          <span class="expiry-label">效期</span>
-          <select
-            id="pat-expiry-select"
-            [value]="expiryOption()"
-            (change)="onExpiryChange($event)"
-          >
-            <option value="never">永不過期</option>
-            <option value="30">30 天</option>
-            <option value="90">90 天</option>
-            <option value="365">1 年</option>
-          </select>
-        </label>
-      </div>
-
-      @if (createdToken(); as created) {
-        <div class="created-banner">
-          <p class="banner-warning">
-            請立即複製並妥善保存此權杖，關閉視窗後將無法再次檢視完整金鑰。
-          </p>
-          <div class="secret-row">
-            <code class="secret-code">{{ created.plaintext_token }}</code>
-            <button
-              type="button"
-              class="btn-ghost compact-btn copy-btn"
-              (click)="copyText('token', created.plaintext_token)"
+          @if (activePlatform(); as platform) {
+            <div
+              [id]="'platform-panel-' + platform.id"
+              class="platform-card"
+              role="tabpanel"
+              [attr.aria-labelledby]="'platform-tab-' + platform.id"
             >
-              <span class="material-symbols-rounded" aria-hidden="true">
-                {{ copiedKey() === 'token' ? 'check' : 'content_copy' }}
-              </span>
-              <span>{{ copiedKey() === 'token' ? '已複製' : '複製' }}</span>
-            </button>
-          </div>
-        </div>
-      }
+              @if (platform.intro; as intro) {
+                <p class="section-desc">{{ intro }}</p>
+              }
 
-      @if (loading() && activeTokens().length === 0) {
-        <div class="token-list" role="status" aria-busy="true">
-          <span class="sr-only">載入個人存取權杖中…</span>
-          @for (item of [1, 2]; track item) {
-            <div class="token-row">
-              <div class="token-info">
-                <div class="skeleton skeleton-title"></div>
-                <div class="skeleton skeleton-meta"></div>
-              </div>
-              <div class="skeleton skeleton-btn"></div>
+              <ol class="ai-steps">
+                @if (platform.setupUrl && platform.linkLabel) {
+                  <li>
+                    <span>{{ platform.step1Prefix }}</span>
+                    <a
+                      class="ext-link"
+                      [href]="platform.setupUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>{{ platform.linkLabel }}</span>
+                      <span class="material-symbols-rounded ext-icon" aria-hidden="true">
+                        open_in_new
+                      </span>
+                    </a>
+                    <span>{{ platform.step1Suffix }}</span>
+                  </li>
+                }
+                @for (step of platform.extraSteps; track $index) {
+                  <li>{{ step }}</li>
+                }
+              </ol>
+
+              @if (!platform.setupUrl) {
+                <div class="action-row">
+                  <button
+                    type="button"
+                    class="btn-ghost btn-secondary primary-outline"
+                    (click)="copyText('mcpOAuthJson', mcpOAuthConfigJson())"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">
+                      {{ copiedKey() === 'mcpOAuthJson' ? 'check' : 'data_object' }}
+                    </span>
+                    <span>
+                      {{
+                        copiedKey() === 'mcpOAuthJson'
+                          ? '已複製 MCP OAuth 設定 JSON'
+                          : '複製 MCP OAuth 設定 JSON'
+                      }}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-ghost btn-secondary"
+                    (click)="copyText('prompt', quickStartPrompt())"
+                  >
+                    <span class="material-symbols-rounded" aria-hidden="true">
+                      {{ copiedKey() === 'prompt' ? 'check' : 'chat' }}
+                    </span>
+                    <span>{{ copiedKey() === 'prompt' ? '已複製連線提示詞' : '複製連線提示詞' }}</span>
+                  </button>
+                </div>
+              }
             </div>
           }
-        </div>
-      } @else if (activeTokens().length === 0) {
-        <div class="empty-state">尚未建立任何個人存取權杖</div>
-      } @else {
-        <div class="token-list">
-          @for (tok of activeTokens(); track tok.id) {
-            <div class="token-row">
-              <div class="token-info">
-                <div class="token-title-row">
-                  <strong class="token-name">{{ tok.name }}</strong>
-                  <span
-                    class="badge scope-badge"
-                    [class.scope-write]="!isReadOnlyToken(tok)"
-                  >
-                    {{ scopeSummaryLabel(tok) }}
-                  </span>
-                </div>
-                <span class="token-meta tabular-nums">
-                  {{ tok.token_prefix }}… · 建立 {{ tok.created_at.slice(0, 10) }}
-                  · 最近使用 {{ tok.last_used_at ? tok.last_used_at.slice(0, 10) : '尚未使用' }}
-                  @if (tok.expires_at) {
-                    · 到期 {{ tok.expires_at.slice(0, 10) }}
-                  }
-                </span>
-              </div>
+        </section>
 
+        <app-oauth-grants-panel />
+      </div>
+    } @else {
+      <div
+        id="ai-panel-pat"
+        class="tab-panel"
+        role="tabpanel"
+        aria-labelledby="ai-tab-pat"
+        tabindex="0"
+      >
+        <section class="section">
+          <p class="section-desc">
+            針對尚未支援 OAuth 2.1 的自動化腳本、REST API 整合或 ChatGPT Custom GPT Actions，可建立
+            <code>fd_pat_…</code> 個人存取權杖作為替代方案。
+          </p>
+
+          <form class="create-form" (submit)="createToken($event)" novalidate>
+            <div class="field pat-name-field">
+              <label class="field-label" for="pat-token-name">權杖名稱</label>
+              <div class="create-input-row">
+                <input
+                  id="pat-token-name"
+                  type="text"
+                  maxlength="100"
+                  class="field-input"
+                  [formControl]="nameControl"
+                  [attr.aria-invalid]="nameError() !== null ? 'true' : null"
+                  [attr.aria-describedby]="nameError() !== null ? 'pat-token-name-error' : null"
+                  placeholder="例如：自動化腳本、ChatGPT Actions"
+                  (keydown.enter)="onNameEnter($event)"
+                  (input)="nameError.set(null)"
+                />
+                <button type="submit" class="btn-primary create-submit-btn" [disabled]="creating()">
+                  <span class="material-symbols-rounded" aria-hidden="true">add</span>
+                  <span>{{ creating() ? '建立中…' : '建立權杖' }}</span>
+                </button>
+              </div>
+              @if (nameError(); as err) {
+                <p id="pat-token-name-error" class="field-error" role="alert">{{ err }}</p>
+              }
+            </div>
+          </form>
+
+          <div class="token-options">
+            <div class="scope-group" role="group" aria-label="權限範圍">
               <button
                 type="button"
-                class="btn-ghost compact-btn revoke-btn"
-                [disabled]="revokingId() === tok.id"
-                [attr.aria-label]="'撤銷權杖 ' + tok.name"
-                (click)="requestRevoke(tok)"
+                class="preset-btn"
+                [class.active]="scopePreset() === 'readonly'"
+                [attr.aria-pressed]="scopePreset() === 'readonly'"
+                (click)="scopePreset.set('readonly')"
               >
-                {{ revokingId() === tok.id ? '撤銷中…' : '撤銷' }}
+                唯讀查詢（建議）
+              </button>
+              <button
+                type="button"
+                class="preset-btn"
+                [class.active]="scopePreset() === 'full'"
+                [attr.aria-pressed]="scopePreset() === 'full'"
+                (click)="scopePreset.set('full')"
+              >
+                完整讀寫
               </button>
             </div>
+
+            <label class="expiry-select-wrap" for="pat-expiry-select">
+              <span class="expiry-label">效期</span>
+              <select
+                id="pat-expiry-select"
+                [value]="expiryOption()"
+                (change)="onExpiryChange($event)"
+              >
+                <option value="never">永不過期</option>
+                <option value="30">30 天</option>
+                <option value="90">90 天</option>
+                <option value="365">1 年</option>
+              </select>
+            </label>
+          </div>
+
+          @if (createdToken(); as created) {
+            <div class="created-banner">
+              <p class="banner-warning">
+                請立即複製並妥善保存此權杖，關閉視窗後將無法再次檢視完整金鑰。
+              </p>
+              <div class="secret-row">
+                <code class="secret-code">{{ created.plaintext_token }}</code>
+                <button
+                  type="button"
+                  class="btn-ghost compact-btn copy-btn"
+                  (click)="copyText('token', created.plaintext_token)"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">
+                    {{ copiedKey() === 'token' ? 'check' : 'content_copy' }}
+                  </span>
+                  <span>{{ copiedKey() === 'token' ? '已複製' : '複製' }}</span>
+                </button>
+              </div>
+            </div>
           }
-        </div>
-      }
-    </section>
+
+          @if (loading() && activeTokens().length === 0) {
+            <div class="token-list" role="status" aria-busy="true">
+              <span class="sr-only">載入個人存取權杖中…</span>
+              @for (item of [1, 2]; track item) {
+                <div class="token-row">
+                  <div class="token-info">
+                    <div class="skeleton skeleton-title"></div>
+                    <div class="skeleton skeleton-meta"></div>
+                  </div>
+                  <div class="skeleton skeleton-btn"></div>
+                </div>
+              }
+            </div>
+          } @else if (activeTokens().length === 0) {
+            <div class="empty-state">尚未建立任何個人存取權杖</div>
+          } @else {
+            <div class="token-list">
+              @for (tok of activeTokens(); track tok.id) {
+                <div class="token-row">
+                  <div class="token-info">
+                    <div class="token-title-row">
+                      <span class="token-name">{{ tok.name }}</span>
+                      <span
+                        class="badge scope-badge"
+                        [class.scope-write]="!isReadOnlyToken(tok)"
+                      >
+                        {{ scopeSummaryLabel(tok) }}
+                      </span>
+                    </div>
+                    <span class="token-meta tabular-nums">
+                      {{ tok.token_prefix }}… · 建立 {{ tok.created_at.slice(0, 10) }}
+                      · 最近使用 {{ tok.last_used_at ? tok.last_used_at.slice(0, 10) : '尚未使用' }}
+                      @if (tok.expires_at) {
+                        · 到期 {{ tok.expires_at.slice(0, 10) }}
+                      }
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="btn-ghost compact-btn revoke-btn"
+                    [disabled]="revokingId() === tok.id"
+                    [attr.aria-label]="'撤銷權杖 ' + tok.name"
+                    (click)="requestRevoke(tok)"
+                  >
+                    {{ revokingId() === tok.id ? '撤銷中…' : '撤銷' }}
+                  </button>
+                </div>
+              }
+            </div>
+          }
+
+          <details class="fallback-details">
+            <summary class="fallback-summary">
+              <span>靜態 Bearer MCP 設定與 ChatGPT Custom GPT Actions</span>
+              <span class="material-symbols-rounded chevron" aria-hidden="true">expand_more</span>
+            </summary>
+
+            <div class="fallback-body">
+              <div class="action-row">
+                <button
+                  type="button"
+                  class="btn-ghost btn-secondary primary-outline"
+                  (click)="copyText('mcpJson', mcpConfigJson())"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">
+                    {{ copiedKey() === 'mcpJson' ? 'check' : 'data_object' }}
+                  </span>
+                  <span>
+                    {{ copiedKey() === 'mcpJson' ? '已複製 Bearer MCP JSON' : '複製 Bearer MCP JSON' }}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-ghost btn-secondary"
+                  (click)="copyText('gptPrompt', customGptInstructions())"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">
+                    {{ copiedKey() === 'gptPrompt' ? 'check' : 'assignment' }}
+                  </span>
+                  <span>{{ copiedKey() === 'gptPrompt' ? '已複製 GPT 指令範本' : '複製 GPT 指令範本' }}</span>
+                </button>
+              </div>
+
+              <div class="endpoint-card">
+                <div class="endpoint-info">
+                  <span class="endpoint-label">OpenAPI Schema (/gpt-openapi.json)</span>
+                  <code class="endpoint-url">{{ gptOpenApiUrl }}</code>
+                </div>
+                <button
+                  type="button"
+                  class="btn-ghost compact-btn copy-btn"
+                  (click)="copyText('openapi', gptOpenApiUrl)"
+                >
+                  <span class="material-symbols-rounded" aria-hidden="true">
+                    {{ copiedKey() === 'openapi' ? 'check' : 'content_copy' }}
+                  </span>
+                  <span>{{ copiedKey() === 'openapi' ? '已複製' : '複製' }}</span>
+                </button>
+              </div>
+
+              <ol class="ai-steps">
+                <li>前往 ChatGPT → Explore GPTs → Create → Actions，匯入上方 OpenAPI Schema URL。</li>
+                <li>Authentication 選擇 API Key（Bearer），並貼上您的 <code>fd_pat_…</code> 個人權杖。</li>
+              </ol>
+            </div>
+          </details>
+        </section>
+      </div>
+    }
   </div>
 </div>

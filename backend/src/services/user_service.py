@@ -4,6 +4,10 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException, status
+from fastapi_core.oauth import (
+    cleanup_user_oauth_records_sync,
+    revoke_all_user_grants_sync,
+)
 from sqlalchemy import case, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
@@ -133,14 +137,18 @@ class UserService:
         uid: str,
         updates: dict[str, Any],
     ) -> models.User | None:
-        """Update permitted user fields and return the updated user."""
+        """Update permitted user fields and revoke OAuth grants on deactivation."""
         user = UserService.get_user(db, uid)
         if not user:
             return None
 
+        was_active = user.is_active
         for key, value in updates.items():
             if hasattr(user, key):
                 setattr(user, key, value)
+
+        if was_active and not user.is_active:
+            revoke_all_user_grants_sync(db, uid, models=models.OAUTH_MODELS)
 
         db.commit()
         db.refresh(user)
@@ -240,6 +248,7 @@ class UserService:
             )
             db.execute(delete(models.Asset).where(models.Asset.user_id == uid))
             db.execute(delete(models.ApiToken).where(models.ApiToken.user_id == uid))
+            cleanup_user_oauth_records_sync(db, uid, models=models.OAUTH_MODELS)
 
             db.delete(user)
             db.commit()

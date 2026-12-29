@@ -1006,7 +1006,11 @@ def test_user_email_collision_rejects_pk_overwrite_and_security_helpers(
 
     ready_resp = client.get("/readyz")
     assert ready_resp.status_code == 200
-    assert ready_resp.json() == {"status": "ready"}
+    assert ready_resp.json() == {
+        "status": "ok",
+        "service": "finance-dashboard-api",
+        "database": "ok",
+    }
 
     redactor = SecretRedactionFilter()
     record = logging.LogRecord(
@@ -1014,10 +1018,12 @@ def test_user_email_collision_rejects_pk_overwrite_and_security_helpers(
         logging.INFO,
         __file__,
         1,
-        "auth=%s pat=%s url=%s",
+        "auth=%s pat=%s oat=%s ort=%s url=%s",
         (
             "Bearer super-secret-jwt",
             "fd_pat_abc12345",
+            "fd_oat_access9876",
+            "fd_ort_refresh5432",
             "https://img.logo.dev/a.com?token=pk_secret",
         ),
         None,
@@ -1025,6 +1031,8 @@ def test_user_email_collision_rejects_pk_overwrite_and_security_helpers(
     assert redactor.filter(record)
     assert "super-secret-jwt" not in record.getMessage()
     assert "fd_pat_abc12345" not in record.getMessage()
+    assert "fd_oat_access9876" not in record.getMessage()
+    assert "fd_ort_refresh5432" not in record.getMessage()
     assert "pk_secret" not in record.getMessage()
 
     now_val = [0.0]

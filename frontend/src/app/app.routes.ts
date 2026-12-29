@@ -1,12 +1,18 @@
 import { Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
-import { authGuard, loginGuard } from './core/guards/auth.guard';
+import { authGuard, loginGuard, oauthConsentGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
     path: 'login',
     loadComponent: () => import('./pages/login/login').then((m) => m.LoginComponent),
     canActivate: [loginGuard],
+  },
+  {
+    path: 'oauth/consent',
+    loadComponent: () =>
+      import('./pages/oauth-consent/oauth-consent').then((m) => m.OAuthConsentPageComponent),
+    canActivate: [oauthConsentGuard],
   },
   {
     path: 'dashboard',

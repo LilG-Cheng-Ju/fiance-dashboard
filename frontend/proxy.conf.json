@@ -18,5 +18,30 @@
     "target": "http://127.0.0.1:8000",
     "secure": false,
     "changeOrigin": true
+  },
+  "/.well-known": {
+    "target": "http://127.0.0.1:8000",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/oauth/register": {
+    "target": "http://127.0.0.1:8000",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/oauth/authorize": {
+    "target": "http://127.0.0.1:8000",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/oauth/token": {
+    "target": "http://127.0.0.1:8000",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/oauth/revoke": {
+    "target": "http://127.0.0.1:8000",
+    "secure": false,
+    "changeOrigin": true
   }
 }

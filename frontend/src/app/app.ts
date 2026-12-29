@@ -7,6 +7,7 @@ import { UpdateToastComponent } from './components/widgets/update-toast';
 import { ModalService } from './core/services/modal.service';
 import { ReleaseNotesService } from './core/services/release-notes.service';
 import { SettingsStore } from './core/store/settings.store';
+import { isAuthOrConsentRoute } from './core/utils/return-url.utils';
 
 @Component({
   selector: 'app-root',
@@ -31,7 +32,7 @@ export class AppComponent {
 
   readonly activeNotice = computed(() => {
     const url = this.currentUrl();
-    if (url.startsWith('/login') || this.modalService.isOpen()) {
+    if (isAuthOrConsentRoute(url) || this.modalService.isOpen()) {
       return null;
     }
     return this.releaseNotes.activeNotice();

@@ -9,12 +9,15 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ModalService } from '../../core/services/modal.service';
 import { AuthStore } from '../../core/store/auth.store';
 import { isImeComposing } from '../../core/utils/ime.utils';
+import { resolveSafeReturnUrl } from '../../core/utils/return-url.utils';
 
 export interface FriendCodePromptData {
   reason?: string;
+  returnUrl?: string;
 }
 
 @Component({
@@ -27,6 +30,8 @@ export interface FriendCodePromptData {
 export class FriendCodePromptComponent {
   private readonly modalService = inject(ModalService);
   private readonly authStore = inject(AuthStore);
+  private readonly router = inject(Router, { optional: true });
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
   private autoCloseTimer: ReturnType<typeof setTimeout> | null = null;
@@ -108,7 +113,7 @@ export class FriendCodePromptComponent {
       }
       this.autoCloseTimer = setTimeout(() => {
         this.autoCloseTimer = null;
-        this.close();
+        this.closeAndResume();
       }, 2000);
     } else {
       this.errorMsg.set(result.error);
@@ -117,10 +122,16 @@ export class FriendCodePromptComponent {
 
   async skip(): Promise<void> {
     await this.authStore.markPromptSeen();
-    this.close();
+    this.closeAndResume();
   }
 
-  private close(): void {
+  private closeAndResume(): void {
+    const rawReturnUrl =
+      this.data()?.returnUrl ?? this.route?.snapshot.queryParamMap.get('returnUrl') ?? null;
+    const safeReturnUrl = resolveSafeReturnUrl(rawReturnUrl, '');
     this.modalService.close();
+    if (safeReturnUrl && safeReturnUrl !== '/dashboard' && this.router) {
+      void this.router.navigateByUrl(safeReturnUrl);
+    }
   }
 }

@@ -1,0 +1,228 @@
+<div class="consent-shell">
+  <header class="consent-topbar">
+    <a class="brand-lockup" routerLink="/dashboard">
+      <span class="brand-mark" aria-hidden="true">
+        <svg class="brand-svg" width="20" height="20" viewBox="74 74 364 364">
+          <path
+            d="M 348 164 A 130 130 0 1 0 386 256"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="52"
+            stroke-linecap="butt"
+          />
+          <polygon class="brand-accent" points="264,230 410,230 410,282 246,282" />
+          <circle class="brand-accent" cx="382" cy="196" r="17" />
+        </svg>
+      </span>
+      <span class="brand-title">Growpilot</span>
+    </a>
+
+    <span class="topbar-badge">OAuth 2.1 授權確認</span>
+  </header>
+
+  <main class="consent-main">
+    <section class="consent-card" aria-labelledby="consent-page-title">
+      @if (loading()) {
+        <div
+          class="skeleton-wrap"
+          role="status"
+          aria-busy="true"
+          aria-label="載入授權請求中…"
+        >
+          <span class="sr-only">載入授權請求中…</span>
+          <span class="skeleton sk-icon"></span>
+          <span class="skeleton sk-title"></span>
+          <span class="skeleton sk-sub"></span>
+          <span class="skeleton sk-client"></span>
+          <span class="skeleton sk-scope"></span>
+          <span class="skeleton sk-scope"></span>
+          <div class="sk-actions">
+            <span class="skeleton sk-btn"></span>
+            <span class="skeleton sk-btn"></span>
+          </div>
+        </div>
+      } @else if (errorKind(); as errKind) {
+        <div class="error-state" role="alert">
+          <div class="status-icon alert" aria-hidden="true">
+            <span class="material-symbols-rounded">{{ errorIcon(errKind) }}</span>
+          </div>
+          <h1 id="consent-page-title" class="card-title">{{ errorTitle(errKind) }}</h1>
+          <p class="card-copy">{{ errorDescription(errKind) }}</p>
+
+          <div class="error-actions">
+            @if (errKind === 'unauthorized') {
+              <a
+                class="btn-primary full-btn"
+                [routerLink]="['/login']"
+                [queryParams]="reloginQueryParams()"
+              >
+                重新登入
+              </a>
+            } @else if (errKind === 'forbidden') {
+              <button
+                type="button"
+                class="btn-primary full-btn"
+                [disabled]="switchingAccount()"
+                (click)="switchAccount()"
+              >
+                {{ switchingAccount() ? '登出中…' : '切換帳號' }}
+              </button>
+            } @else if (errKind === 'generic') {
+              <button type="button" class="btn-primary full-btn" (click)="loadPreview()">
+                重試
+              </button>
+            }
+
+            <a
+              routerLink="/dashboard"
+              [class]="
+                errKind === 'not_found' || errKind === 'expired'
+                  ? 'btn-primary full-btn'
+                  : 'btn-ghost full-btn'
+              "
+            >
+              返回資產總覽
+            </a>
+          </div>
+        </div>
+      } @else if (preview(); as req) {
+        <div class="card-header">
+          <div class="status-icon primary" aria-hidden="true">
+            <span class="material-symbols-rounded">verified_user</span>
+          </div>
+          <h1 id="consent-page-title" class="card-title">授權應用程式存取您的資產資料</h1>
+          <p class="card-copy">
+            請確認以下應用程式資訊與權限範圍。您可以取消勾選寫入權限，僅授予唯讀存取。
+          </p>
+        </div>
+
+        <div class="client-summary">
+          <div class="client-head">
+            <span class="client-name">{{ req.client_name }}</span>
+            <span
+              class="badge client-badge"
+              [class.is-dynamic]="req.is_dynamic"
+              [class.is-verified]="!req.is_dynamic"
+            >
+              <span class="material-symbols-rounded badge-icon" aria-hidden="true">
+                {{ req.is_dynamic ? 'warning' : 'verified' }}
+              </span>
+              <span>{{ req.is_dynamic ? '未驗證動態應用' : '已驗證應用' }}</span>
+            </span>
+          </div>
+
+          <div class="redirect-row">
+            <span class="material-symbols-rounded meta-icon" aria-hidden="true">link</span>
+            <span class="redirect-label">授權後將導向</span>
+            <code class="redirect-host">{{ req.redirect_host }}</code>
+          </div>
+        </div>
+
+        @if (req.is_dynamic) {
+          <div class="dynamic-warning" role="status">
+            <span class="material-symbols-rounded warning-icon" aria-hidden="true">
+              gpp_maybe
+            </span>
+            <p>
+              此應用程式是透過動態註冊建立，未經官方預先驗證。請務必確認應用程式名稱與上方回呼網域是否來自您信任的 AI 工具。
+            </p>
+          </div>
+        }
+
+        @if (signedInIdentity(); as identity) {
+          <div class="account-row">
+            <div class="account-info">
+              <span class="material-symbols-rounded meta-icon" aria-hidden="true">
+                account_circle
+              </span>
+              <span class="account-label">目前登入帳號</span>
+              <span class="account-value">{{ identity }}</span>
+            </div>
+            <button
+              type="button"
+              class="btn-ghost switch-account-btn"
+              [disabled]="submitting() || decisionCompleted() || switchingAccount()"
+              (click)="switchAccount()"
+            >
+              {{ switchingAccount() ? '切換中…' : '切換帳號' }}
+            </button>
+          </div>
+        }
+
+        <fieldset class="scopes-fieldset" [disabled]="submitting() || decisionCompleted()">
+          <div class="scopes-head">
+            <legend class="scopes-legend">請求存取的財務權限</legend>
+            <span class="badge scopes-count tabular-nums">
+              {{ approvedScopes().length }} / {{ scopeItems().length }}
+            </span>
+          </div>
+          <p class="scopes-hint">取消勾選不需要的項目即可縮小授權範圍。</p>
+
+          <div class="scope-list">
+            @for (item of scopeItems(); track item.scope) {
+              <label class="scope-row" [class.is-checked]="isScopeSelected(item.scope)">
+                <input
+                  type="checkbox"
+                  class="scope-checkbox"
+                  [checked]="isScopeSelected(item.scope)"
+                  [disabled]="submitting() || decisionCompleted()"
+                  (change)="toggleScope(item.scope)"
+                />
+                <span class="material-symbols-rounded scope-icon" aria-hidden="true">
+                  {{ item.icon }}
+                </span>
+                <span class="scope-body">
+                  <span class="scope-title-row">
+                    <span class="scope-title">{{ item.label }}</span>
+                    <span
+                      class="badge scope-access-badge"
+                      [class.is-write]="item.accessLevel === 'write'"
+                    >
+                      {{ item.accessLevel === 'write' ? '可寫入' : '唯讀' }}
+                    </span>
+                  </span>
+                  <span class="scope-desc">{{ item.description }}</span>
+                </span>
+              </label>
+            }
+          </div>
+
+          @if (approvedScopes().length === 0) {
+            <p class="scope-empty-hint" role="alert">請至少勾選一項權限才能允許授權。</p>
+          }
+        </fieldset>
+
+        <div class="safety-note">
+          <span class="material-symbols-rounded safety-icon" aria-hidden="true">shield</span>
+          <p>授權後您隨時可於「系統設定 → AI 助理與 API 存取」中撤銷此連線。</p>
+        </div>
+
+        @if (submitError(); as errMsg) {
+          <div class="error-banner" role="alert">
+            <span>{{ errMsg }}</span>
+          </div>
+        }
+
+        <div class="consent-actions">
+          <button
+            type="button"
+            class="btn-ghost action-btn deny-btn"
+            [disabled]="!canDeny()"
+            (click)="submitDecision('deny')"
+          >
+            {{ submitting() && activeDecision() === 'deny' ? '處理中…' : '拒絕' }}
+          </button>
+
+          <button
+            type="button"
+            class="btn-primary action-btn approve-btn"
+            [disabled]="!canApprove()"
+            (click)="submitDecision('approve')"
+          >
+            {{ submitting() && activeDecision() === 'approve' ? '授權中…' : '允許' }}
+          </button>
+        </div>
+      }
+    </section>
+  </main>
+</div>

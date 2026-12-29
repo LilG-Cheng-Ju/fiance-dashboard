@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { User, UserRole } from '../models/user.model';
@@ -13,6 +13,19 @@ export class UserService {
 
   getMe(): Observable<User> {
     return this.http.get<User>(`${this.API_URL}/me`);
+  }
+
+  /** Fetch `/api/users/me` bypassing HTTP caches with an optional freshly minted Bearer token. */
+  getMeLive(bearerToken?: string): Observable<User> {
+    let headers = new HttpHeaders({
+      'Cache-Control': 'no-cache, no-store',
+      Pragma: 'no-cache',
+    });
+    if (bearerToken) {
+      headers = headers.set('Authorization', `Bearer ${bearerToken}`);
+    }
+    const params = new HttpParams().set('_live', String(Date.now()));
+    return this.http.get<User>(`${this.API_URL}/me`, { headers, params });
   }
 
   getUsers(

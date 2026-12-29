@@ -8,13 +8,15 @@ import {
   input,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
-import {
-  FormControl,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import {
+  AI_MCP_PLATFORMS,
+  AiMcpPlatformGuide,
+  AiMcpPlatformId,
+} from '../../core/config/ai-mcp-platforms.config';
 import {
   ApiTokenCreatePayload,
   ApiTokenCreated,
@@ -25,8 +27,9 @@ import { ConfirmDialogService } from '../../core/services/confirm-dialog.service
 import { ModalService } from '../../core/services/modal.service';
 import { extractErrorMessage } from '../../core/utils/error.utils';
 import { isImeComposing } from '../../core/utils/ime.utils';
+import { OAuthGrantsPanelComponent } from './oauth-grants-panel';
 
-export type AiSurfaceTab = 'mcp' | 'chatgpt';
+export type AiSurfaceTab = 'mcp' | 'pat';
 export type TokenScopePreset = 'readonly' | 'full';
 export type TokenExpiryOption = 'never' | '30' | '90' | '365';
 
@@ -47,7 +50,7 @@ const FULL_ACCESS_SCOPES: readonly string[] = [
 @Component({
   selector: 'app-pat-management-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, OAuthGrantsPanelComponent],
   templateUrl: './pat-management-modal.html',
   styleUrls: ['./pat-management-modal.scss'],
 })
@@ -59,13 +62,14 @@ export class PatManagementModalComponent implements OnInit {
   private readonly apiTokenService = inject(ApiTokenService);
 
   private readonly mcpTabBtn = viewChild<ElementRef<HTMLButtonElement>>('mcpTabBtn');
-  private readonly chatgptTabBtn = viewChild<ElementRef<HTMLButtonElement>>('chatgptTabBtn');
+  private readonly patTabBtn = viewChild<ElementRef<HTMLButtonElement>>('patTabBtn');
+  private readonly platformTabBtns = viewChildren<ElementRef<HTMLButtonElement>>('platformTabBtn');
 
-  private readonly origin =
-    typeof window !== 'undefined' ? window.location.origin : '';
+  private readonly origin = typeof window !== 'undefined' ? window.location.origin : '';
   readonly mcpUrl = `${this.origin}/mcp`;
   readonly llmsTxtUrl = `${this.origin}/llms.txt`;
   readonly gptOpenApiUrl = `${this.origin}/gpt-openapi.json`;
+  readonly platforms = AI_MCP_PLATFORMS;
 
   readonly nameControl = new FormControl('', {
     nonNullable: true,
@@ -73,6 +77,7 @@ export class PatManagementModalComponent implements OnInit {
   });
 
   readonly aiSurfaceTab = signal<AiSurfaceTab>('mcp');
+  readonly activePlatformId = signal<AiMcpPlatformId>('gemini');
   readonly scopePreset = signal<TokenScopePreset>('readonly');
   readonly expiryOption = signal<TokenExpiryOption>('never');
 
@@ -85,8 +90,10 @@ export class PatManagementModalComponent implements OnInit {
   readonly nameError = signal<string | null>(null);
   readonly copiedKey = signal<string | null>(null);
 
-  readonly activeTokens = computed(() =>
-    this.tokens().filter((tok) => !tok.revoked_at),
+  readonly activeTokens = computed(() => this.tokens().filter((tok) => !tok.revoked_at));
+
+  readonly activePlatform = computed<AiMcpPlatformGuide>(
+    () => this.platforms.find((p) => p.id === this.activePlatformId()) ?? this.platforms[0],
   );
 
   ngOnInit(): void {
@@ -109,11 +116,11 @@ export class PatManagementModalComponent implements OnInit {
   onTabKeydown(event: KeyboardEvent, current: AiSurfaceTab): void {
     let next: AiSurfaceTab | null = null;
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      next = current === 'mcp' ? 'chatgpt' : 'mcp';
+      next = current === 'mcp' ? 'pat' : 'mcp';
     } else if (event.key === 'Home') {
       next = 'mcp';
     } else if (event.key === 'End') {
-      next = 'chatgpt';
+      next = 'pat';
     }
 
     if (!next) {
@@ -122,18 +129,35 @@ export class PatManagementModalComponent implements OnInit {
 
     event.preventDefault();
     this.aiSurfaceTab.set(next);
-    const targetBtn = next === 'mcp' ? this.mcpTabBtn() : this.chatgptTabBtn();
+    const targetBtn = next === 'mcp' ? this.mcpTabBtn() : this.patTabBtn();
     targetBtn?.nativeElement.focus();
+  }
+
+  onPlatformTabKeydown(event: KeyboardEvent, index: number): void {
+    const total = this.platforms.length;
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % total;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + total) % total;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = total - 1;
+    }
+
+    if (nextIndex === null) {
+      return;
+    }
+
+    event.preventDefault();
+    this.activePlatformId.set(this.platforms[nextIndex].id);
+    this.platformTabBtns()[nextIndex]?.nativeElement.focus();
   }
 
   onExpiryChange(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
-    if (
-      value === 'never' ||
-      value === '30' ||
-      value === '90' ||
-      value === '365'
-    ) {
+    if (value === 'never' || value === '30' || value === '90' || value === '365') {
       this.expiryOption.set(value);
     }
   }
@@ -163,9 +187,7 @@ export class PatManagementModalComponent implements OnInit {
     }
 
     const scopes =
-      this.scopePreset() === 'readonly'
-        ? [...READ_ONLY_SCOPES]
-        : [...FULL_ACCESS_SCOPES];
+      this.scopePreset() === 'readonly' ? [...READ_ONLY_SCOPES] : [...FULL_ACCESS_SCOPES];
     const expiresAt = this.resolveExpiryIso(this.expiryOption());
     const payload: ApiTokenCreatePayload = {
       name: trimmed,
@@ -175,9 +197,7 @@ export class PatManagementModalComponent implements OnInit {
 
     this.creating.set(true);
     try {
-      const created = await firstValueFrom(
-        this.apiTokenService.createToken(payload),
-      );
+      const created = await firstValueFrom(this.apiTokenService.createToken(payload));
       this.createdToken.set(created);
       this.tokens.update((list) => [created, ...list]);
       this.nameControl.setValue('');
@@ -219,6 +239,20 @@ export class PatManagementModalComponent implements OnInit {
     }
   }
 
+  mcpOAuthConfigJson(): string {
+    return JSON.stringify(
+      {
+        mcpServers: {
+          growpilot: {
+            url: this.mcpUrl,
+          },
+        },
+      },
+      null,
+      2,
+    );
+  }
+
   mcpConfigJson(): string {
     const token = this.createdToken()?.plaintext_token ?? '<YOUR_FINANCE_TOKEN>';
     return JSON.stringify(
@@ -239,16 +273,16 @@ export class PatManagementModalComponent implements OnInit {
 
   quickStartPrompt(): string {
     return (
-      `Please read the Finance Dashboard API & MCP guide at ${this.llmsTxtUrl} ` +
+      `Please read the Growpilot API & MCP guide at ${this.llmsTxtUrl} ` +
       `(Remote MCP endpoint: ${this.mcpUrl}). ` +
-      `I will provide my Personal API Token (fd_pat_...) so you can help me inspect ` +
+      `Connect via OAuth 2.1 or my Personal API Token (fd_pat_...) so you can help me inspect ` +
       `and manage my multi-currency assets, ledger transactions, and net-worth snapshots.`
     );
   }
 
   customGptInstructions(): string {
     return [
-      "You are the user's Finance Dashboard personal asset and ledger assistant.",
+      "You are the user's Growpilot personal asset and ledger assistant.",
       '1. Inspect current holdings and asset IDs via GET /api/assets/ before recording transactions or updates.',
       '2. Market BUY uses negative amount (total cost) and positive quantity_change; Market SELL uses positive amount (proceeds) and negative quantity_change.',
       '3. Store LIABILITY and CREDIT_CARD balances as negative numbers; new charges are negative (WITHDRAW) and repayments are positive (DEPOSIT).',

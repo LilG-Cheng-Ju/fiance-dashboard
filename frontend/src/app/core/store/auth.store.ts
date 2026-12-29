@@ -17,6 +17,7 @@ import { User, UserProfile, UserRole } from '../models/user.model';
 import { AuthService } from '../services/auth.service';
 import { UserService } from '../services/user.service';
 import { extractErrorMessage } from '../utils/error.utils';
+import { buildLoginRedirectTree, resolveSafeReturnUrl } from '../utils/return-url.utils';
 import { AssetStore } from './asset.store';
 import { SnapshotStore } from './snapshot.store';
 import { TransactionStore } from './transaction.store';
@@ -70,55 +71,104 @@ export const AuthStore = signalStore(
       transactionStore.reset();
     };
 
-    return {
-      _syncBackendUser: rxMethod<UserProfile | null>(
-        pipe(
-          switchMap((user) => {
-            if (!user) {
-              resetSessionStores();
-              patchState(store, {
-                user: null,
-                backendUser: null,
-                loading: false,
-                error: null,
-                initialized: true,
-              });
-              return of(null);
-            }
+    const resolveLoginReturnTarget = (): string => {
+      const parsed = router.parseUrl(router.url);
+      const raw =
+        typeof parsed.queryParams['returnUrl'] === 'string'
+          ? parsed.queryParams['returnUrl']
+          : null;
+      return resolveSafeReturnUrl(raw, '/dashboard');
+    };
 
-            patchState(store, { user, loading: true, error: null });
+    const isReauthLogin = (): boolean => {
+      const parsed = router.parseUrl(router.url);
+      return parsed.queryParams['reauth'] === '1';
+    };
 
-            return userService.getMe().pipe(
-              tapResponse({
-                next: (backendUser) => {
-                  patchState(store, {
-                    backendUser,
-                    loading: false,
-                    initialized: true,
-                  });
+    const _syncBackendUser = rxMethod<UserProfile | null>(
+      pipe(
+        switchMap((user) => {
+          if (!user) {
+            resetSessionStores();
+            patchState(store, {
+              user: null,
+              backendUser: null,
+              loading: false,
+              error: null,
+              initialized: true,
+            });
+            return of(null);
+          }
 
-                  if (router.url.includes('/login')) {
-                    router.navigate(['/dashboard']);
-                  }
-                },
-                error: (err: unknown) => {
-                  console.error('[AuthStore] Failed to fetch backend user', err);
-                  patchState(store, {
-                    loading: false,
-                    error: 'Backend sync failed',
-                    initialized: true,
-                  });
-                },
-              }),
-            );
-          }),
-        ),
+          patchState(store, { user, loading: true, error: null });
+
+          return userService.getMe().pipe(
+            tapResponse({
+              next: (backendUser) => {
+                patchState(store, {
+                  backendUser,
+                  loading: false,
+                  initialized: true,
+                });
+
+                if (router.url.startsWith('/login') && !isReauthLogin()) {
+                  void router.navigateByUrl(resolveLoginReturnTarget());
+                }
+              },
+              error: (err: unknown) => {
+                console.error('[AuthStore] Failed to fetch backend user', err);
+                patchState(store, {
+                  loading: false,
+                  error: 'Backend sync failed',
+                  initialized: true,
+                });
+              },
+            }),
+          );
+        }),
       ),
+    );
+
+    const completeExplicitLogin = async (prevUid: string | null): Promise<void> => {
+      const currentUser = authService.user();
+      if (!currentUser) {
+        return;
+      }
+      if (isReauthLogin() || (prevUid !== null && prevUid === currentUser.uid)) {
+        try {
+          const freshToken = await authService.getIdToken(true);
+          const backendUser = await firstValueFrom(
+            userService.getMeLive(freshToken ?? undefined),
+          );
+          patchState(store, {
+            user: currentUser,
+            backendUser,
+            loading: false,
+            error: null,
+            initialized: true,
+          });
+          if (router.url.startsWith('/login')) {
+            void router.navigateByUrl(resolveLoginReturnTarget());
+          }
+        } catch (err: unknown) {
+          patchState(store, {
+            loading: false,
+            error: extractErrorMessage(err, '驗證帳號狀態失敗，請重試'),
+            initialized: true,
+          });
+        }
+      }
+    };
+
+    return {
+      _syncBackendUser,
 
       async loginWithGoogle(): Promise<void> {
+        const prevUid = authService.user()?.uid ?? null;
         patchState(store, { loading: true, error: null });
         try {
           await authService.loginWithGoogle();
+          await completeExplicitLogin(prevUid);
         } catch (err: unknown) {
           patchState(store, {
             loading: false,
@@ -128,9 +178,11 @@ export const AuthStore = signalStore(
       },
 
       async loginWithEmail(email: string, pass: string): Promise<void> {
+        const prevUid = authService.user()?.uid ?? null;
         patchState(store, { loading: true, error: null });
         try {
           await authService.loginWithEmail(email, pass);
+          await completeExplicitLogin(prevUid);
         } catch (err: unknown) {
           patchState(store, {
             loading: false,
@@ -140,9 +192,11 @@ export const AuthStore = signalStore(
       },
 
       async register(email: string, pass: string, name: string): Promise<void> {
+        const prevUid = authService.user()?.uid ?? null;
         patchState(store, { loading: true, error: null });
         try {
           await authService.registerWithEmail(email, pass, name);
+          await completeExplicitLogin(prevUid);
         } catch (err: unknown) {
           patchState(store, {
             loading: false,
@@ -174,12 +228,16 @@ export const AuthStore = signalStore(
         }
       },
 
-      async logout(): Promise<void> {
+      async logout(returnUrl?: string): Promise<void> {
         patchState(store, { loading: true });
         try {
           resetSessionStores();
           await authService.logout();
-          router.navigate(['/login']);
+          if (returnUrl) {
+            await router.navigateByUrl(buildLoginRedirectTree(router, returnUrl));
+          } else {
+            await router.navigate(['/login']);
+          }
         } catch (err: unknown) {
           patchState(store, {
             error: extractErrorMessage(err, 'Logout failed'),

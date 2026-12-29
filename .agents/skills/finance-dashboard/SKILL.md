@@ -8,16 +8,23 @@ description: >-
 
 # Growpilot / Finance Dashboard Agent Skill
 
-Use Growpilot / Finance Dashboard's Remote MCP endpoint (`POST <API_URL>/mcp`) or `/api` REST API with `Authorization: Bearer fd_pat_...` to inspect and manage the user's personal finance ledger.
+Use Growpilot / Finance Dashboard's Remote MCP endpoint (`POST <API_URL>/mcp`) or `/api` REST API with OAuth 2.1 (`Authorization: Bearer fd_oat_...`) or a Personal API Token (`Authorization: Bearer fd_pat_...`) to inspect and manage the user's personal finance ledger.
 
 - **Public AI Guide**: `GET <API_URL>/llms.txt`
 - **Curated ChatGPT OpenAPI Schema**: `GET <API_URL>/gpt-openapi.json`
 - **Remote MCP (Streamable HTTP / JSON-RPC 2.0)**: `POST <API_URL>/mcp`
-- **Token Management UI**: Settings -> AI 助理與 API 存取 (`GET/POST /api/tokens`, `DELETE /api/tokens/{token_id}`, human session only)
+- **OAuth 2.1 Discovery (RFC 9728 / 8414 / 7591 DCR)**:
+  - `GET <API_URL>/.well-known/oauth-protected-resource/mcp`
+  - `GET <API_URL>/.well-known/oauth-authorization-server`
+  - `POST <API_URL>/oauth/register`, `GET <API_URL>/oauth/authorize`, `POST <API_URL>/oauth/token`, `POST <API_URL>/oauth/revoke`
+- **Connected Apps & Token Management UI**: Settings -> AI 助理與 API 存取 (`GET/DELETE /api/oauth/grants`, `GET/POST/DELETE /api/tokens`, interactive human sessions only)
 
 ## Authentication & Scopes
 
-Send a Personal API Token (`fd_pat_...`) as `Authorization: Bearer fd_pat_...`.
+1. **OAuth 2.1 Auto-Connect (Recommended for Remote MCP)**: Calling `POST <API_URL>/mcp` without a token returns `401` with `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp"`. Complete PKCE (`S256`) consent at `/oauth/consent` to obtain an access token (`fd_oat_...`) and rotating refresh token (`fd_ort_...`). Refresh tokens (`fd_ort_...`) are strictly rejected (`401`) if sent as Bearer credentials.
+2. **Personal API Token (`fd_pat_...`) Fallback**: Send `Authorization: Bearer fd_pat_...` for scripts or clients without OAuth support.
+
+Supported scopes (5):
 
 - `assets:read`: `get_portfolio_summary`, `list_assets`, `get_stock_price`, `get_exchange_rate`, `get_user_profile`, `GET /api/assets/`
 - `assets:write`: `create_asset`, `update_asset`, `delete_asset`, `capture_snapshot`, `POST/PATCH/DELETE /api/assets/*`
@@ -25,7 +32,7 @@ Send a Personal API Token (`fd_pat_...`) as `Authorization: Bearer fd_pat_...`.
 - `transactions:write`: `add_transaction`, `delete_transaction`, `POST/DELETE /api/transactions*`
 - `snapshots:read`: `list_snapshots`, `GET /api/snapshots`
 
-PATs are blocked (`403`) on interactive human/admin endpoints (`/api/tokens`, `/api/users/*/role`, `/api/users/me/mark-prompt-seen`, `/api/friend-codes/*`).
+Both OAuth access tokens (`fd_oat_...`) and PATs (`fd_pat_...`) are blocked (`403`) on interactive human/admin endpoints (`/api/tokens`, `/api/oauth/*`, `/api/admin/*`, `/api/users/*/role`, `/api/users/me/mark-prompt-seen`, `/api/friend-codes/*`).
 
 ## Core Data Model
 

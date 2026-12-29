@@ -4,9 +4,9 @@ Personal wealth & multi-currency portfolio tracker featuring an Angular SignalSt
 
 ## Architecture
 
-- **Backend (`backend/`)**: Python 3.12, FastAPI, SQLAlchemy 2.0 (`Mapped[...]`), Pydantic v2 (`pydantic-settings`), Alembic migrations, Firebase Admin Auth + Personal API Tokens (`fd_pat_...`), Remote MCP (`POST /mcp`, `GET /llms.txt`), `yfinance` market quotes/FX.
-- **Frontend (`frontend/`)**: Angular 22 standalone components, Signals & modular NgRx `SignalStore`, Signal Forms & Reactive Forms (zero `FormsModule`), `ngx-echarts`, Angular Service Worker PWA, Vitest unit tests, ESLint + `angular-eslint`.
-- **Hosting & Containers**: Firebase Hosting (`firebase.json` with `/api/**`, `/mcp`, `/llms.txt` Cloud Run rewrites and strict AOT CSP), multi-stage non-root `backend/Dockerfile`, and `docker-compose.yaml`.
+- **Backend (`backend/`)**: Python 3.12, FastAPI, `fastapi-core@v0.2.0` (edge security, structured logging, health probes, sliding-window rate limiting, MCP OAuth 2.1 Authorization Server), SQLAlchemy 2.0 (`Mapped[...]`), Pydantic v2 (`pydantic-settings`), Alembic migrations, Firebase Admin Auth + OAuth 2.1 (`fd_oat_...` / `fd_ort_...`) + Personal API Tokens (`fd_pat_...`), Remote MCP (`POST /mcp`, `GET /llms.txt`), `yfinance` market quotes/FX.
+- **Frontend (`frontend/`)**: Angular 22 standalone components, Signals & modular NgRx `SignalStore`, Signal Forms & Reactive Forms (zero `FormsModule`), `ngx-echarts`, Angular Service Worker PWA, interactive `/oauth/consent` flow, Vitest unit tests, ESLint + `angular-eslint`.
+- **Hosting & Containers**: Firebase Hosting (`firebase.json` with `/api/**`, `/mcp`, `/llms.txt`, `/gpt-openapi.json`, `/.well-known/oauth-*`, and exact `/oauth/{register,authorize,token,revoke}` Cloud Run rewrites while keeping `/oauth/consent` in the SPA, plus strict AOT CSP), multi-stage non-root `backend/Dockerfile`, and `docker-compose.yaml`.
 
 ## Environment Variables (`backend/`)
 
@@ -15,11 +15,14 @@ Personal wealth & multi-currency portfolio tracker featuring an Angular SignalSt
 | `APP_ENV` | `PROD` | Runtime mode (`DEV` or `PROD`). Fails closed in `PROD` (docs disabled, rate limits on, sanitized errors). |
 | `DATABASE_URL` | `sqlite:///./assets.db` | SQLAlchemy connection URL (`postgres://` and bare `postgresql://` are normalized to `postgresql+psycopg://`). |
 | `CORS_ORIGINS` | `http://localhost:4200` | Comma-separated explicit origin allowlist (`*` is rejected). |
+| `PUBLIC_BASE_URL` | *(unset)* | Canonical public origin for OAuth 2.1 issuer/resource metadata and MCP `serverInfo.icons` (required `https://` in `PROD`; fails closed with `503` on OAuth endpoints if unset in `PROD`). |
+| `FRONTEND_BASE_URL` | *(unset)* | Frontend origin hosting `/oauth/consent` (`https://` in `PROD`; defaults to `http://localhost:4200` in `DEV` or first `https://` CORS origin in `PROD`). |
+| `TRUSTED_PROXY_HOPS` | `0` | Number of trusted reverse-proxy hops appending real client IPs to `X-Forwarded-For` (`0` = direct socket IP; `1` = direct Cloud Run; `2` = Firebase Hosting → Cloud Run). |
 | `CRON_SECRET` | *(unset)* | Required header `X-Cron-Secret` for `POST /api/snapshots/capture-all`. |
 | `OWNER_EMAILS` | `""` | Comma-separated emails automatically granted `OWNER` role. |
 | `ADMIN_EMAILS` | `""` | Comma-separated emails granted `ADMIN` role (`OWNER` takes precedence). |
 | `LOGO_DEV_TOKEN` | *(unset)* | Optional `logo.dev` token used when resolving stock profile logos. |
-| `RATE_LIMIT_ENABLED` | `PROD: true`, `DEV: false` | Override sliding-window rate limiting on market and auth-action endpoints. |
+| `RATE_LIMIT_ENABLED` | `PROD: true`, `DEV: false` | Override sliding-window rate limiting on market, OAuth, and auth-action endpoints. |
 | `DEV_USER_ID` | *(unset)* | Local dev bearer override honored **only** when `APP_ENV=DEV`. |
 
 ## Local Development
@@ -69,11 +72,11 @@ docker compose up --build api
 docker compose --profile postgres up --build
 ```
 
-## Remote MCP & Personal API Tokens (`fd_pat_...`)
+## Remote MCP (OAuth 2.1 & Personal API Tokens)
 
-1. Sign in to the web app, open **Settings -> AI 助理與 API 存取**, and generate a Personal API Token (`fd_pat_...`).
-2. Connect any Streamable HTTP MCP client to `POST <API_URL>/mcp` with `Authorization: Bearer fd_pat_...`.
-3. Public discovery guide: `GET <API_URL>/llms.txt`.
+1. **OAuth 2.1 Auto-Connect (Recommended)**: Connect any OAuth 2.1 Remote MCP client to `POST <API_URL>/mcp`. The server advertises RFC 9728 (`/.well-known/oauth-protected-resource/mcp`), RFC 8414 (`/.well-known/oauth-authorization-server`), and RFC 7591 Dynamic Client Registration (`POST /oauth/register`) with mandatory PKCE (`S256`) and interactive consent at `/oauth/consent`. Manage or revoke connected apps in **Settings -> AI 助理與 API 存取**.
+2. **Personal API Token (`fd_pat_...`) Fallback**: Open **Settings -> AI 助理與 API 存取**, generate a Personal API Token (`fd_pat_...`), and send `Authorization: Bearer fd_pat_...`.
+3. Public discovery guide: `GET <API_URL>/llms.txt` and curated OpenAPI schema `GET <API_URL>/gpt-openapi.json`.
 4. Project Agent Skills live under `.agents/skills/finance-dashboard/` and `.agents/skills/finance-dashboard-release/`.
 
 ## Release Notes Workflow

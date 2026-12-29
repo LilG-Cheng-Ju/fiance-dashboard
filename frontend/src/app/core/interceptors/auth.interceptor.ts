@@ -59,6 +59,10 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       ? window.location.origin
       : trustedOrigins[0] ?? '';
 
+  if (req.headers.has('Authorization')) {
+    return next(req);
+  }
+
   if (!shouldAttachBearerToken(req.url, baseOrigin, trustedOrigins)) {
     return next(req);
   }

@@ -8,11 +8,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from src import schemas
 from src.config.settings import Settings, get_settings
 from src.database import get_db
-from src.dependencies.auth import AuthContext, require_auth_context
+from src.dependencies.auth import AuthContext, require_mcp_auth_context
 from src.mcp import tools as _tools  # noqa: F401
 from src.mcp.discovery import discovery_router
 from src.mcp.runtime import (
     McpRequestContext,
+    configure_mcp_branding,
     dispatch_stateless_mcp,
     dump_model,
     mcp_ctx,
@@ -22,7 +23,7 @@ from src.mcp.runtime import (
 
 router = APIRouter(tags=["mcp"])
 
-AuthDep = Annotated[AuthContext, Depends(require_auth_context)]
+AuthDep = Annotated[AuthContext, Depends(require_mcp_auth_context)]
 DbSession = Annotated[Session, Depends(get_db)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
@@ -66,6 +67,7 @@ async def mcp_endpoint(
 router.include_router(discovery_router)
 
 __all__ = [
+    "configure_mcp_branding",
     "mcp_lifespan",
     "mcp_server",
     "router",

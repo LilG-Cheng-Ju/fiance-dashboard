@@ -6,6 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
+from fastapi_core.oauth import OAuthModels, create_oauth_models
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -244,3 +245,15 @@ class ApiToken(Base):
         nullable=False,
         default=utcnow,
     )
+
+
+OAUTH_MODELS: OAuthModels = create_oauth_models(
+    Base,
+    user_fk="users.uid",
+    user_id_length=128,
+)
+OAuthClient = OAUTH_MODELS.client
+OAuthAuthRequest = OAUTH_MODELS.auth_request
+OAuthGrant = OAUTH_MODELS.grant
+OAuthAuthorizationCode = OAUTH_MODELS.authorization_code
+OAuthToken = OAUTH_MODELS.token

@@ -9,8 +9,10 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+import anyio.from_thread
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi_core.oauth import OAuthService
 from firebase_admin import auth
 from firebase_admin.auth import InvalidIdTokenError
 from sqlalchemy import select
@@ -18,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from src import models
 from src.config import firebase
-from src.config.settings import Settings, get_settings
+from src.config.settings import Settings, get_settings, resolve_public_origin
 from src.core.time import ensure_utc, utcnow
 from src.database import get_db
 from src.services import user_service
@@ -27,6 +29,8 @@ logger = logging.getLogger(__name__)
 _bearer = HTTPBearer(auto_error=False)
 
 PAT_PREFIX = "fd_pat_"
+OAUTH_ACCESS_TOKEN_PREFIX = "fd_oat_"
+OAUTH_REFRESH_TOKEN_PREFIX = "fd_ort_"
 API_TOKEN_PREFIX_LENGTH = 14
 PAT_LAST_USED_MIN_INTERVAL_SEC = 300
 ALL_SCOPES: tuple[str, ...] = (
@@ -36,6 +40,7 @@ ALL_SCOPES: tuple[str, ...] = (
     "transactions:write",
     "snapshots:read",
 )
+_ALL_SCOPES_SET: frozenset[str] = frozenset(ALL_SCOPES)
 
 
 class AuthMethod(StrEnum):
@@ -43,7 +48,13 @@ class AuthMethod(StrEnum):
 
     FIREBASE = "FIREBASE"
     PAT = "PAT"
+    OAUTH = "OAUTH"
     DEV = "DEV"
+
+
+_HUMAN_AUTH_METHODS: frozenset[AuthMethod] = frozenset(
+    {AuthMethod.FIREBASE, AuthMethod.DEV}
+)
 
 
 @dataclass(frozen=True)
@@ -85,6 +96,10 @@ def _ensure_active_user(user: models.User) -> None:
         )
 
 
+def _fetch_user_by_uid(db: Session, uid: str) -> models.User | None:
+    return db.scalar(select(models.User).where(models.User.uid == uid))
+
+
 def _verify_pat(db: Session, raw_token: str) -> AuthContext:
     token_digest = hash_token(raw_token)
     api_token = db.scalar(
@@ -106,9 +121,7 @@ def _verify_pat(db: Session, raw_token: str) -> AuthContext:
             detail="API token has expired",
         )
 
-    user = db.scalar(
-        select(models.User).where(models.User.uid == api_token.user_id)
-    )
+    user = _fetch_user_by_uid(db, api_token.user_id)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -132,7 +145,30 @@ def _verify_pat(db: Session, raw_token: str) -> AuthContext:
     return AuthContext(
         user=user,
         method=AuthMethod.PAT,
-        scopes=frozenset(api_token.scopes or []),
+        scopes=frozenset(api_token.scopes or []) & _ALL_SCOPES_SET,
+    )
+
+
+def _verify_oauth(
+    db: Session, raw_token: str, settings: Settings
+) -> AuthContext:
+    from src.core.oauth_wiring import build_oauth_settings
+
+    oauth_settings = build_oauth_settings(settings)
+    service = OAuthService(db, oauth_settings, models.OAUTH_MODELS)
+    user_id, scopes = anyio.from_thread.run(service.verify_access_token, raw_token)
+    # Load User after verify_access_token because it may commit last_used_at.
+    user = _fetch_user_by_uid(db, user_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token owner not found",
+        )
+    _ensure_active_user(user)
+    return AuthContext(
+        user=user,
+        method=AuthMethod.OAUTH,
+        scopes=scopes & _ALL_SCOPES_SET,
     )
 
 
@@ -152,6 +188,21 @@ def require_auth_context(
 
     if raw_token.startswith(PAT_PREFIX):
         return _verify_pat(db, raw_token)
+
+    if raw_token.startswith(OAUTH_ACCESS_TOKEN_PREFIX):
+        return _verify_oauth(db, raw_token, settings)
+
+    if raw_token.startswith(OAUTH_REFRESH_TOKEN_PREFIX):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh tokens cannot be used as bearer access tokens",
+        )
+
+    if raw_token.startswith("fd_"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid bearer token",
+        )
 
     if (
         settings.is_dev
@@ -191,7 +242,50 @@ def require_auth_context(
         db, uid, email, settings=settings
     )
     _ensure_active_user(user)
-    return AuthContext(user=user, method=method, scopes=frozenset(ALL_SCOPES))
+    return AuthContext(user=user, method=method, scopes=_ALL_SCOPES_SET)
+
+
+def _resolve_mcp_challenge_origin(
+    request: Request, settings: Settings
+) -> str | None:
+    if settings.public_base_url:
+        return settings.public_base_url.rstrip("/")
+    if settings.is_dev:
+        return resolve_public_origin(
+            str(request.base_url),
+            request.headers.get("x-forwarded-proto"),
+        )
+    return None
+
+
+def require_mcp_auth_context(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthContext:
+    """Auth dependency for POST /mcp adding RFC 9728 WWW-Authenticate on 401."""
+    has_token = bool(credentials and credentials.credentials)
+    try:
+        return require_auth_context(credentials, db, settings)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            origin = _resolve_mcp_challenge_origin(request, settings)
+            parts: list[str] = []
+            if has_token:
+                parts.append('error="invalid_token"')
+            if origin is not None:
+                metadata_url = f"{origin}/.well-known/oauth-protected-resource/mcp"
+                parts.append(f'resource_metadata="{metadata_url}"')
+            challenge = "Bearer " + ", ".join(parts) if parts else "Bearer"
+            headers = dict(exc.headers or {})
+            headers["WWW-Authenticate"] = challenge
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=exc.detail,
+                headers=headers,
+            ) from exc
+        raise
 
 
 def get_current_user(
@@ -220,11 +314,11 @@ def require_scope(scope: str) -> Callable[..., models.User]:
 def require_human_user(
     auth_ctx: Annotated[AuthContext, Depends(require_auth_context)],
 ) -> models.User:
-    """Reject Personal API Tokens on interactive account and admin routes."""
-    if auth_ctx.method == AuthMethod.PAT:
+    """Allow only interactive human sessions (FIREBASE/DEV) on account/admin routes."""
+    if auth_ctx.method not in _HUMAN_AUTH_METHODS:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Personal API tokens cannot perform interactive account actions",
+            detail="Only interactive human sessions can perform this action",
         )
     return auth_ctx.user
 

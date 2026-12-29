@@ -1,0 +1,101 @@
+<section class="grants-panel" aria-labelledby="oauth-grants-heading">
+  <div class="grants-head">
+    <div class="grants-title-wrap">
+      <h4 id="oauth-grants-heading" class="grants-title">已授權 AI 連線</h4>
+      @if (activeGrants().length > 0) {
+        <span class="badge count-badge tabular-nums">{{ activeGrants().length }}</span>
+      }
+    </div>
+    <button
+      type="button"
+      class="icon-btn refresh-btn"
+      aria-label="重新整理已授權 AI 連線"
+      [disabled]="loading()"
+      (click)="loadGrants()"
+    >
+      <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+    </button>
+  </div>
+
+  <p class="grants-hint">
+    透過 OAuth 2.1 授權的外部 AI 應用程式將顯示於此，您可隨時撤銷個別連線。
+  </p>
+
+  @if (errorMsg(); as err) {
+    <div class="error-banner" role="alert">
+      <span>{{ err }}</span>
+      <button type="button" class="btn-ghost compact-btn" (click)="loadGrants()">重試</button>
+    </div>
+  }
+
+  @if (loading() && activeGrants().length === 0) {
+    <div class="grant-list" role="status" aria-busy="true" aria-label="載入已授權 AI 連線中…">
+      <span class="sr-only">載入已授權 AI 連線中…</span>
+      @for (item of [1, 2]; track item) {
+        <div class="grant-row">
+          <div class="grant-info">
+            <div class="skeleton sk-title"></div>
+            <div class="skeleton sk-meta"></div>
+          </div>
+          <div class="skeleton sk-btn"></div>
+        </div>
+      }
+    </div>
+  } @else if (activeGrants().length === 0) {
+    <div class="empty-state compact-empty">
+      <span class="material-symbols-rounded empty-icon" aria-hidden="true">hub</span>
+      <p class="empty-title">尚未授權任何 AI 連線</p>
+      <p class="empty-desc">依上方平台指南完成 OAuth 2.1 連線後，應用程式將顯示於此處。</p>
+    </div>
+  } @else {
+    <div class="grant-list">
+      @for (grant of activeGrants(); track grant.id) {
+        <div class="grant-row">
+          <div class="grant-info">
+            <div class="grant-title-row">
+              <span class="grant-brand-icon material-symbols-rounded" aria-hidden="true">
+                {{ brandIcon(resolveBrand(grant.client_name)) }}
+              </span>
+              <span class="grant-name">{{ grant.client_name }}</span>
+              <span
+                class="badge trust-badge"
+                [class.is-dynamic]="grant.is_dynamic"
+                [class.is-verified]="!grant.is_dynamic"
+              >
+                {{ grant.is_dynamic ? '未驗證動態應用' : '已驗證應用' }}
+              </span>
+            </div>
+
+            @if (grant.scopes.length > 0) {
+              <div class="grant-scopes">
+                @for (entry of summarizeScopes(grant.scopes); track entry.key) {
+                  <span
+                    class="badge scope-chip"
+                    [class.is-write]="entry.accessLevel === 'write'"
+                  >
+                    {{ entry.label }}
+                  </span>
+                }
+              </div>
+            }
+
+            <span class="grant-meta tabular-nums">
+              授權於 {{ formatDate(grant.created_at) }}
+              · 最近使用 {{ grant.last_used_at ? formatDate(grant.last_used_at) : '尚未使用' }}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            class="btn-ghost compact-btn revoke-btn"
+            [disabled]="revokingId() === grant.id"
+            [attr.aria-label]="'撤銷授權 ' + grant.client_name"
+            (click)="requestRevoke(grant)"
+          >
+            {{ revokingId() === grant.id ? '撤銷中…' : '撤銷' }}
+          </button>
+        </div>
+      }
+    </div>
+  }
+</section>

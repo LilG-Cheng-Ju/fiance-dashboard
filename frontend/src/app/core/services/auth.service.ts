@@ -132,14 +132,14 @@ export class AuthService {
     await this.authAdapter.signOut(this.auth);
   }
 
-  async getIdToken(): Promise<string | null> {
+  async getIdToken(forceRefresh = false): Promise<string | null> {
     await this.auth.authStateReady();
     const user = this.auth.currentUser;
     if (!user) {
       return null;
     }
     try {
-      return await user.getIdToken();
+      return await user.getIdToken(forceRefresh);
     } catch (error: unknown) {
       console.error('Failed to retrieve Firebase ID token', error);
       return null;

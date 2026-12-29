@@ -1060,7 +1060,9 @@ def test_mcp_ephemeral_fallback_without_lifespan_and_llms_txt_and_cors() -> None
                 ),
             },
         )
-        assert preflight.status_code == 200
+        assert preflight.status_code == 204
+        assert preflight.headers.get("access-control-allow-origin") == "*"
+        assert "access-control-allow-credentials" not in preflight.headers
         allow_hdrs = preflight.headers.get("access-control-allow-headers", "").lower()
         assert "mcp-session-id" in allow_hdrs
         assert "mcp-protocol-version" in allow_hdrs

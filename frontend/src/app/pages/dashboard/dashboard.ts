@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { AssetCollectionComponent } from '../../components/cards/asset-collection';
 import { TotalWealthCard } from '../../components/cards/total-wealth-card';
 import { TrendCardComponent } from '../../components/cards/trend-card';
@@ -37,6 +38,7 @@ import { extractForeignCurrencies, extractTrackedSymbols } from '../../core/util
   styleUrls: ['./dashboard.scss'],
 })
 export class DashboardComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute, { optional: true });
   readonly assetStore = inject(AssetStore);
   readonly marketStore = inject(MarketStore);
   readonly rateStore = inject(RateStore);
@@ -125,7 +127,11 @@ export class DashboardComponent implements OnInit {
         !this.modalService.isOpen()
       ) {
         untracked(() => {
-          this.modalService.open(FriendCodePromptComponent);
+          const returnUrl = this.route?.snapshot.queryParamMap.get('returnUrl') ?? undefined;
+          this.modalService.open(
+            FriendCodePromptComponent,
+            returnUrl ? { returnUrl } : undefined,
+          );
         });
       }
     });

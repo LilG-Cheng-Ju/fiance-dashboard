@@ -13,6 +13,7 @@ from fastapi import HTTPException, Request, Response
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from mcp.types import Icon
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.types import Message
 
@@ -61,9 +62,32 @@ class McpRequestContext:
 
 mcp_ctx: ContextVar[McpRequestContext | None] = ContextVar("mcp_ctx", default=None)
 
+
+def build_mcp_icons(settings: Settings) -> list[Icon] | None:
+    """Build absolute serverInfo.icons URLs on PUBLIC_BASE_URL; omit when unset."""
+    api_origin = settings.public_base_url
+    if not api_origin:
+        return None
+    base = api_origin.rstrip("/")
+    return [
+        Icon(src=f"{base}/icon-192.png", mime_type="image/png", sizes=["192x192"]),
+        Icon(
+            src=f"{base}/apple-touch-icon.png",
+            mime_type="image/png",
+            sizes=["180x180"],
+        ),
+        Icon(src=f"{base}/favicon.svg", mime_type="image/svg+xml", sizes=["any"]),
+    ]
+
+
+_startup_settings = get_settings()
+
 mcp_server = MCPServer(
     "finance-dashboard",
-    version=get_settings().app_version,
+    title="Growpilot",
+    version=_startup_settings.app_version,
+    website_url=_startup_settings.resolved_frontend_base_url,
+    icons=build_mcp_icons(_startup_settings),
     instructions=(
         "Finance Dashboard remote MCP server for personal asset tracking, "
         "portfolio summaries with live market/FX valuation, multi-currency holdings "
@@ -72,6 +96,13 @@ mcp_server = MCPServer(
         "daily net-worth snapshots."
     ),
 )
+
+
+def configure_mcp_branding(settings: Settings) -> None:
+    """Synchronize MCP serverInfo icons and website_url with runtime Settings."""
+    mcp_server._lowlevel_server.icons = build_mcp_icons(settings)
+    mcp_server._lowlevel_server.website_url = settings.resolved_frontend_base_url
+
 
 _active_session_manager: StreamableHTTPSessionManager | None = None
 

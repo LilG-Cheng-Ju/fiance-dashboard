@@ -1,17 +1,16 @@
 """FastAPI application entrypoint and security middleware configuration."""
 
-import logging
-import re
-import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
-from sqlalchemy.orm import Session
+from fastapi.responses import FileResponse
+from fastapi_core.oauth import PublicOAuthCorsMiddleware
+from fastapi_core.observability.health import create_health_router
+from fastapi_core.security.headers import install_edge_middleware
 
 from src import database
 from src import mcp as mcp_router
@@ -25,10 +24,26 @@ from src.api import (
     user,
 )
 from src.config.settings import Settings, get_settings
-from src.core.logging import configure_logging, request_id_ctx
+from src.core.logging import configure_logging
+from src.core.oauth_wiring import build_oauth_routers
 
-logger = logging.getLogger(__name__)
-_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_CORS_ALLOW_METHODS = ["GET", "POST", "PATCH", "DELETE", "OPTIONS"]
+_CORS_ALLOW_HEADERS = [
+    "Authorization",
+    "Content-Type",
+    "Accept",
+    "X-Request-ID",
+    "X-Cron-Secret",
+    "Mcp-Session-Id",
+    "Mcp-Protocol-Version",
+]
+_CORS_EXPOSE_HEADERS = [
+    "X-Request-ID",
+    "Retry-After",
+    "Mcp-Session-Id",
+    "Mcp-Protocol-Version",
+    "WWW-Authenticate",
+]
 
 
 @asynccontextmanager
@@ -37,10 +52,18 @@ async def _lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         yield
 
 
+def _get_health_dev_env(
+    runtime_settings: Annotated[Settings, Depends(get_settings)],
+) -> str | None:
+    """Expose APP_ENV in /healthz solely when running in DEV mode."""
+    return runtime_settings.app_env if runtime_settings.is_dev else None
+
+
 def create_app(settings_override: Settings | None = None) -> FastAPI:
     """Build and configure the FastAPI application instance."""
     settings = settings_override or get_settings()
     configure_logging(settings.is_dev)
+    mcp_router.configure_mcp_branding(settings)
 
     application = FastAPI(
         title=settings.app_name,
@@ -54,72 +77,35 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     if settings_override is not None:
         application.dependency_overrides[get_settings] = lambda: settings_override
 
-    @application.middleware("http")
-    async def attach_request_id_and_security_headers(
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        incoming = request.headers.get("X-Request-ID", "").strip()
-        req_id = (
-            incoming if _REQUEST_ID_RE.fullmatch(incoming) else uuid.uuid4().hex[:16]
-        )
-        token = request_id_ctx.set(req_id)
-        try:
-            try:
-                response = await call_next(request)
-            except Exception as exc:
-                logger.exception("Unhandled exception: %s", type(exc).__name__)
-                response = JSONResponse(
-                    status_code=500,
-                    content={
-                        "detail": "Internal server error",
-                        "request_id": req_id,
-                    },
-                )
-            path = request.url.path
-            is_dev_docs = settings.is_dev and (
-                path in {"/docs", "/redoc", "/openapi.json"}
-                or path.startswith("/docs/")
-                or path.startswith("/redoc/")
-            )
-            response.headers["X-Request-ID"] = req_id
-            response.headers["X-Content-Type-Options"] = "nosniff"
-            response.headers["X-Frame-Options"] = "DENY"
-            response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-            response.headers["Permissions-Policy"] = (
-                "geolocation=(), microphone=(), camera=()"
-            )
-            response.headers["Content-Security-Policy"] = (
-                "frame-ancestors 'none'"
-                if is_dev_docs
-                else "default-src 'none'; frame-ancestors 'none'"
-            )
-            if (
-                path == "/api"
-                or path.startswith("/api/")
-                or path == "/mcp"
-                or path.startswith("/mcp/")
-            ):
-                response.headers["Cache-Control"] = "no-store"
-            return response
-        finally:
-            request_id_ctx.reset(token)
+    install_edge_middleware(
+        application,
+        is_dev=settings.is_dev,
+        no_store_prefixes=("/api", "/mcp", "/oauth/"),
+        pragma_no_cache_prefixes=("/oauth/",),
+        relaxed_csp_paths=(
+            "/docs",
+            "/redoc",
+            "/openapi.json",
+            "/docs/oauth2-redirect",
+            "/redoc/assets",
+        ),
+        permissions_policy="geolocation=(), microphone=(), camera=()",
+    )
 
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=[
-            "Authorization",
-            "Content-Type",
-            "Accept",
-            "X-Request-ID",
-            "X-Cron-Secret",
-            "Mcp-Session-Id",
-            "Mcp-Protocol-Version",
-        ],
-        expose_headers=["Mcp-Session-Id", "Mcp-Protocol-Version"],
+        allow_methods=_CORS_ALLOW_METHODS,
+        allow_headers=_CORS_ALLOW_HEADERS,
+        expose_headers=_CORS_EXPOSE_HEADERS,
+    )
+
+    oauth_routers = build_oauth_routers()
+    # Registered last so it runs outermost for public OAuth/MCP paths only.
+    application.add_middleware(
+        PublicOAuthCorsMiddleware,
+        allowed_paths=oauth_routers.public_cors_paths,
     )
 
     application.include_router(assets.router, prefix="/api")
@@ -130,40 +116,52 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     application.include_router(tokens.router, prefix="/api")
     application.include_router(friend_codes.router, prefix="/api")
     application.include_router(friend_codes.admin_router, prefix="/api")
+    application.include_router(oauth_routers.api_router, prefix="/api")
+    application.include_router(oauth_routers.admin_router, prefix="/api")
+    application.include_router(oauth_routers.public_router)
     application.include_router(mcp_router.router)
+
+    application.include_router(
+        create_health_router(
+            service_name="finance-dashboard-api",
+            get_db=database.get_db,
+            get_dev_env=_get_health_dev_env,
+        )
+    )
 
     @application.get("/")
     def root() -> dict[str, str]:
         """Root status message for backward-compatible liveness checks."""
         return {"message": "Growpilot API is running!"}
 
-    @application.get("/healthz", tags=["system"])
-    def healthz(
-        runtime_settings: Annotated[Settings, Depends(get_settings)],
-    ) -> dict[str, str]:
-        """Return service health metadata without exposing PROD environment details."""
-        payload = {
-            "status": "ok",
-            "service": "finance-dashboard-api",
-        }
-        if runtime_settings.is_dev:
-            payload["env"] = runtime_settings.app_env
-        return payload
+    brand_icons_dir = Path(__file__).resolve().parent / "src" / "static" / "brand"
+    icon_routes: tuple[tuple[str, str, str], ...] = (
+        ("/favicon.ico", "favicon.ico", "image/x-icon"),
+        ("/favicon.svg", "favicon.svg", "image/svg+xml"),
+        ("/apple-touch-icon.png", "apple-touch-icon.png", "image/png"),
+        ("/icon-192.png", "icon-192.png", "image/png"),
+    )
+    for route_path, filename, media_type in icon_routes:
+        file_path = brand_icons_dir / filename
 
-    @application.get("/readyz", tags=["system"])
-    def readyz(
-        db: Annotated[Session, Depends(database.get_db)],
-    ) -> dict[str, str]:
-        """Verify database connectivity for readiness probes."""
-        try:
-            db.execute(text("SELECT 1"))
-        except Exception as exc:
-            logger.error("Readiness probe failed: %s", type(exc).__name__)
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Database unavailable",
-            ) from exc
-        return {"status": "ready"}
+        def _make_icon_handler(
+            target: Path = file_path, mime: str = media_type
+        ) -> Callable[[], Awaitable[FileResponse]]:
+            async def _serve_icon() -> FileResponse:
+                return FileResponse(
+                    target,
+                    media_type=mime,
+                    headers={"Cache-Control": "public, max-age=86400"},
+                )
+
+            return _serve_icon
+
+        application.add_api_route(
+            route_path,
+            _make_icon_handler(),
+            methods=["GET"],
+            include_in_schema=False,
+        )
 
     return application
 

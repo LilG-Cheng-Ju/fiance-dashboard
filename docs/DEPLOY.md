@@ -2,7 +2,7 @@
 
 本專案已完全對齊 Tripilot（旅遊平台）的雲端架構與自動發版流程：
 
-- **前端（`frontend/`）**：Firebase Hosting（專案 `finance-dashboard-487816`），已透過 `firebase.json` 將 `/api/**`、`/mcp`、`/llms.txt` 轉發到 Cloud Run。由 GitHub Actions [`deploy-web.yml`](../.github/workflows/deploy-web.yml) 自動建置部署。
+- **前端（`frontend/`）**：Firebase Hosting（專案 `finance-dashboard-487816`），已透過 `firebase.json` 將 `/api/**`、`/mcp`、`/llms.txt`、`/gpt-openapi.json`、`/.well-known/oauth-*` 與 `/oauth/{register,authorize,token,revoke}` 轉發到 Cloud Run（**保留 `/oauth/consent` 由 Angular SPA 處理**）。由 GitHub Actions [`deploy-web.yml`](../.github/workflows/deploy-web.yml) 自動建置部署。
 - **後端（`backend/`）**：Google Cloud Run 服務 `finance-backend`（區域 `asia-east1`，使用 `backend/Dockerfile` 預設 `prod` image，**啟動時會自動執行 `alembic upgrade head`** 完成資料庫欄位更新）。由 **Cloud Run 內建的持續部署（Cloud Build 連結 GitHub）** 在推送 Tag 時自動建置部署。
 - **資料庫**：PostgreSQL（例如 Supabase）。
 
@@ -17,7 +17,7 @@
 
 | 類型 | 存放位置 | 用途 | 你需要設哪些 |
 |---|---|---|---|
-| **環境變數（Env Vars）** | Google Cloud Run 控制台（後端容器執行時讀取） | 告訴後端連哪個資料庫、誰是系統擁有者、允許哪些網域連線 | `APP_ENV`、`DATABASE_URL`、`CORS_ORIGINS`、`CRON_SECRET`、`OWNER_EMAILS`（選填 `ADMIN_EMAILS`、`LOGO_DEV_TOKEN`） |
+| **環境變數（Env Vars）** | Google Cloud Run 控制台（後端容器執行時讀取） | 告訴後端連哪個資料庫、OAuth 公開網域、前端同意頁網域、誰是系統擁有者、允許哪些網域連線 | `APP_ENV`、`DATABASE_URL`、`CORS_ORIGINS`、`PUBLIC_BASE_URL`、`FRONTEND_BASE_URL`、`TRUSTED_PROXY_HOPS`、`CRON_SECRET`、`OWNER_EMAILS`（選填 `ADMIN_EMAILS`、`LOGO_DEV_TOKEN`） |
 | **GitHub Secret** | GitHub Repo 的 Settings 裡（GitHub Actions 機器人執行時讀取） | 讓 GitHub Actions 有權限部署新版前端到 Firebase Hosting | `FIREBASE_SERVICE_ACCOUNT`（**只需這一個**，後端由 Cloud Run 原生持續部署處理，不需在 GitHub 放 `GCP_SA_KEY`） |
 
 > `backend/Dockerfile` 在容器啟動時會自動執行 `alembic upgrade head`，且 Cloud Run 透過持續部署重建修訂版本時會保留原有環境變數，**不需在 GitHub Secrets 重複放資料庫密碼**。
@@ -33,12 +33,26 @@
 | `APP_ENV` | `PROD` | 啟用正式模式（關閉 Swagger、啟用限流與安全標頭）。 |
 | `DATABASE_URL` | `postgresql://...` | 正式 PostgreSQL 連線字串；建議存入 **Google Secret Manager** 掛載。 |
 | `CORS_ORIGINS` | `https://finance-dashboard-487816.web.app,https://finance-dashboard-487816.firebaseapp.com` | 允許呼叫 API 的前端網址（多筆以半形逗號分隔，禁止 `*`）。 |
+| `PUBLIC_BASE_URL` | `https://finance-dashboard-487816.web.app` | **正式環境 OAuth 2.1 必填**（必須為無路徑 `https://` origin）。用於 RFC 9728/8414 `issuer`/`resource` metadata、`WWW-Authenticate` 與 MCP `serverInfo.icons`；未設定時正式環境 OAuth 端點會 fail-closed 回傳 `503`。 |
+| `FRONTEND_BASE_URL` | `https://finance-dashboard-487816.web.app` | 承載 `/oauth/consent` 授權同意頁的 Angular 前端網域（正式環境須為 `https://` origin；未設定時會退回 `CORS_ORIGINS` 第一個 `https://` origin）。 |
+| `TRUSTED_PROXY_HOPS` | `2`（經 Firebase Hosting → Cloud Run）或 `1`（直連 Cloud Run） | 反向代理附加真實客戶端 IP 至 `X-Forwarded-For` 的可信層數（預設 `0` 使用直連 socket IP；`backend/Dockerfile` 已移除 `--forwarded-allow-ips='*'` 防止左端偽造）。供市場查詢、OAuth DCR 與 Token 限流使用。 |
 | `CRON_SECRET` | 32 位以上隨機字串 | 供 Cloud Scheduler（`X-Cron-Secret` 標頭）呼叫 `POST /api/snapshots/capture-all` 使用。 |
 | `OWNER_EMAILS` | *(選填，保底名單)* | 你的 Gmail；既有資料庫中的 `OWNER` 權限不會被洗掉。 |
 | `ADMIN_EMAILS` | *(選填)* | 其他管理員信箱（多筆逗號分隔）。 |
 | `LOGO_DEV_TOKEN` | *(選填)* | 股票公司 Logo 顯示用 Publishable Token。 |
 
 > 提醒：`finance-backend` 與 Firebase 同屬 `finance-dashboard-487816` 專案時，Firebase Admin 會自動透過 Cloud Run 預設憑證（ADC）驗證 Google 登入，不需額外放憑證檔。
+
+---
+
+## Remote MCP OAuth 2.1 連線與管理指南
+
+Growpilot 後端已整合 `fastapi-core@v0.2.0` 的完整 MCP OAuth 2.1 授權伺服器（支援 RFC 9728 / 8414 / 7591 DCR、強制 PKCE `S256` 與 Refresh Token 輪換 + 重用偵測）：
+
+1. **AI 助理自動連線（DCR）**：在 Claude、ChatGPT、Gemini 或支援 OAuth 2.1 的 MCP 客戶端填入 `https://finance-dashboard-487816.web.app/mcp`。客戶端會自動讀取 `/.well-known/oauth-protected-resource/mcp` → `/.well-known/oauth-authorization-server`，完成動態註冊並導向 `/oauth/consent` 讓使用者勾選 5 項財務權限（`assets:read`、`assets:write`、`transactions:read`、`transactions:write`、`snapshots:read`）。
+2. **管理已授權應用**：登入網頁版後前往 **設定 -> AI 助理與 API 存取 -> 已授權 AI 連線**，即可檢視或一鍵撤銷任何 OAuth 授權（`GET/DELETE /api/oauth/grants`）。
+3. **管理員靜態 OAuth 用戶端**：具備 `ADMIN` / `OWNER` 權限的互動式使用者可透過 `GET/POST/DELETE /api/admin/oauth/clients` 預先建立或停用靜態 OAuth 用戶端。
+4. **備援方案**：不支援 OAuth 2.1 的 CLI 或自動化腳本仍可使用 Personal API Token（`fd_pat_...`）。
 
 ---
 
@@ -122,4 +136,4 @@ npm ci --legacy-peer-deps
 npm start
 ```
 
-> `frontend/proxy.conf.json` 已將本機 `/api`、`/mcp`、`/llms.txt` 自動轉發到 `http://127.0.0.1:8000`，開瀏覽器連 `http://localhost:4200` 即可完整互動測試，不會動到雲端正式資料庫。
+> `frontend/proxy.conf.json` 已將本機 `/api`、`/mcp`、`/llms.txt`、`/gpt-openapi.json`、`/.well-known` 及 `/oauth/{register,authorize,token,revoke}` 自動轉發到 `http://127.0.0.1:8000`（同時保留 `/oauth/consent` 由 Angular 渲染）。本機 `.env` 設為 `PUBLIC_BASE_URL=http://localhost:4200` 與 `FRONTEND_BASE_URL=http://localhost:4200` 即可完整互動測試 OAuth 2.1 與 Remote MCP，不會動到雲端正式資料庫。

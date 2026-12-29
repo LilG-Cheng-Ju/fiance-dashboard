@@ -2,9 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { ApiTokenCreated, ApiTokenItem } from '../../core/models/api-token.model';
+import { OAuthGrantItem } from '../../core/models/oauth.model';
 import { ApiTokenService } from '../../core/services/api-token.service';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { ModalService } from '../../core/services/modal.service';
+import { OAuthService } from '../../core/services/oauth.service';
 import { PatManagementModalComponent } from './pat-management-modal';
 
 describe('PatManagementModalComponent', () => {
@@ -19,10 +21,25 @@ describe('PatManagementModalComponent', () => {
     created_at: '2026-12-01T08:00:00',
   };
 
+  const existingGrant: OAuthGrantItem = {
+    id: 'grant-1',
+    client_id: 'fd_cid_claude',
+    client_name: 'Claude Desktop',
+    is_dynamic: true,
+    scopes: ['assets:read', 'snapshots:read'],
+    last_used_at: '2026-12-28T09:00:00Z',
+    revoked_at: null,
+    created_at: '2026-12-20T08:00:00Z',
+  };
+
   let apiTokenServiceMock: {
     listTokens: ReturnType<typeof vi.fn>;
     createToken: ReturnType<typeof vi.fn>;
     revokeToken: ReturnType<typeof vi.fn>;
+  };
+  let oauthServiceMock: {
+    listGrants: ReturnType<typeof vi.fn>;
+    revokeGrant: ReturnType<typeof vi.fn>;
   };
   let modalServiceMock: {
     close: ReturnType<typeof vi.fn>;
@@ -50,6 +67,10 @@ describe('PatManagementModalComponent', () => {
       }),
       revokeToken: vi.fn(() => of(void 0)),
     };
+    oauthServiceMock = {
+      listGrants: vi.fn(() => of([existingGrant])),
+      revokeGrant: vi.fn(() => of(void 0)),
+    };
     modalServiceMock = {
       close: vi.fn(),
     };
@@ -61,6 +82,7 @@ describe('PatManagementModalComponent', () => {
       imports: [PatManagementModalComponent],
       providers: [
         { provide: ApiTokenService, useValue: apiTokenServiceMock },
+        { provide: OAuthService, useValue: oauthServiceMock },
         { provide: ModalService, useValue: modalServiceMock },
         { provide: ConfirmDialogService, useValue: confirmDialogMock },
       ],
@@ -72,7 +94,7 @@ describe('PatManagementModalComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('defaults to MCP tab without raw llms.txt URL card and switches cleanly to ChatGPT tab', async () => {
+  it('defaults to MCP tab with Gemini/ChatGPT/Claude/CLI guides and embedded authorized AI connections', async () => {
     const fixture = TestBed.createComponent(PatManagementModalComponent);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -80,24 +102,37 @@ describe('PatManagementModalComponent', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain('Remote MCP 端點');
-    expect(host.textContent).not.toContain('AI 整合指南 (/llms.txt)');
+    expect(host.textContent).toContain('已授權 AI 連線');
+    expect(host.textContent).toContain('Claude Desktop');
+    expect(host.textContent).toContain('Gemini 連線工具設定');
+
+    const platformTabs = Array.from(host.querySelectorAll<HTMLButtonElement>('.platform-tab'));
+    expect(platformTabs.map((b) => b.textContent?.trim())).toEqual([
+      expect.stringContaining('Gemini'),
+      expect.stringContaining('ChatGPT'),
+      expect.stringContaining('Claude'),
+      expect.stringContaining('CLI / 桌面工具'),
+    ]);
+
+    platformTabs[3].click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('複製 MCP OAuth 設定 JSON');
     expect(fixture.componentInstance.quickStartPrompt()).toContain('/llms.txt');
     expect(fixture.componentInstance.quickStartPrompt()).toContain('/mcp');
+  });
 
-    const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-    const chatgptTab = tabs.find((btn) => btn.textContent?.includes('ChatGPT 助理'));
-    expect(chatgptTab).toBeDefined();
-    chatgptTab?.click();
+  it('switches cleanly to PAT tab, defaults to Read-Only scopes, and exposes OpenAPI fallback', async () => {
+    const fixture = TestBed.createComponent(PatManagementModalComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('#ai-tab-pat')?.click();
     fixture.detectChanges();
 
     expect(host.textContent).toContain('/gpt-openapi.json');
     expect(fixture.componentInstance.customGptInstructions()).toContain('Market BUY');
-  });
-
-  it('defaults token creation to Read-Only scopes and supports switching to Full Access', async () => {
-    const fixture = TestBed.createComponent(PatManagementModalComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
 
     const cmp = fixture.componentInstance;
     cmp.nameControl.setValue('Read Only Client');
@@ -124,13 +159,16 @@ describe('PatManagementModalComponent', () => {
     });
   });
 
-  it('uses named ConfirmDialogService for token revocation without window.confirm', async () => {
+  it('uses named ConfirmDialogService for PAT revocation without window.confirm', async () => {
     const fixture = TestBed.createComponent(PatManagementModalComponent);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('#ai-tab-pat')?.click();
+    fixture.detectChanges();
+
     const revokeBtn = host.querySelector<HTMLButtonElement>('.revoke-btn');
     expect(revokeBtn).not.toBeNull();
 
@@ -164,6 +202,9 @@ describe('PatManagementModalComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('#ai-tab-pat')?.click();
+    fixture.detectChanges();
+
     const form = host.querySelector<HTMLFormElement>('form.create-form');
     expect(form).not.toBeNull();
 

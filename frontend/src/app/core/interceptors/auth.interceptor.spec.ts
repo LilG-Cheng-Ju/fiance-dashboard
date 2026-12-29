@@ -68,6 +68,21 @@ describe('authInterceptor & shouldAttachBearerToken', () => {
     externalReq.flush({});
 
     expect(getIdToken).toHaveBeenCalledTimes(1);
+
+    // Explicit Authorization header (e.g. live force-refreshed guard request) must be preserved.
+    http
+      .get('/api/users/me', { headers: { Authorization: 'Bearer explicit-fresh-jwt' } })
+      .subscribe();
+    const explicitReq = httpMock.expectOne('/api/users/me');
+    expect(explicitReq.request.headers.get('Authorization')).toBe('Bearer explicit-fresh-jwt');
+    explicitReq.flush({});
+    expect(getIdToken).toHaveBeenCalledTimes(1);
+
+    expect(
+      shouldAttachBearerToken('/api/oauth/authorize/preview?request_id=1', origin, [origin]),
+    ).toBe(true);
+    expect(shouldAttachBearerToken('/api/oauth/grants', origin, [origin])).toBe(true);
+
     httpMock.verify();
   });
 });
