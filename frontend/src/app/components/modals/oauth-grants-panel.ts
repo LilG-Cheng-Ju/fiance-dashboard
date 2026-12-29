@@ -71,19 +71,6 @@ export class OAuthGrantsPanelComponent implements OnInit {
     return resolveGrantBrandKind(clientName);
   }
 
-  brandIcon(kind: GrantBrandKind): string {
-    switch (kind) {
-      case 'gemini':
-        return 'auto_awesome';
-      case 'chatgpt':
-        return 'forum';
-      case 'claude':
-        return 'hub';
-      default:
-        return 'smart_toy';
-    }
-  }
-
   summarizeScopes(scopes: readonly string[]): readonly OAuthScopeSummaryEntry[] {
     return summarizeOAuthScopes(scopes);
   }

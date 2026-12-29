@@ -93,11 +93,18 @@
 
       <div class="theme-block">
         <span class="theme-block-label" id="user-menu-theme-label">外觀主題</span>
-        <div class="theme-segmented" role="group" aria-label="外觀主題">
+        <div
+          class="segmented-track segmented-sm theme-segmented"
+          role="group"
+          aria-label="外觀主題"
+          [style.--seg-count]="themeOptions.length"
+          [style.--seg-index]="themeIndex()"
+        >
+          <span class="segmented-thumb" aria-hidden="true"></span>
           @for (option of themeOptions; track option.value) {
             <button
               type="button"
-              class="theme-option"
+              class="segmented-btn theme-option"
               [class.active]="themeService.preference() === option.value"
               [attr.aria-pressed]="themeService.preference() === option.value"
               (click)="onSelectTheme(option.value, $event)"

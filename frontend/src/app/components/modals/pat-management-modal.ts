@@ -96,6 +96,9 @@ export class PatManagementModalComponent implements OnInit {
     () => this.platforms.find((p) => p.id === this.activePlatformId()) ?? this.platforms[0],
   );
 
+  readonly aiTabIndex = computed(() => (this.aiSurfaceTab() === 'pat' ? 1 : 0));
+  readonly scopeIndex = computed(() => (this.scopePreset() === 'full' ? 1 : 0));
+
   ngOnInit(): void {
     void this.loadTokens();
   }

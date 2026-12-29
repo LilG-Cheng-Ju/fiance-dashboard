@@ -13,7 +13,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-html.theme-switching *,
+html.theme-switching *:not(.segmented-thumb),
 html.theme-switching *::before,
 html.theme-switching *::after {
   transition-duration: 0ms;
@@ -318,6 +318,89 @@ select.field-input {
   font-weight: 500;
 }
 
+/* Sliding Segmented Control Primitive (2..N equal-width segments) */
+.segmented-track {
+  --seg-count: 2;
+  --seg-index: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--seg-count), minmax(0, 1fr));
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+}
+
+.segmented-thumb {
+  box-sizing: border-box;
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--seg-count));
+  border-radius: var(--radius-xs);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-card);
+  transform: translateX(calc(var(--seg-index) * 100%));
+  transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  pointer-events: none;
+}
+
+.segmented-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  @media (hover: hover) {
+    &:hover:not(.active) {
+      color: var(--color-text-primary);
+    }
+  }
+
+  &.active {
+    color: var(--color-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+}
+
+.segmented-track.segmented-sm .segmented-btn {
+  min-height: 28px;
+  padding: 2px var(--space-1);
+}
+
+@media (pointer: coarse) {
+  .segmented-btn {
+    min-height: var(--control-height);
+  }
+
+  .segmented-track.segmented-sm .segmented-btn {
+    min-height: 34px;
+  }
+}
+
 /* Toggle Switch Primitive */
 .switch {
   position: relative;
@@ -409,7 +492,9 @@ select.field-input {
   }
 
   .switch .slider,
-  .switch .slider::before {
+  .switch .slider::before,
+  .segmented-thumb,
+  .segmented-btn {
     transition: none;
   }
 }

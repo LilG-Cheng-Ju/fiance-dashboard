@@ -1,25 +1,14 @@
 <section class="grants-panel" aria-labelledby="oauth-grants-heading">
   <div class="grants-head">
     <div class="grants-title-wrap">
-      <h4 id="oauth-grants-heading" class="grants-title">已授權 AI 連線</h4>
+      <h4 id="oauth-grants-heading" class="grants-title">目前已連線</h4>
       @if (activeGrants().length > 0) {
-        <span class="badge count-badge tabular-nums">{{ activeGrants().length }}</span>
+        <span class="grant-count tabular-nums">{{ activeGrants().length }}</span>
       }
     </div>
-    <button
-      type="button"
-      class="icon-btn refresh-btn"
-      aria-label="重新整理已授權 AI 連線"
-      [disabled]="loading()"
-      (click)="loadGrants()"
-    >
-      <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
-    </button>
   </div>
 
-  <p class="grants-hint">
-    透過 OAuth 2.1 授權的外部 AI 應用程式將顯示於此，您可隨時撤銷個別連線。
-  </p>
+  <p class="grants-hint">移除後會立刻停止存取，下次需重新授權。</p>
 
   @if (errorMsg(); as err) {
     <div class="error-banner" role="alert">
@@ -29,71 +18,106 @@
   }
 
   @if (loading() && activeGrants().length === 0) {
-    <div class="grant-list" role="status" aria-busy="true" aria-label="載入已授權 AI 連線中…">
-      <span class="sr-only">載入已授權 AI 連線中…</span>
+    <div class="grant-list" role="status" aria-busy="true" aria-label="載入目前已連線的 AI 應用程式中…">
+      <span class="sr-only">載入目前已連線的 AI 應用程式中…</span>
       @for (item of [1, 2]; track item) {
         <div class="grant-row">
-          <div class="grant-info">
+          <div class="grant-head">
             <div class="skeleton sk-title"></div>
-            <div class="skeleton sk-meta"></div>
+            <div class="skeleton sk-btn"></div>
           </div>
-          <div class="skeleton sk-btn"></div>
+          <div class="skeleton sk-meta"></div>
         </div>
       }
     </div>
   } @else if (activeGrants().length === 0) {
     <div class="empty-state compact-empty">
-      <span class="material-symbols-rounded empty-icon" aria-hidden="true">hub</span>
-      <p class="empty-title">尚未授權任何 AI 連線</p>
-      <p class="empty-desc">依上方平台指南完成 OAuth 2.1 連線後，應用程式將顯示於此處。</p>
+      <p class="empty-title">目前尚未連線任何 AI 應用程式</p>
+      <p class="empty-desc">依上方步驟完成授權後，連線會顯示於此。</p>
     </div>
   } @else {
     <div class="grant-list">
       @for (grant of activeGrants(); track grant.id) {
         <div class="grant-row">
-          <div class="grant-info">
-            <div class="grant-title-row">
-              <span class="grant-brand-icon material-symbols-rounded" aria-hidden="true">
-                {{ brandIcon(resolveBrand(grant.client_name)) }}
+          <div class="grant-head">
+            <div class="grant-identity">
+              <span class="grant-brand-slot" aria-hidden="true">
+                @switch (resolveBrand(grant.client_name)) {
+                  @case ('gemini') {
+                    <img
+                      class="brand-icon"
+                      src="icons/brands/gemini.svg"
+                      width="16"
+                      height="16"
+                      alt=""
+                    />
+                  }
+                  @case ('claude') {
+                    <img
+                      class="brand-icon"
+                      src="icons/brands/claude.svg"
+                      width="16"
+                      height="16"
+                      alt=""
+                    />
+                  }
+                  @case ('chatgpt') {
+                    <svg
+                      class="brand-icon"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      fill-rule="evenodd"
+                    >
+                      <path
+                        d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"
+                      />
+                    </svg>
+                  }
+                  @default {
+                    <span class="material-symbols-rounded fallback-icon">hub</span>
+                  }
+                }
               </span>
               <span class="grant-name">{{ grant.client_name }}</span>
-              <span
-                class="badge trust-badge"
-                [class.is-dynamic]="grant.is_dynamic"
-                [class.is-verified]="!grant.is_dynamic"
-              >
-                {{ grant.is_dynamic ? '未驗證動態應用' : '已驗證應用' }}
-              </span>
             </div>
 
-            @if (grant.scopes.length > 0) {
-              <div class="grant-scopes">
-                @for (entry of summarizeScopes(grant.scopes); track entry.key) {
-                  <span
-                    class="badge scope-chip"
-                    [class.is-write]="entry.accessLevel === 'write'"
-                  >
-                    {{ entry.label }}
-                  </span>
-                }
-              </div>
-            }
-
-            <span class="grant-meta tabular-nums">
-              授權於 {{ formatDate(grant.created_at) }}
-              · 最近使用 {{ grant.last_used_at ? formatDate(grant.last_used_at) : '尚未使用' }}
-            </span>
+            <button
+              type="button"
+              class="btn-ghost compact-btn revoke-btn"
+              [disabled]="revokingId() === grant.id"
+              [attr.aria-label]="'撤銷授權 ' + grant.client_name"
+              (click)="requestRevoke(grant)"
+            >
+              {{ revokingId() === grant.id ? '撤銷中…' : '撤銷' }}
+            </button>
           </div>
 
-          <button
-            type="button"
-            class="btn-ghost compact-btn revoke-btn"
-            [disabled]="revokingId() === grant.id"
-            [attr.aria-label]="'撤銷授權 ' + grant.client_name"
-            (click)="requestRevoke(grant)"
-          >
-            {{ revokingId() === grant.id ? '撤銷中…' : '撤銷' }}
-          </button>
+          <div class="grant-details">
+            @if (grant.scopes.length > 0) {
+              <p class="grant-scopes">
+                @for (entry of summarizeScopes(grant.scopes); track entry.key; let last = $last) {
+                  <span>{{ entry.label }}</span>
+                  @if (!last) {
+                    <span class="sep" aria-hidden="true">·</span>
+                  }
+                }
+              </p>
+            }
+
+            <p class="grant-meta tabular-nums">
+              <span>連線於 {{ formatDate(grant.created_at) }}</span>
+              <span class="sep" aria-hidden="true">·</span>
+              <span>
+                @if (grant.last_used_at) {
+                  上次使用 {{ formatDate(grant.last_used_at) }}
+                } @else {
+                  尚未使用
+                }
+              </span>
+            </p>
+          </div>
         </div>
       }
     </div>

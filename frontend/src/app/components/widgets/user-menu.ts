@@ -83,6 +83,11 @@ export class UserMenuComponent {
 
   readonly roleLabel = computed(() => getUserRoleLabel(this.authStore.role()));
 
+  readonly themeIndex = computed(() => {
+    const idx = this.themeOptions.findIndex((o) => o.value === this.themeService.preference());
+    return idx >= 0 ? idx : 0;
+  });
+
   toggleMenu(event?: Event): void {
     event?.stopPropagation();
     this.isOpen.update((v) => !v);

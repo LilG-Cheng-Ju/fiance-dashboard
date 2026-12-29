@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { ModalService } from '../../core/services/modal.service';
 import { ThemePreference, ThemeService } from '../../core/services/theme.service';
 import { RateStore } from '../../core/store/exchange-rate.store';
@@ -6,15 +6,25 @@ import { MarketConvention, SettingsStore } from '../../core/store/settings.store
 import { PatManagementModalComponent } from './pat-management-modal';
 
 interface ThemeOption {
-  value: ThemePreference;
-  label: string;
-  icon: string;
+  readonly value: ThemePreference;
+  readonly label: string;
+  readonly icon: string;
+}
+
+interface MarketOption {
+  readonly value: MarketConvention;
+  readonly label: string;
 }
 
 const THEME_OPTIONS: readonly ThemeOption[] = [
   { value: 'light', label: '淺色', icon: 'light_mode' },
   { value: 'dark', label: '深色', icon: 'dark_mode' },
   { value: 'system', label: '跟隨系統', icon: 'contrast' },
+];
+
+const MARKET_OPTIONS: readonly MarketOption[] = [
+  { value: 'tw', label: '台股（紅漲綠跌）' },
+  { value: 'us', label: '美股（綠漲紅跌）' },
 ];
 
 @Component({
@@ -31,14 +41,23 @@ export class SettingsModalComponent {
   readonly rateStore = inject(RateStore);
   readonly themeService = inject(ThemeService);
   readonly themeOptions = THEME_OPTIONS;
+  readonly marketOptions = MARKET_OPTIONS;
+
+  readonly marketIndex = computed(() =>
+    this.settingsStore.marketConvention() === 'us' ? 1 : 0,
+  );
+
+  readonly themeIndex = computed(() => {
+    const idx = this.themeOptions.findIndex((o) => o.value === this.themeService.preference());
+    return idx >= 0 ? idx : 0;
+  });
 
   onBaseCurrencyChange(event: Event): void {
     const baseCurrency = (event.target as HTMLSelectElement).value;
     this.settingsStore.updateSettings({ baseCurrency });
   }
 
-  onMarketConventionChange(event: Event): void {
-    const marketConvention = (event.target as HTMLSelectElement).value as MarketConvention;
+  setMarketConvention(marketConvention: MarketConvention): void {
     this.settingsStore.setMarketConvention(marketConvention);
   }
 
@@ -57,7 +76,7 @@ export class SettingsModalComponent {
   }
 
   openPatManagement(): void {
-    this.modalService.open(PatManagementModalComponent, undefined, { ariaLabel: '個人存取權杖管理' });
+    this.modalService.open(PatManagementModalComponent, undefined, { ariaLabel: 'AI 連線' });
   }
 
   close(): void {

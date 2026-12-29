@@ -69,7 +69,7 @@ describe('OAuthGrantsPanelComponent', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain('Claude Desktop');
     expect(host.textContent).not.toContain('Old Revoked Client');
-    expect(host.textContent).toContain('未驗證動態應用');
+    expect(host.textContent).not.toContain('未驗證動態應用');
     expect(host.textContent).toContain('資產（唯讀）');
     expect(host.textContent).toContain('交易帳本（可編輯）');
     expect(host.textContent).toContain('淨值快照（唯讀）');
@@ -113,6 +113,6 @@ describe('OAuthGrantsPanelComponent', () => {
 
     expect(oauthServiceMock.revokeGrant).toHaveBeenCalledWith('grant-1');
     expect(fixture.componentInstance.activeGrants()).toEqual([]);
-    expect(host.textContent).toContain('尚未授權任何 AI 連線');
+    expect(host.textContent).toContain('目前尚未連線任何 AI 應用程式');
   });
 });

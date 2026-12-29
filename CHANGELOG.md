@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.3.1 (2026-12-30) — 設定與 AI 連線介面優化
+*Refined Settings & AI Connections UI*
+
+- 修正行動版系統設定換行擠壓，台美股漲跌配色改為一鍵滑動切換並即時預覽
+- 簡化 AI 連線分頁與平台設定指南，改以品牌圖示與精簡步驟呈現
+- 改版已連線應用與存取金鑰清單，資訊閱讀更清爽且切換分頁不跳動
+
 ## v2.3.0 (2026-12-29) — 支援 AI 助理 OAuth 授權
 *OAuth Sign-In for AI Assistants*
 

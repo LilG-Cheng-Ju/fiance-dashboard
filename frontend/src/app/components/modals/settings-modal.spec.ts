@@ -37,14 +37,15 @@ describe('SettingsModalComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('renders 3-way theme segmented buttons with aria-pressed and switches light/dark/system', () => {
+  it('renders 3-way sliding theme segmented buttons with aria-pressed and switches light/dark/system', () => {
     const fixture = TestBed.createComponent(SettingsModalComponent);
     const themeService = TestBed.inject(ThemeService);
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
+    const themeTrack = host.querySelector<HTMLElement>('.theme-segmented')!;
     const themeButtons = Array.from(
-      host.querySelectorAll<HTMLButtonElement>('.theme-segmented .theme-option'),
+      themeTrack.querySelectorAll<HTMLButtonElement>('.theme-option'),
     );
     expect(themeButtons.map((b) => b.textContent?.trim())).toEqual([
       expect.stringContaining('淺色'),
@@ -52,36 +53,51 @@ describe('SettingsModalComponent', () => {
       expect.stringContaining('跟隨系統'),
     ]);
     expect(themeButtons[2].getAttribute('aria-pressed')).toBe('true');
+    expect(themeTrack.style.getPropertyValue('--seg-index')).toBe('2');
 
     themeButtons[1].click();
     fixture.detectChanges();
     expect(themeService.preference()).toBe('dark');
     expect(themeButtons[1].getAttribute('aria-pressed')).toBe('true');
     expect(themeButtons[2].getAttribute('aria-pressed')).toBe('false');
+    expect(themeTrack.style.getPropertyValue('--seg-index')).toBe('1');
 
     themeButtons[0].click();
     fixture.detectChanges();
     expect(themeService.preference()).toBe('light');
     expect(themeButtons[0].getAttribute('aria-pressed')).toBe('true');
+    expect(themeTrack.style.getPropertyValue('--seg-index')).toBe('0');
   });
 
-  it('updates currency/market settings and opens PatManagementModal', () => {
+  it('switches market convention via 2-way sliding segmented control and opens AI Connections modal', () => {
     const fixture = TestBed.createComponent(SettingsModalComponent);
     const settingsStore = TestBed.inject(SettingsStore);
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    const marketSelect = host.querySelector<HTMLSelectElement>('#setting-market-convention')!;
-    marketSelect.value = 'us';
-    marketSelect.dispatchEvent(new Event('change'));
+    const marketTrack = host.querySelector<HTMLElement>('#setting-market-convention')!;
+    const marketButtons = Array.from(
+      marketTrack.querySelectorAll<HTMLButtonElement>('.market-option'),
+    );
+    expect(marketButtons.map((b) => b.textContent?.trim())).toEqual([
+      '台股（紅漲綠跌）',
+      '美股（綠漲紅跌）',
+    ]);
+    expect(marketButtons[0].getAttribute('aria-pressed')).toBe('true');
+    expect(marketTrack.style.getPropertyValue('--seg-index')).toBe('0');
+    expect(host.querySelector('.polarity-preview')).not.toBeNull();
+
+    marketButtons[1].click();
     fixture.detectChanges();
     expect(settingsStore.marketConvention()).toBe('us');
+    expect(marketButtons[1].getAttribute('aria-pressed')).toBe('true');
+    expect(marketTrack.style.getPropertyValue('--seg-index')).toBe('1');
 
     host.querySelector<HTMLButtonElement>('#setting-pat-btn')?.click();
     expect(modalServiceMock.open).toHaveBeenCalledWith(
       PatManagementModalComponent,
       undefined,
-      { ariaLabel: '個人存取權杖管理' },
+      { ariaLabel: 'AI 連線' },
     );
   });
 });

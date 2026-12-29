@@ -101,17 +101,17 @@ describe('PatManagementModalComponent', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('Remote MCP 端點');
-    expect(host.textContent).toContain('已授權 AI 連線');
+    expect(host.textContent).toContain('MCP 網址');
+    expect(host.textContent).toContain('目前已連線');
     expect(host.textContent).toContain('Claude Desktop');
-    expect(host.textContent).toContain('Gemini 連線工具設定');
+    expect(host.textContent).toContain('Gemini 自訂連結器');
 
     const platformTabs = Array.from(host.querySelectorAll<HTMLButtonElement>('.platform-tab'));
     expect(platformTabs.map((b) => b.textContent?.trim())).toEqual([
       expect.stringContaining('Gemini'),
       expect.stringContaining('ChatGPT'),
       expect.stringContaining('Claude'),
-      expect.stringContaining('CLI / 桌面工具'),
+      expect.stringContaining('CLI / 桌面'),
     ]);
 
     platformTabs[3].click();
@@ -169,7 +169,7 @@ describe('PatManagementModalComponent', () => {
     host.querySelector<HTMLButtonElement>('#ai-tab-pat')?.click();
     fixture.detectChanges();
 
-    const revokeBtn = host.querySelector<HTMLButtonElement>('.revoke-btn');
+    const revokeBtn = host.querySelector<HTMLButtonElement>('#ai-panel-pat .revoke-btn');
     expect(revokeBtn).not.toBeNull();
 
     confirmDialogMock.openConfirm.mockResolvedValueOnce(false);
