@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.3.0 (2026-12-29) — 支援 AI 助理 OAuth 授權
+*OAuth Sign-In for AI Assistants*
+
+- 支援 AI 助理透過 OAuth 一鍵授權連線，免手動複製長期金鑰
+- 新增授權確認頁與已連線管理面板，可自選權限並隨時一鍵撤銷
+- 升級後端共用安全核心與連線防護，提升帳號授權與限流穩定度
+
 ## v2.2.4 (2026-12-21) — 修正個人存取權杖建立流程
 *Personal API Token Creation Fix*
 

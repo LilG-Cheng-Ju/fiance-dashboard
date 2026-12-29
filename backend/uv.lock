@@ -486,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "finance-dashboard-api"
-version = "2.2.4"
+version = "2.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
