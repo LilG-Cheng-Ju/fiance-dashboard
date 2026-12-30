@@ -44,22 +44,22 @@
     }
   ],
   "appData": {
-    "version": "2.3.1",
+    "version": "2.3.2",
     "date": "2026-12-30",
     "title": {
-      "zh-TW": "設定與 AI 連線介面優化",
-      "en": "Refined Settings & AI Connections UI"
+      "zh-TW": "帳本顯示修正與帳號停用管理",
+      "en": "Ledger Fixes & Admin Account Controls"
     },
     "changes": {
       "zh-TW": [
-        "修正行動版系統設定換行擠壓，台美股漲跌配色改為一鍵滑動切換並即時預覽",
-        "簡化 AI 連線分頁與平台設定指南，改以品牌圖示與精簡步驟呈現",
-        "改版已連線應用與存取金鑰清單，資訊閱讀更清爽且切換分頁不跳動"
+        "修正歷史趨勢與資產摘要幣別顯示，並同步刷新刪除後的關聯現金餘額",
+        "已過期個人存取金鑰不再佔用 20 筆配額，並於清單標示過期狀態",
+        "管理後台新增停用與啟用帳號開關，停用時即時撤銷已授權連線"
       ],
       "en": [
-        "Fixed narrow mobile wrapping in Settings and added a sliding market color switch with live preview",
-        "Streamlined AI Connections with brand icons, scrollable platform tabs, and concise setup steps",
-        "Simplified connected apps and access token lists for cleaner scanning without tab layout shifts"
+        "Aligned trend and asset summary currency labels and refreshed linked cash balances after asset deletion",
+        "Excluded expired personal access tokens from the 20-token quota and marked them clearly in the list",
+        "Added admin controls to deactivate or reactivate accounts, revoking active OAuth connections immediately"
       ]
     }
   }

@@ -16,17 +16,20 @@
   flex-wrap: wrap;
   gap: var(--space-4);
 
-  .left-group {
+  .left-group,
+  .header-right,
+  .title-group {
     display: flex;
     align-items: center;
-    gap: var(--space-3);
     min-width: 0;
   }
 
+  .left-group,
   .header-right {
-    display: flex;
-    align-items: center;
     gap: var(--space-3);
+  }
+
+  .header-right {
     flex: 1 1 240px;
     justify-content: flex-end;
   }
@@ -40,10 +43,7 @@
   }
 
   .title-group {
-    display: flex;
-    align-items: center;
     gap: var(--space-2);
-    min-width: 0;
 
     h1 {
       margin: 0;
@@ -80,15 +80,13 @@
     border: none;
     padding: var(--space-2) var(--space-3);
     color: var(--color-text-secondary);
-    font-family: var(--font-sans);
+    font: inherit;
     font-size: var(--fs-sm);
     font-weight: 500;
     cursor: pointer;
     touch-action: manipulation;
     border-bottom: 2px solid transparent;
-    transition:
-      color 140ms cubic-bezier(0.23, 1, 0.32, 1),
-      border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    transition: color 140ms ease, border-color 140ms ease;
 
     &.active {
       color: var(--color-accent-ink);
@@ -217,10 +215,7 @@
   .me-badge {
     background-color: var(--color-primary);
     color: var(--color-on-primary);
-    font-size: var(--fs-xs);
     font-weight: 600;
-    padding: 2px var(--space-2);
-    border-radius: var(--radius-xs);
     flex-shrink: 0;
   }
 }
@@ -230,7 +225,7 @@
   padding: var(--space-1) 30px var(--space-1) 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-input-border);
-  font-family: var(--font-sans);
+  font: inherit;
   font-size: var(--fs-sm);
   background-color: var(--color-surface);
   background-position: right 8px center;
@@ -244,12 +239,21 @@
   }
 }
 
-.role-badge {
-  display: inline-flex;
-  align-items: center;
+.me-badge,
+.role-badge,
+.status-badge {
   padding: 2px var(--space-2);
   border-radius: var(--radius-xs);
   font-size: var(--fs-xs);
+}
+
+.role-badge,
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+}
+
+.role-badge {
   font-weight: 600;
   background-color: var(--color-role-user-bg);
   color: var(--color-role-user-text);
@@ -291,9 +295,7 @@
   touch-action: manipulation;
   background: transparent;
   color: var(--color-text-secondary);
-  transition:
-    background-color 140ms cubic-bezier(0.23, 1, 0.32, 1),
-    color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: background-color 140ms ease, color 140ms ease;
 
   span {
     font-size: 18px;
@@ -339,13 +341,8 @@
 }
 
 .status-badge {
-  display: inline-flex;
-  align-items: center;
   gap: var(--space-1);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-xs);
   border: 1px solid var(--color-border);
-  font-size: var(--fs-xs);
   font-weight: 500;
   white-space: nowrap;
 

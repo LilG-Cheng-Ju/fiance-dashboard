@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.3.2 (2026-12-30) — 帳本顯示修正與帳號停用管理
+*Ledger Fixes & Admin Account Controls*
+
+- 修正歷史趨勢與資產摘要幣別顯示，並同步刷新刪除後的關聯現金餘額
+- 已過期個人存取金鑰不再佔用 20 筆配額，並於清單標示過期狀態
+- 管理後台新增停用與啟用帳號開關，停用時即時撤銷已授權連線
+
 ## v2.3.1 (2026-12-30) — 設定與 AI 連線介面優化
 *Refined Settings & AI Connections UI*
 

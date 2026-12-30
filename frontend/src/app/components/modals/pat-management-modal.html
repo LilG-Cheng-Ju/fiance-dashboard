@@ -323,7 +323,7 @@
                     </div>
                     <button
                       type="button"
-                      class="btn-ghost compact-btn revoke-btn"
+                      class="btn-ghost btn-revoke compact-btn revoke-btn"
                       [disabled]="revokingId() === tok.id"
                       [attr.aria-label]="'撤銷金鑰 ' + tok.name"
                       (click)="requestRevoke(tok)"

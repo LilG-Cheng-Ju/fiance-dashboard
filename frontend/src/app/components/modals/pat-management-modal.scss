@@ -450,19 +450,6 @@
   font-size: var(--fs-micro);
 }
 
-.revoke-btn {
-  border-color: var(--color-border-strong);
-  color: var(--color-danger-ink);
-
-  @media (hover: hover) {
-    &:hover:not(:disabled) {
-      background-color: var(--color-danger);
-      border-color: var(--color-danger);
-      color: var(--color-on-danger);
-    }
-  }
-}
-
 .fallback-details {
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border-soft);
