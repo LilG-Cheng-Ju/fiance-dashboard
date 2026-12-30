@@ -411,16 +411,29 @@
 
 .token-title-row {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1;
 }
 
 .token-name {
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--color-text-primary);
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.token-row.is-expired .token-name {
+  color: var(--color-text-secondary);
+}
+
+.expired-date {
+  color: var(--color-warning-ink);
+  font-weight: 500;
 }
 
 .token-meta {

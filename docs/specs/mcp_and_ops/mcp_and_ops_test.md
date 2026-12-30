@@ -49,19 +49,19 @@
   - **When:** Calling `/oauth/authorize` and `/oauth/token` against `fiance-dashboard`.
   - **Then:** Mismatched `resource` fails with `invalid_target`; refresh issues downscoped access token while preserving `grant.scopes`.
 
-- **`T-09` (`R-06`) — PAT 20-active-token cap (`400`), expired PAT rejection (`401`), and `UserService.delete_user` PAT/OAuth cleanup** `[COVERED]` (`backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_oauth.py`)
-  - **Given:** A user with 20 non-revoked PATs, an expired PAT, or a deleted user holding PATs and OAuth records.
-  - **When:** Creating a 21st PAT, authenticating with an expired PAT, or deleting the user.
-  - **Then:** 21st PAT returns `400`; expired PAT returns `401`; user deletion cleans all PAT and OAuth rows and nulls `oauth_clients.created_by_user_id`.
+- **`T-09` (`R-06`) — PAT 20-active-token cap (`400`) excludes expired PATs while keeping them listable/revocable, expired PAT rejection (`401`), and `UserService.delete_user` PAT/OAuth cleanup** `[COVERED]` (`backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_oauth.py`)
+  - **Given:** A user with 20 unrevoked PATs (including 1 expired PAT), 20 active non-expired PATs (never-expiring + future-expiring), an expired PAT, or a deleted user holding PATs and OAuth records.
+  - **When:** Creating a new PAT while an expired unrevoked PAT exists, attempting a 21st active PAT, listing/revoking an expired PAT, authenticating with an expired PAT, or deleting the user.
+  - **Then:** Expired unrevoked PATs do not consume the 20-token quota (`201` succeeds up to 20 active, 21st active returns `400`), remain listed by `GET /api/tokens` and revocable via `DELETE /api/tokens/{id}` (`204`), expired PAT auth returns `401`, and user deletion cleans all PAT and OAuth rows and nulls `oauth_clients.created_by_user_id`.
 
 - **`T-10` (`R-07`, `R-08`) — Parallel MCP tool calls (4 threads) use isolated sessions, and `serverInfo.icons` omitted when `PUBLIC_BASE_URL` unset** `[COVERED]` (`backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_oauth.py`)
   - **Given:** 4 concurrent MCP requests and a `DEV` instance with `PUBLIC_BASE_URL=None`.
   - **When:** Dispatching parallel tools and calling `initialize`.
   - **Then:** All 4 succeed without SQLAlchemy session corruption; `serverInfo.icons` is omitted when `PUBLIC_BASE_URL` is unset.
 
-- **`T-11` (`R-06`) — Frontend `PatManagementModalComponent` expiry selector (`30`/`90`/`365d`), keyboard roving tabindex, and `OAuthConsentPageComponent` submit error transitions** `[MISSING TEST]`
-  - **Given:** User selecting 30/90/365-day PAT expiry, navigating platform tabs with Arrow/Home/End keys, or encountering `400`/`410`/network errors on `submitDecision`.
-  - **Then:** Sends future ISO UTC `expires_at`, updates `aria-selected` and moves DOM focus to the target tab, and surfaces inline/terminal error states without unhandled rejections.
+- **`T-11` (`R-06`) — Frontend `PatManagementModalComponent` expired PAT badge & revocation, expiry selector (`30`/`90`/`365d`), keyboard roving tabindex, and `OAuthConsentPageComponent` submit error transitions** `[COVERED]` (`pat-management-modal.spec.ts` covers expired PAT badge/revocation, `30`/`90`/`365d` expiry payloads, and platform-tab roving tabindex; `OAuthConsentPageComponent` submit error transitions `[MISSING TEST]`)
+  - **Given:** Unrevoked expired (UTC and naive ISO), future-expiring, and never-expiring PATs; user selecting 30/90/365-day PAT expiry; navigating platform tabs with Arrow/Home/End keys; or encountering `400`/`410`/network errors on `submitDecision`.
+  - **Then:** Renders `已過期` badge and expired date only on expired PATs while keeping confirm-gated revocation working, sends accurate future ISO UTC `expires_at`, updates `aria-selected` and moves DOM focus to the target tab, and surfaces inline/terminal error states without unhandled rejections.
 
 ## 3. Failure Modes & Security
 

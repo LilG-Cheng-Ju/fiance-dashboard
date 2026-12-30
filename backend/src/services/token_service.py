@@ -1,7 +1,7 @@
 """Personal API Token lifecycle service."""
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from src import models, schemas
@@ -16,7 +16,7 @@ class TokenService:
 
     @staticmethod
     def list_active_tokens(db: Session, user_id: str) -> list[models.ApiToken]:
-        """List active (non-revoked) Personal API Tokens owned by a user."""
+        """List non-revoked Personal API Tokens owned by a user (including expired)."""
         return list(
             db.scalars(
                 select(models.ApiToken)
@@ -35,6 +35,7 @@ class TokenService:
         payload: schemas.ApiTokenCreate,
     ) -> schemas.ApiTokenCreatedResponse:
         """Mint a new Personal API Token for a user."""
+        now = utcnow()
         active_count = (
             db.scalar(
                 select(func.count())
@@ -42,6 +43,10 @@ class TokenService:
                 .where(
                     models.ApiToken.user_id == user_id,
                     models.ApiToken.revoked_at.is_(None),
+                    or_(
+                        models.ApiToken.expires_at.is_(None),
+                        models.ApiToken.expires_at > now,
+                    ),
                 )
             )
             or 0

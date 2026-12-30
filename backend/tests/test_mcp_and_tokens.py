@@ -267,16 +267,15 @@ def test_pat_crud_expiry_limit_throttling_and_user_deletion(
 
         # Expired token fails with 401.
         expired_plain, expired_prefix, expired_hash = generate_personal_token()
-        session.add(
-            models.ApiToken(
-                user_id="uid-alice",
-                name="Expired",
-                token_prefix=expired_prefix,
-                token_hash=expired_hash,
-                scopes=list(ALL_SCOPES),
-                expires_at=utcnow() - timedelta(minutes=1),
-            )
+        expired_token = models.ApiToken(
+            user_id="uid-alice",
+            name="Expired",
+            token_prefix=expired_prefix,
+            token_hash=expired_hash,
+            scopes=list(ALL_SCOPES),
+            expires_at=utcnow() - timedelta(minutes=1),
         )
+        session.add(expired_token)
         session.commit()
         expired_resp = client.get(
             "/api/assets/", headers={"Authorization": f"Bearer {expired_plain}"}
@@ -284,9 +283,9 @@ def test_pat_crud_expiry_limit_throttling_and_user_deletion(
         assert expired_resp.status_code == 401
         assert "expired" in expired_resp.json()["detail"].lower()
 
-        # Max 20 active tokens per user (currently 1 unrevoked expired token above).
+        # Max 20 active (unrevoked & non-expired) PATs; expired PAT does not count.
         created_ids: list[str] = []
-        for idx in range(19):
+        for idx in range(20):
             r = client.post(
                 "/api/tokens", headers=alice_hdrs, json={"name": f"Tok {idx}"}
             )
@@ -298,7 +297,7 @@ def test_pat_crud_expiry_limit_throttling_and_user_deletion(
         )
         assert over_limit.status_code == 400
 
-        # Revoking one frees a slot.
+        # Revoking an active token frees a slot.
         assert (
             client.delete(
                 f"/api/tokens/{created_ids[0]}", headers=alice_hdrs
@@ -1431,3 +1430,126 @@ def test_mcp_releases_auth_db_before_tool_dispatch_and_market_calls(
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
         reset_rate_limiters()
+
+
+def test_expired_pats_excluded_from_quota_and_remain_listable_and_revocable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Expired unrevoked PATs do not consume quota, stay listed, and can be revoked."""
+    client, _app, session, engine = _build_client(
+        Settings(app_env="PROD", rate_limit_enabled=False)
+    )
+    try:
+        monkeypatch.setattr(
+            fb_auth,
+            "verify_id_token",
+            lambda _tok: {"uid": "uid-quota", "email": "quota@example.com"},
+        )
+        hdrs = {"Authorization": "Bearer fb-quota"}
+        # Provision user via authenticated endpoint.
+        assert client.get("/api/tokens", headers=hdrs).status_code == 200
+
+        now = utcnow()
+        expired_ids: list[str] = []
+
+        # Seed 20 unrevoked PATs: 10 never-expiring, 9 future-expiring, 1 expired.
+        for idx in range(10):
+            _, prefix, token_hash = generate_personal_token()
+            session.add(
+                models.ApiToken(
+                    user_id="uid-quota",
+                    name=f"Never {idx}",
+                    token_prefix=prefix,
+                    token_hash=token_hash,
+                    scopes=list(ALL_SCOPES),
+                    expires_at=None,
+                )
+            )
+        for idx in range(9):
+            _, prefix, token_hash = generate_personal_token()
+            session.add(
+                models.ApiToken(
+                    user_id="uid-quota",
+                    name=f"Future {idx}",
+                    token_prefix=prefix,
+                    token_hash=token_hash,
+                    scopes=list(ALL_SCOPES),
+                    expires_at=now + timedelta(days=30),
+                )
+            )
+        _, exp_prefix, exp_hash = generate_personal_token()
+        expired_pat = models.ApiToken(
+            user_id="uid-quota",
+            name="Expired Cleanup",
+            token_prefix=exp_prefix,
+            token_hash=exp_hash,
+            scopes=list(ALL_SCOPES),
+            expires_at=now - timedelta(minutes=5),
+        )
+        session.add(expired_pat)
+        session.commit()
+        expired_ids.append(expired_pat.id)
+
+        # 20 unrevoked rows exist, but only 19 are active -> 20th active succeeds.
+        created = client.post(
+            "/api/tokens",
+            headers=hdrs,
+            json={
+                "name": "Active 20th",
+                "expires_at": (now + timedelta(days=90)).isoformat(),
+            },
+        )
+        assert created.status_code == 201
+        active_20th_id = created.json()["id"]
+
+        # 21st active token is rejected with 400 (20 active = 10 never + 10 future).
+        blocked = client.post(
+            "/api/tokens",
+            headers=hdrs,
+            json={"name": "Active 21st"},
+        )
+        assert blocked.status_code == 400
+        assert "20" in blocked.json()["detail"]
+
+        # GET /api/tokens still lists the expired unrevoked PAT with expires_at.
+        listed = client.get("/api/tokens", headers=hdrs)
+        assert listed.status_code == 200
+        items = listed.json()
+        assert len(items) == 21
+        expired_item = next(
+            (item for item in items if item["id"] == expired_ids[0]), None
+        )
+        assert expired_item is not None
+        assert expired_item["name"] == "Expired Cleanup"
+        assert expired_item["expires_at"] is not None
+        assert expired_item["revoked_at"] is None
+
+        # Expired unrevoked PAT can be revoked (204) and removed from list.
+        revoke_exp = client.delete(f"/api/tokens/{expired_ids[0]}", headers=hdrs)
+        assert revoke_exp.status_code == 204
+        listed_after_exp = client.get("/api/tokens", headers=hdrs).json()
+        assert len(listed_after_exp) == 20
+        assert all(item["id"] != expired_ids[0] for item in listed_after_exp)
+
+        # Revoking an expired PAT does not free an active quota slot (still 20 active).
+        still_blocked = client.post(
+            "/api/tokens",
+            headers=hdrs,
+            json={"name": "Still Blocked"},
+        )
+        assert still_blocked.status_code == 400
+
+        # Expiring one of the 20 active tokens immediately frees a quota slot.
+        active_row = session.get(models.ApiToken, active_20th_id)
+        assert active_row is not None
+        active_row.expires_at = utcnow() - timedelta(seconds=1)
+        session.commit()
+
+        after_expiry = client.post(
+            "/api/tokens",
+            headers=hdrs,
+            json={"name": "After Expiry Replacement"},
+        )
+        assert after_expiry.status_code == 201
+    finally:
+        _close_client(client, session, engine)

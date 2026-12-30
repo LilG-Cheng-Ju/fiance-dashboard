@@ -49,22 +49,26 @@ describe('PatManagementModalComponent', () => {
   };
 
   beforeEach(() => {
+    let nextTokenSeq = 1;
     apiTokenServiceMock = {
       listTokens: vi.fn(() => of([existingToken])),
-      createToken: vi.fn((payload: { name: string; scopes?: string[] }) => {
-        const created: ApiTokenCreated = {
-          id: 'tok-2',
-          name: payload.name,
-          token_prefix: 'fd_pat_new123',
-          scopes: payload.scopes ?? [],
-          last_used_at: null,
-          expires_at: null,
-          revoked_at: null,
-          created_at: '2026-12-06T12:00:00',
-          plaintext_token: 'fd_pat_new123_secret',
-        };
-        return of(created);
-      }),
+      createToken: vi.fn(
+        (payload: { name: string; scopes?: string[]; expires_at?: string | null }) => {
+          nextTokenSeq += 1;
+          const created: ApiTokenCreated = {
+            id: `tok-${nextTokenSeq}`,
+            name: payload.name,
+            token_prefix: 'fd_pat_new123',
+            scopes: payload.scopes ?? [],
+            last_used_at: null,
+            expires_at: payload.expires_at ?? null,
+            revoked_at: null,
+            created_at: '2026-12-06T12:00:00',
+            plaintext_token: 'fd_pat_new123_secret',
+          };
+          return of(created);
+        },
+      ),
       revokeToken: vi.fn(() => of(void 0)),
     };
     oauthServiceMock = {
@@ -90,6 +94,7 @@ describe('PatManagementModalComponent', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
   });
@@ -228,5 +233,172 @@ describe('PatManagementModalComponent', () => {
       scopes: ['assets:read', 'transactions:read', 'snapshots:read'],
     });
     expect(host.textContent).toContain('fd_pat_new123_secret');
+  });
+
+  it('renders 已過期 badge only for expired PATs (handling UTC and naive ISO timestamps) and keeps revoke working', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-30T08:00:00Z'));
+
+    const expiredUtcToken: ApiTokenItem = {
+      ...existingToken,
+      id: 'tok-expired-utc',
+      name: 'Expired UTC Token',
+      expires_at: '2026-12-29T23:59:59Z',
+    };
+    const expiredNaiveToken: ApiTokenItem = {
+      ...existingToken,
+      id: 'tok-expired-naive',
+      name: 'Expired Naive Token',
+      expires_at: '2026-12-30T07:59:59',
+    };
+    const activeFutureToken: ApiTokenItem = {
+      ...existingToken,
+      id: 'tok-future',
+      name: 'Future Active Token',
+      expires_at: '2027-01-15T00:00:00Z',
+    };
+    const neverExpiresToken: ApiTokenItem = {
+      ...existingToken,
+      id: 'tok-never',
+      name: 'Never Expires Token',
+      expires_at: null,
+    };
+
+    apiTokenServiceMock.listTokens.mockReturnValue(
+      of([expiredUtcToken, expiredNaiveToken, activeFutureToken, neverExpiresToken]),
+    );
+
+    const fixture = TestBed.createComponent(PatManagementModalComponent);
+    fixture.detectChanges();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('#ai-tab-pat')?.click();
+    fixture.detectChanges();
+
+    const rows = Array.from(host.querySelectorAll<HTMLElement>('#ai-panel-pat .token-row'));
+    expect(rows).toHaveLength(4);
+
+    // Row 0: Expired UTC token
+    expect(rows[0].classList.contains('is-expired')).toBe(true);
+    expect(rows[0].querySelector('.token-expired-badge')?.textContent?.trim()).toBe('已過期');
+    expect(rows[0].textContent).toContain('已於 2026-12-29 到期');
+    const expiredRevokeBtn = rows[0].querySelector<HTMLButtonElement>('.revoke-btn');
+    expect(expiredRevokeBtn).not.toBeNull();
+    expect(expiredRevokeBtn?.disabled).toBe(false);
+
+    // Row 1: Expired naive UTC token
+    expect(rows[1].classList.contains('is-expired')).toBe(true);
+    expect(rows[1].querySelector('.token-expired-badge')?.textContent?.trim()).toBe('已過期');
+
+    // Row 2: Active future token
+    expect(rows[2].classList.contains('is-expired')).toBe(false);
+    expect(rows[2].querySelector('.token-expired-badge')).toBeNull();
+    expect(rows[2].textContent).toContain('到期 2027-01-15');
+
+    // Row 3: Never-expires token
+    expect(rows[3].classList.contains('is-expired')).toBe(false);
+    expect(rows[3].querySelector('.token-expired-badge')).toBeNull();
+    expect(rows[3].textContent).not.toContain('到期');
+
+    // Revoking an expired token removes it cleanly after confirmation
+    confirmDialogMock.openConfirm.mockResolvedValueOnce(true);
+    await fixture.componentInstance.requestRevoke(expiredUtcToken);
+    fixture.detectChanges();
+
+    expect(confirmDialogMock.openConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tone: 'danger',
+        message: expect.stringContaining('Expired UTC Token'),
+      }),
+    );
+    expect(apiTokenServiceMock.revokeToken).toHaveBeenCalledWith('tok-expired-utc');
+    expect(fixture.componentInstance.activeTokens().map((t) => t.id)).toEqual([
+      'tok-expired-naive',
+      'tok-future',
+      'tok-never',
+    ]);
+  });
+
+  it('sends accurate future UTC expires_at ISO timestamps when selecting 30, 90, or 365 day expiry', async () => {
+    vi.useFakeTimers();
+    const baseTimeMs = Date.UTC(2026, 11, 30, 8, 0, 0);
+    vi.setSystemTime(new Date(baseTimeMs));
+
+    const fixture = TestBed.createComponent(PatManagementModalComponent);
+    fixture.detectChanges();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLButtonElement>('#ai-tab-pat')?.click();
+    fixture.detectChanges();
+
+    const selectEl = host.querySelector<HTMLSelectElement>('#pat-expiry-select')!;
+    const cmp = fixture.componentInstance;
+
+    for (const days of ['30', '90', '365'] as const) {
+      selectEl.value = days;
+      selectEl.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+
+      expect(cmp.expiryOption()).toBe(days);
+
+      cmp.nameControl.setValue(`Token ${days}d`);
+      await cmp.createToken();
+
+      const expectedIso = new Date(baseTimeMs + Number(days) * 24 * 60 * 60 * 1000).toISOString();
+      expect(apiTokenServiceMock.createToken).toHaveBeenLastCalledWith({
+        name: `Token ${days}d`,
+        scopes: ['assets:read', 'transactions:read', 'snapshots:read'],
+        expires_at: expectedIso,
+      });
+    }
+
+    // Switching back to 'never' omits expires_at
+    selectEl.value = 'never';
+    selectEl.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    cmp.nameControl.setValue('Token Never');
+    await cmp.createToken();
+
+    const lastPayload = apiTokenServiceMock.createToken.mock.calls.at(-1)?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(lastPayload['name']).toBe('Token Never');
+    expect('expires_at' in lastPayload).toBe(false);
+  });
+
+  it('supports keyboard roving tabindex across platform guide tabs', async () => {
+    const fixture = TestBed.createComponent(PatManagementModalComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('.platform-tab'));
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+
+    const focusSpy1 = vi.spyOn(tabs[1], 'focus');
+    tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true }));
+    fixture.detectChanges();
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(focusSpy1).toHaveBeenCalledTimes(1);
+
+    const focusSpyLast = vi.spyOn(tabs[tabs.length - 1], 'focus');
+    tabs[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', cancelable: true }));
+    fixture.detectChanges();
+    expect(tabs[tabs.length - 1].getAttribute('aria-selected')).toBe('true');
+    expect(focusSpyLast).toHaveBeenCalledTimes(1);
+
+    const focusSpy0 = vi.spyOn(tabs[0], 'focus');
+    tabs[tabs.length - 1].dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Home', cancelable: true }),
+    );
+    fixture.detectChanges();
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(focusSpy0).toHaveBeenCalledTimes(1);
   });
 });
