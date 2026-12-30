@@ -1111,3 +1111,189 @@ def test_schemas_reject_non_finite_floats_invalid_fx_and_bad_currencies() -> Non
     with pytest.raises(ValidationError):
         schemas.AssetUpdate(name="   ")
 
+
+def test_admin_user_status_rbac_and_self_protection_guards(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Cover PATCH /api/users/{uid}/status RBAC matrix and self-protection guards."""
+    from src.dependencies.auth import ALL_SCOPES, generate_personal_token
+
+    test_client, _app, session, engine = _build_isolated_client(
+        Settings(app_env="PROD", rate_limit_enabled=False)
+    )
+    try:
+        owner = models.User(
+            uid="uid-owner", email="owner@example.com", role=models.UserRole.OWNER
+        )
+        owner2 = models.User(
+            uid="uid-owner-2", email="owner2@example.com", role=models.UserRole.OWNER
+        )
+        admin = models.User(
+            uid="uid-admin", email="admin@example.com", role=models.UserRole.ADMIN
+        )
+        admin2 = models.User(
+            uid="uid-admin-2", email="admin2@example.com", role=models.UserRole.ADMIN
+        )
+        user = models.User(
+            uid="uid-user", email="user@example.com", role=models.UserRole.USER
+        )
+        session.add_all([owner, owner2, admin, admin2, user])
+        session.flush()
+
+        user_pat, user_prefix, user_hash = generate_personal_token()
+        session.add(
+            models.ApiToken(
+                user_id="uid-user",
+                name="user-pat",
+                token_prefix=user_prefix,
+                token_hash=user_hash,
+                scopes=list(ALL_SCOPES),
+            )
+        )
+        owner_pat, owner_prefix, owner_hash = generate_personal_token()
+        session.add(
+            models.ApiToken(
+                user_id="uid-owner",
+                name="owner-pat",
+                token_prefix=owner_prefix,
+                token_hash=owner_hash,
+                scopes=list(ALL_SCOPES),
+            )
+        )
+        session.commit()
+
+        def _verify_token(token: str) -> dict[str, str]:
+            mapping = {
+                "tok-owner": {"uid": "uid-owner", "email": "owner@example.com"},
+                "tok-admin": {"uid": "uid-admin", "email": "admin@example.com"},
+                "tok-user": {"uid": "uid-user", "email": "user@example.com"},
+            }
+            if token in mapping:
+                return mapping[token]
+            raise InvalidIdTokenError("bad")
+
+        monkeypatch.setattr(fb_auth, "verify_id_token", _verify_token)
+
+        owner_hdrs = {"Authorization": "Bearer tok-owner"}
+        admin_hdrs = {"Authorization": "Bearer tok-admin"}
+        user_hdrs = {"Authorization": "Bearer tok-user"}
+        user_pat_hdrs = {"Authorization": f"Bearer {user_pat}"}
+        owner_pat_hdrs = {"Authorization": f"Bearer {owner_pat}"}
+
+        # Verify is_active is included across GET /api/users/me, GET /api/users, role.
+        me_resp = test_client.get("/api/users/me", headers=owner_hdrs)
+        assert me_resp.status_code == 200
+        assert me_resp.json()["is_active"] is True
+
+        list_resp = test_client.get("/api/users", headers=owner_hdrs)
+        assert list_resp.status_code == 200
+        assert all("is_active" in item for item in list_resp.json())
+
+        # Self-protection guards (400) across status, role, and delete.
+        for hdrs, self_uid in ((owner_hdrs, "uid-owner"), (admin_hdrs, "uid-admin")):
+            assert (
+                test_client.patch(
+                    f"/api/users/{self_uid}/status",
+                    headers=hdrs,
+                    json={"is_active": False},
+                ).status_code
+                == 400
+            )
+            assert (
+                test_client.patch(
+                    f"/api/users/{self_uid}/role",
+                    headers=hdrs,
+                    json={"role": "USER"},
+                ).status_code
+                == 400
+            )
+        assert (
+            test_client.delete("/api/users/uid-owner", headers=owner_hdrs).status_code
+            == 400
+        )
+
+        # Regular USER and PAT are forbidden (403); unknown uid returns 404.
+        assert (
+            test_client.patch(
+                "/api/users/uid-admin/status",
+                headers=user_hdrs,
+                json={"is_active": False},
+            ).status_code
+            == 403
+        )
+        assert (
+            test_client.patch(
+                "/api/users/uid-user/status",
+                headers=owner_pat_hdrs,
+                json={"is_active": False},
+            ).status_code
+            == 403
+        )
+        assert (
+            test_client.patch(
+                "/api/users/uid-missing/status",
+                headers=owner_hdrs,
+                json={"is_active": False},
+            ).status_code
+            == 404
+        )
+
+        # ADMIN cannot deactivate/reactivate ADMIN or OWNER (403).
+        for target_uid in ("uid-admin-2", "uid-owner"):
+            assert (
+                test_client.patch(
+                    f"/api/users/{target_uid}/status",
+                    headers=admin_hdrs,
+                    json={"is_active": False},
+                ).status_code
+                == 403
+            )
+
+        # ADMIN can deactivate and reactivate a regular USER (200).
+        deact_user = test_client.patch(
+            "/api/users/uid-user/status",
+            headers=admin_hdrs,
+            json={"is_active": False},
+        )
+        assert deact_user.status_code == 200
+        assert deact_user.json()["is_active"] is False
+
+        # Deactivated user is rejected with 403 on Firebase and PAT auth.
+        assert (
+            test_client.get("/api/users/me", headers=user_hdrs).status_code == 403
+        )
+        assert (
+            test_client.get("/api/assets/", headers=user_pat_hdrs).status_code == 403
+        )
+
+        react_user = test_client.patch(
+            "/api/users/uid-user/status",
+            headers=admin_hdrs,
+            json={"is_active": True},
+        )
+        assert react_user.status_code == 200
+        assert react_user.json()["is_active"] is True
+        assert (
+            test_client.get("/api/users/me", headers=user_hdrs).status_code == 200
+        )
+
+        # OWNER can deactivate & reactivate USER, ADMIN, and another OWNER (200).
+        for target_uid in ("uid-user", "uid-admin-2", "uid-owner-2"):
+            off = test_client.patch(
+                f"/api/users/{target_uid}/status",
+                headers=owner_hdrs,
+                json={"is_active": False},
+            )
+            assert off.status_code == 200
+            assert off.json()["is_active"] is False
+
+            on = test_client.patch(
+                f"/api/users/{target_uid}/status",
+                headers=owner_hdrs,
+                json={"is_active": True},
+            )
+            assert on.status_code == 200
+            assert on.json()["is_active"] is True
+    finally:
+        _close_isolated_client(test_client, session, engine)
+

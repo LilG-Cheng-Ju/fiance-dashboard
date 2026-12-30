@@ -23,6 +23,7 @@ describe('AuthStore returnUrl navigation', () => {
     uid: 'uid-1',
     email: 'investor@example.com',
     role: UserRole.FRIEND,
+    is_active: true,
     created_at: '2026-01-01T00:00:00Z',
     has_seen_friend_code_prompt: true,
   };

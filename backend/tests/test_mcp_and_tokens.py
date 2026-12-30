@@ -1101,6 +1101,7 @@ def test_gpt_openapi_schema_new_mcp_tools_annotations_and_rate_limit(
             "/api/snapshots/capture-all",
             "/api/users",
             "/api/users/{uid}/role",
+            "/api/users/{uid}/status",
             "/api/users/me/mark-prompt-seen",
             "/api/friend-codes/redeem",
         ):
@@ -1117,6 +1118,7 @@ def test_gpt_openapi_schema_new_mcp_tools_annotations_and_rate_limit(
         schemas_dict = spec["components"]["schemas"]
         assert "ApiTokenCreate" not in schemas_dict
         assert "FriendCodeCreate" not in schemas_dict
+        assert "UserStatusUpdate" not in schemas_dict
 
         # 2. Mint a full-access PAT and verify 13 MCP tools + ToolAnnotations.
         user = UserService.create_user(

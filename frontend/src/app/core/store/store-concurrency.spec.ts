@@ -29,6 +29,7 @@ function makeUser(index: number): User {
     uid: `uid-${index}`,
     email: `user${index}@example.com`,
     role: UserRole.USER,
+    is_active: true,
     created_at: '2026-01-01T00:00:00Z',
   };
 }

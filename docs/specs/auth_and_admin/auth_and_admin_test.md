@@ -3,7 +3,7 @@
 - **Spec:** [auth_and_admin_spec.md](./auth_and_admin_spec.md)
 - **Automated Test Suites:**
   - Backend: `backend/tests/test_auth_and_idor.py`, `backend/tests/test_appsec.py`, `backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_oauth.py`
-  - Frontend: `frontend/src/app/core/guards/auth.guard.spec.ts`, `frontend/src/app/core/interceptors/auth.interceptor.spec.ts`, `frontend/src/app/core/services/auth.service.spec.ts`, `frontend/src/app/core/services/theme.service.spec.ts`, `frontend/src/app/core/store/auth.store.spec.ts`, `frontend/src/app/core/store/settings.store.spec.ts`, `frontend/src/app/core/store/store-concurrency.spec.ts`, `frontend/src/app/core/utils/return-url.utils.spec.ts`, `frontend/src/app/pages/login/login.spec.ts`, `frontend/src/app/pages/user-management/user-management.spec.ts`, `frontend/src/app/components/modals/settings-modal.spec.ts`, `frontend/src/app/components/modals/friend-code-prompt.spec.ts`, `frontend/src/app/components/widgets/user-menu.spec.ts`
+  - Frontend: `frontend/src/app/core/guards/auth.guard.spec.ts`, `frontend/src/app/core/guards/admin.guard.spec.ts`, `frontend/src/app/core/interceptors/auth.interceptor.spec.ts`, `frontend/src/app/core/services/auth.service.spec.ts`, `frontend/src/app/core/services/theme.service.spec.ts`, `frontend/src/app/core/store/auth.store.spec.ts`, `frontend/src/app/core/store/settings.store.spec.ts`, `frontend/src/app/core/store/store-concurrency.spec.ts`, `frontend/src/app/core/utils/return-url.utils.spec.ts`, `frontend/src/app/pages/login/login.spec.ts`, `frontend/src/app/pages/user-management/user-management.spec.ts`, `frontend/src/app/components/modals/settings-modal.spec.ts`, `frontend/src/app/components/modals/friend-code-prompt.spec.ts`, `frontend/src/app/components/widgets/user-menu.spec.ts`
 
 ## 1. Happy Path
 
@@ -12,10 +12,10 @@
   - **When:** Calling `GET /api/users/me` or `GET /api/assets/`.
   - **Then:** User row is provisioned with `OWNER` taking precedence over `ADMIN` (or `USER` otherwise) and returns `200`.
 
-- **`T-02` (`R-09`, `R-10`) — OWNER updates roles and deletes a non-self user with full FK cleanup** `[COVERED]` (`backend/tests/test_appsec.py`, `backend/tests/test_oauth.py`)
-  - **Given:** An authenticated `OWNER` and a target user owning assets, transactions, snapshots, PATs, OAuth grants, and a redeemed `FriendCode`.
-  - **When:** `OWNER` calls `PATCH /api/users/{uid}/role` and later `DELETE /api/users/{uid}`.
-  - **Then:** Role updates (`200`); deletion returns `204`, deletes dependent records under SQLite FK enforcement, nulls `FriendCode.used_by_uid`, and cleans OAuth rows.
+- **`T-02` (`R-09`, `R-10`) — `OWNER`/`ADMIN` update roles/status (excluded from `/gpt-openapi.json`) and `OWNER` deletes a non-self user with full FK cleanup** `[COVERED]` (`backend/tests/test_appsec.py`, `backend/tests/test_oauth.py`, `backend/tests/test_mcp_and_tokens.py`)
+  - **Given:** An authenticated `OWNER`/`ADMIN` and target users owning assets, transactions, snapshots, PATs, OAuth grants, and a redeemed `FriendCode`.
+  - **When:** Calling `PATCH /api/users/{uid}/role`, `PATCH /api/users/{uid}/status` (`is_active=False/True`), `GET /gpt-openapi.json`, and `DELETE /api/users/{uid}`.
+  - **Then:** Role and status update (`200`, returning `is_active` across `/me` and `/api/users`), `/gpt-openapi.json` excludes `/api/users/{uid}/status` and prunes `UserStatusUpdate`, and deletion returns `204` with full FK/OAuth cleanup.
 
 - **`T-03` (`R-11`) — Standard `USER` redeems an unused friend code and upgrades to `FRIEND`** `[MISSING TEST]`
   - **Given:** An active `USER` with an interactive Firebase session and an unused `FriendCode`.
@@ -37,10 +37,10 @@
   - **When:** Auth completes with a safe `returnUrl`, or theme/settings controls are toggled.
   - **Then:** Navigates to safe `returnUrl`, persists `growpilot.theme` / `app_settings`, syncs `dataset['theme']` / `dataset['market']` / `<meta name="theme-color">`, and migrates legacy `app_settings.theme`.
 
-- **`T-07` (`R-09`) — Admin User Management UI pagination, filtering, and confirm-gated mutations** `[COVERED]` (`frontend/src/app/pages/user-management/user-management.spec.ts`, `store-concurrency.spec.ts`)
-  - **Given:** `UserManagementComponent` loaded by `OWNER` or `ADMIN`.
-  - **When:** Loading >200 users, filtering by search/role, or confirming role change / delete via `ConfirmDialogService`.
-  - **Then:** Fetches 200-item batches sequentially, applies `canEdit` rules (`OWNER` vs `ADMIN`), and only invokes API mutations after modal confirmation.
+- **`T-07` (`R-09`) — Admin User Management UI pagination, filtering, active/deactivated badges, confirm-gated mutations, and `ToastService` error feedback** `[COVERED]` (`frontend/src/app/pages/user-management/user-management.spec.ts`, `store-concurrency.spec.ts`)
+  - **Given:** `UserManagementComponent` loaded by `OWNER` or `ADMIN` with active and deactivated users.
+  - **When:** Loading >200 users, filtering by search/role, confirming or cancelling role change / deactivate / reactivate / delete via `ConfirmDialogService`, or encountering mutation API failures.
+  - **Then:** Fetches 200-item batches sequentially, renders `啟用中` / `已停用` status badges, enforces `OWNER` vs `ADMIN` and self-protection rules (`canEdit` / `canToggleStatus`), only invokes API mutations after modal confirmation, and surfaces failures via `ToastService` without corrupting state.
 
 ## 2. Edge Cases & Boundaries
 
@@ -64,10 +64,10 @@
   - **When:** Evaluated by `isSafeReturnUrl` / `loginGuard` / `AuthStore` / `FriendCodePromptComponent`.
   - **Then:** Unsafe URLs are rejected and fall back to `/dashboard`; safe `/oauth/consent?...` is preserved.
 
-- **`T-12` (`R-09`) — `adminGuard` waits for `AuthStore.initialized()` on hard reload and redirects non-admins** `[MISSING TEST]`
-  - **Given:** Direct navigation to `/admin/users` before `/api/users/me` finishes loading.
+- **`T-12` (`R-09`) — `adminGuard` waits for `AuthStore.initialized()` on hard reload and redirects non-admins** `[COVERED]` (`frontend/src/app/core/guards/admin.guard.spec.ts`)
+  - **Given:** Direct navigation to `/admin/users` either after initialization or before `/api/users/me` finishes loading.
   - **When:** `adminGuard` activates.
-  - **Then:** Waits until `authStore.initialized()` becomes `true`, allowing `ADMIN`/`OWNER` and redirecting `USER`/`FRIEND`/`PAID` to `/dashboard`.
+  - **Then:** Immediately allows `ADMIN`/`OWNER` or redirects non-admins when initialized; on hard reload waits until `authStore.initialized()` becomes `true` before allowing `ADMIN`/`OWNER` or redirecting non-admins/unauthenticated callers to `/dashboard`.
 
 ## 3. Failure Modes & Security
 
@@ -76,25 +76,25 @@
   - **When:** Requesting protected `/api/*` endpoints.
   - **Then:** Rejected with `401` (never `500`, never falling through `fd_*` to Firebase).
 
-- **`T-14` (`R-02`) — `DEV_USER_ID` bypass rejected when `APP_ENV=PROD`** `[MISSING TEST]`
+- **`T-14` (`R-02`) — `DEV_USER_ID` bypass rejected when `APP_ENV=PROD`** `[COVERED]` (`backend/tests/test_auth_and_idor.py`)
   - **Given:** `APP_ENV="PROD"` with `DEV_USER_ID="dev-local-user"` configured.
   - **When:** Sending `Authorization: Bearer dev-local-user`.
-  - **Then:** `DEV` bypass is skipped and request fails with `401` via Firebase verification.
+  - **Then:** `DEV` bypass is skipped and request fails with `401` via Firebase verification without provisioning a user.
 
-- **`T-15` (`R-03`, `R-10`) — Inactive user rejected across auth methods and OAuth grants revoked on deactivation** `[COVERED]` (`backend/tests/test_auth_and_idor.py`, `backend/tests/test_oauth.py` — Firebase/PAT/DEV covered; `fd_oat_*` direct inactive-user check `[MISSING TEST]`)
-  - **Given:** A `User` with `is_active = False` (or transitioned `True -> False` via `UserService.update_user`).
-  - **When:** Authenticating via Firebase, PAT, DEV, or OAuth token.
-  - **Then:** Returns `403` (`"User account is inactive"`), and deactivation revokes existing OAuth grants.
+- **`T-15` (`R-03`, `R-10`) — Inactive user rejected across all 4 auth methods (`FIREBASE`, `PAT`, `DEV`, `OAUTH`) and OAuth grants revoked on HTTP deactivation** `[COVERED]` (`backend/tests/test_auth_and_idor.py`, `backend/tests/test_appsec.py`, `backend/tests/test_oauth.py`)
+  - **Given:** A `User` with `is_active = False` or transitioned `True -> False` via `PATCH /api/users/{uid}/status` / `UserService.update_user`.
+  - **When:** Authenticating via Firebase, PAT (`fd_pat_*`), DEV, or direct unrevoked OAuth (`fd_oat_*`), and inspecting OAuth grants after HTTP deactivation.
+  - **Then:** All 4 auth paths return `403` (`"User account is inactive"`), and HTTP deactivation revokes existing OAuth grants (blocking `fd_oat_*` / `fd_ort_*`).
 
 - **`T-16` (`R-04`) — PAT and OAuth tokens blocked from all human-only and admin endpoints; scope enforcement enforced** `[COVERED]` (`backend/tests/test_appsec.py`, `backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_oauth.py`)
   - **Given:** An `OWNER`-owned PAT or OAuth access token.
-  - **When:** Calling `/api/users`, `PATCH /api/users/{uid}/role`, `DELETE /api/users/{uid}`, `/api/users/me/mark-prompt-seen`, `/api/friend-codes/redeem`, `/api/admin/friend-codes`, or a financial route lacking its required scope.
+  - **When:** Calling `/api/users`, `PATCH /api/users/{uid}/role`, `PATCH /api/users/{uid}/status`, `DELETE /api/users/{uid}`, `/api/users/me/mark-prompt-seen`, `/api/friend-codes/redeem`, `/api/admin/friend-codes`, or a financial route lacking its required scope.
   - **Then:** All return `403`.
 
-- **`T-17` (`R-05`, `R-06`, `R-09`) — Anti-IDOR isolation, email-collision `409`, and admin escalation / self-mutation prevention** `[COVERED]` (`backend/tests/test_auth_and_idor.py`, `backend/tests/test_appsec.py` — cross-user `404`, email-collision `409`, and `ADMIN` escalation `403` covered; self-role-change `400` and self-delete `400` `[MISSING TEST]`)
-  - **Given:** Cross-user resource IDs, a new `uid` claiming an existing user's email, an `ADMIN` attempting to assign/modify `ADMIN`/`OWNER` or change own role, or `OWNER` attempting self-delete.
+- **`T-17` (`R-05`, `R-06`, `R-09`) — Anti-IDOR isolation, email-collision `409`, and admin escalation / self-mutation prevention (`role`, `status`, `delete`)** `[COVERED]` (`backend/tests/test_auth_and_idor.py`, `backend/tests/test_appsec.py`)
+  - **Given:** Cross-user resource IDs, a new `uid` claiming an existing user's email, an `ADMIN` attempting to assign/modify `ADMIN`/`OWNER` role or status or change own role/status, `OWNER` attempting self-status/self-delete, or unknown `uid` on `PATCH /api/users/{uid}/status`.
   - **When:** Invoking the respective endpoints.
-  - **Then:** Cross-user returns `404`; email collision returns `409`; escalation returns `403`; self-role-change and self-delete return `400`.
+  - **Then:** Cross-user and unknown `uid` return `404`; email collision returns `409`; `ADMIN` escalation on `ADMIN`/`OWNER` returns `403`; self-role-change, self-status-change, and self-delete return `400`.
 
 - **`T-18` (`R-13`) — `authInterceptor` attaches Bearer tokens only to trusted private `/api/*` origins** `[COVERED]` (`frontend/src/app/core/interceptors/auth.interceptor.spec.ts`)
   - **Given:** Requests to trusted `/api/assets/`, public `/api/market/stock/AAPL`, cross-origin URLs, or requests with an explicit `Authorization` header.

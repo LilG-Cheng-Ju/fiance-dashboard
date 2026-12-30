@@ -107,6 +107,46 @@ def update_user_role(
     return updated_user
 
 
+@router.patch("/{uid}/status", response_model=schemas.UserRead)
+def update_user_status(
+    uid: str,
+    status_update: schemas.UserStatusUpdate,
+    db: Annotated[Session, Depends(database.get_db)],
+    current_user: Annotated[models.User, Depends(require_admin_user)],
+) -> models.User:
+    """[Admin/Owner] Activate or deactivate a target user account."""
+    if uid == current_user.uid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot change your own active status",
+        )
+
+    target_user = user_service.UserService.get_user(db, uid)
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+
+    privileged_roles = {models.UserRole.OWNER, models.UserRole.ADMIN}
+    if (
+        target_user.role in privileged_roles
+        and current_user.role != models.UserRole.OWNER
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only OWNER can modify ADMIN or OWNER users",
+        )
+
+    updated_user = user_service.UserService.update_user(
+        db, uid, {"is_active": status_update.is_active}
+    )
+    if not updated_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+    return updated_user
+
+
 @router.post("/me/mark-prompt-seen", response_model=schemas.UserRead)
 def mark_prompt_as_seen(
     db: Annotated[Session, Depends(database.get_db)],

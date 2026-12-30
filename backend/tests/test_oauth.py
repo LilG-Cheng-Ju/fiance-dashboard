@@ -788,6 +788,7 @@ def test_human_only_route_matrix_token_prefix_rejection_and_idor(
             ("DELETE", "/api/tokens/some-id", None),
             ("GET", "/api/users", None),
             ("PATCH", "/api/users/uid-victim/role", {"role": "ADMIN"}),
+            ("PATCH", "/api/users/uid-victim/status", {"is_active": False}),
             ("DELETE", "/api/users/uid-victim", None),
             ("POST", "/api/users/me/mark-prompt-seen", None),
             ("POST", "/api/friend-codes/redeem", {"code": "G-FRIEND-1234"}),
@@ -1249,3 +1250,120 @@ def test_mcp_omits_server_info_icons_when_public_base_url_unset() -> None:
         assert not server_info.get("icons")
     finally:
         _close_client(client, session, engine)
+
+
+def test_admin_status_deactivation_revokes_oauth_and_inactive_oat_returns_403(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PATCH /api/users/{uid}/status revokes OAuth grants; unrevoked OAT gets 403."""
+    client, _app, session, engine = _build_client(
+        Settings(
+            app_env="PROD",
+            public_base_url=PUBLIC_ORIGIN,
+            frontend_base_url=FRONTEND_ORIGIN,
+            rate_limit_enabled=False,
+        )
+    )
+    try:
+        owner = models.User(
+            uid="uid-owner", email="owner@example.com", role=models.UserRole.OWNER
+        )
+        member = models.User(
+            uid="uid-member", email="member@example.com", role=models.UserRole.USER
+        )
+        session.add_all([owner, member])
+        session.commit()
+
+        def _verify_fb(token: str) -> dict[str, str]:
+            if token == "fb-owner":
+                return {"uid": "uid-owner", "email": "owner@example.com"}
+            if token == "fb-member":
+                return {"uid": "uid-member", "email": "member@example.com"}
+            raise InvalidIdTokenError("bad")
+
+        monkeypatch.setattr(fb_auth, "verify_id_token", _verify_fb)
+        owner_fb = {"Authorization": "Bearer fb-owner"}
+        member_fb = {"Authorization": "Bearer fb-member"}
+
+        # 1. Mint OAuth tokens for member, then deactivate via admin HTTP endpoint.
+        dcr_cid, tok_data = _complete_dcr_pkce_flow(client, member_fb)
+        member_at = tok_data["access_token"]
+        member_rt = tok_data["refresh_token"]
+        assert (
+            client.get(
+                "/api/assets/", headers={"Authorization": f"Bearer {member_at}"}
+            ).status_code
+            == 200
+        )
+
+        deact = client.patch(
+            "/api/users/uid-member/status",
+            headers=owner_fb,
+            json={"is_active": False},
+        )
+        assert deact.status_code == 200
+        assert deact.json()["is_active"] is False
+
+        grants: list[Any] = list(
+            session.scalars(
+                select(models.OAuthGrant).where(
+                    models.OAuthGrant.user_id == "uid-member"
+                )
+            ).all()
+        )
+        assert grants and all(g.revoked_at is not None for g in grants)
+        assert (
+            client.get(
+                "/api/assets/", headers={"Authorization": f"Bearer {member_at}"}
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                "/oauth/token",
+                data={
+                    "grant_type": "refresh_token",
+                    "client_id": dcr_cid,
+                    "refresh_token": member_rt,
+                },
+            ).status_code
+            == 400
+        )
+
+        # 2. Reactivate member, mint fresh OAuth token, then flip is_active=False
+        # directly in DB (leaving token unrevoked) to verify _verify_oauth 403 gate.
+        react = client.patch(
+            "/api/users/uid-member/status",
+            headers=owner_fb,
+            json={"is_active": True},
+        )
+        assert react.status_code == 200
+        assert react.json()["is_active"] is True
+
+        _cid2, tok_data2 = _complete_dcr_pkce_flow(client, member_fb)
+        fresh_at = tok_data2["access_token"]
+        assert (
+            client.get(
+                "/api/users/me", headers={"Authorization": f"Bearer {fresh_at}"}
+            ).status_code
+            == 200
+        )
+
+        member_row = session.get(models.User, "uid-member")
+        assert member_row is not None
+        member_row.is_active = False
+        session.commit()
+
+        blocked_assets = client.get(
+            "/api/assets/", headers={"Authorization": f"Bearer {fresh_at}"}
+        )
+        assert blocked_assets.status_code == 403
+        assert "inactive" in blocked_assets.json()["detail"].lower()
+
+        blocked_me = client.get(
+            "/api/users/me", headers={"Authorization": f"Bearer {fresh_at}"}
+        )
+        assert blocked_me.status_code == 403
+    finally:
+        _close_client(client, session, engine)
+

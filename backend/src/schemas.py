@@ -333,6 +333,12 @@ class UserRoleUpdate(BaseModel):
     role: models.UserRole
 
 
+class UserStatusUpdate(BaseModel):
+    """Admin payload for activating or deactivating a user account."""
+
+    is_active: bool
+
+
 class FriendCodeRedeem(BaseModel):
     """Payload for redeeming a friend invite code."""
 

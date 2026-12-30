@@ -136,9 +136,7 @@
               }
             </button>
           </th>
-          @if (authStore.isOwner()) {
-            <th scope="col" class="action-col"><span class="sr-only">操作</span></th>
-          }
+          <th scope="col" class="action-col"><span class="sr-only">操作</span></th>
         </tr>
       </thead>
       <tbody>
@@ -158,14 +156,12 @@
               <td><div class="skeleton skeleton-pill"></div></td>
               <td><div class="skeleton skeleton-date"></div></td>
               <td><div class="skeleton skeleton-date"></div></td>
-              @if (authStore.isOwner()) {
-                <td class="action-col"><div class="skeleton skeleton-icon"></div></td>
-              }
+              <td class="action-col"><div class="skeleton skeleton-icon"></div></td>
             </tr>
           }
         } @else if (store.users().length === 0) {
           <tr>
-            <td [attr.colspan]="authStore.isOwner() ? 6 : 5" class="empty-cell">
+            <td colspan="6" class="empty-cell">
               <div class="empty-state table-empty">
                 <h2 class="empty-title">找不到符合條件的使用者</h2>
                 <p class="empty-desc">請嘗試調整搜尋關鍵字或角色篩選條件。</p>
@@ -179,7 +175,7 @@
           </tr>
         } @else {
           @for (user of store.users(); track user.uid) {
-            <tr>
+            <tr [class.is-deactivated]="!user.is_active">
               <td>
                 <div class="user-cell">
                   <div class="avatar" aria-hidden="true">{{ user.email.charAt(0).toUpperCase() }}</div>
@@ -241,7 +237,7 @@
               </td>
 
               <td>
-                @let status = getUserStatus(user.last_login_at, user.created_at);
+                @let status = getUserStatus(user);
                 <span class="status-badge" [class]="status.key">
                   <span class="dot" aria-hidden="true"></span>
                   <span>{{ status.label }}</span>
@@ -253,9 +249,25 @@
                 {{ user.last_login_at ? (user.last_login_at | date: 'yyyy/MM/dd HH:mm') : '尚未登入' }}
               </td>
 
-              @if (authStore.isOwner()) {
-                <td class="action-col">
-                  @if (!isMe(user.uid)) {
+              <td class="action-col">
+                <div class="action-buttons">
+                  @if (canToggleStatus(user)) {
+                    <button
+                      type="button"
+                      class="btn-icon-xs status-toggle"
+                      [class.deactivate]="user.is_active"
+                      [class.reactivate]="!user.is_active"
+                      [disabled]="store.updatingStatusUid() === user.uid"
+                      (click)="onToggleUserStatus(user)"
+                      [title]="(user.is_active ? '停用帳號 ' : '重新啟用帳號 ') + user.email"
+                      [attr.aria-label]="(user.is_active ? '停用帳號 ' : '重新啟用帳號 ') + user.email"
+                    >
+                      <span class="material-symbols-rounded" aria-hidden="true">
+                        {{ user.is_active ? 'person_off' : 'person_check' }}
+                      </span>
+                    </button>
+                  }
+                  @if (authStore.isOwner() && !isMe(user.uid)) {
                     <button
                       type="button"
                       class="btn-icon-xs delete"
@@ -266,8 +278,8 @@
                       <span class="material-symbols-rounded" aria-hidden="true">delete</span>
                     </button>
                   }
-                </td>
-              }
+                </div>
+              </td>
             </tr>
           }
         }
