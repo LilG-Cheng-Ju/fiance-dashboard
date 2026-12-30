@@ -17,7 +17,7 @@
     "@angular/compiler": "^22.3.0",
     "@angular/core": "^22.3.0",
     "@angular/forms": "^22.3.0",
-    "@angular/platform-browser": "^22.3.0",
+    "@angular/platform-browser": "^22.3.3",
     "@angular/router": "^22.3.0",
     "@angular/service-worker": "^22.3.0",
     "@ngrx/operators": "^22.0.1",
