@@ -61,7 +61,7 @@
 
     @if (showPnl() && asset().unrealizedPnl !== undefined) {
       <div class="stat-item">
-        <div class="stat-label">{{ isCashLike() ? '匯差損益' : '帳面損益 (價差)' }}</div>
+        <div class="stat-label">{{ unrealizedPnlLabel() }}</div>
         @if (effectivePrivacyMode()) {
           <div class="stat-val muted">已隱藏</div>
         } @else if (asset().unrealizedPnl === null) {
@@ -81,7 +81,7 @@
 
       @if (asset().totalPnl !== undefined && !isCashLike() && isForeign()) {
         <div class="stat-item">
-          <div class="stat-label">總損益 (含匯差)</div>
+          <div class="stat-label">{{ totalPnlLabel() }}</div>
           @if (effectivePrivacyMode()) {
             <div class="stat-val muted">已隱藏</div>
           } @else {

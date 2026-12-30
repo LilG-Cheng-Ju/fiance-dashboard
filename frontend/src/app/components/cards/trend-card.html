@@ -1,7 +1,18 @@
 <div class="card" [class.collapsed]="collapsed()">
   <div class="card-header">
     <div class="header-top">
-      <h3>資產趨勢</h3>
+      <div class="title-group">
+        <h3>資產趨勢</h3>
+        @if (isNonTwdBaseCurrency()) {
+          <span class="currency-badge notice" role="note">
+            歷史快照固定以 <span class="currency-code">{{ snapshotCurrency }}</span> 計價
+          </span>
+        } @else {
+          <span class="currency-badge">
+            <span class="currency-code">{{ snapshotCurrency }}</span>
+          </span>
+        }
+      </div>
 
       <button
         type="button"
@@ -40,7 +51,7 @@
           [dates]="dates()"
           [series]="series()"
           [isLoading]="isLoading()"
-          [baseCurrency]="settingsStore.baseCurrency()"
+          [baseCurrency]="snapshotCurrency"
           [privacyMode]="settingsStore.privacyMode()"
         >
         </app-trend-chart>

@@ -22,10 +22,10 @@
   - **When:** Calling `POST /api/snapshots/capture-all`.
   - **Then:** Returns `200` with `total=2, succeeded=1, failed=1` (user C skipped), user A persisted, user B rolled back, and no UID/traceback leaked.
 
-- **`T-04` (`R-06`, `R-07`) — Frontend trend chart utilities, `TrendChartComponent`, `TrendCardComponent`, `AllocationPieComponent`, and `WidgetCollectionComponent` render with theme tokens and privacy masking** `[COVERED]` (`snapshot-chart.utils.spec.ts`, `chart-tokens.utils.spec.ts`, `trend-chart.spec.ts`, `trend-card.spec.ts`, `allocation-pie.spec.ts`, `widget-collection.spec.ts`)
-  - **Given:** Snapshot series, light/dark CSS tokens, and asset allocations with `privacyMode` toggled.
-  - **When:** Rendering charts, toggling accessible data tables, and switching theme.
-  - **Then:** Smart ranges, 6-series cap, dual Y-axis for debt, privacy masking (`****` / `'已隱藏'` / `'金額已隱藏'`), and reactive theme colors match spec.
+- **`T-04` (`R-06`, `R-07`) — Frontend trend chart utilities, `TrendChartComponent`, `TrendCardComponent`, `AllocationPieComponent`, and `WidgetCollectionComponent` render with theme tokens, canonical `TWD` snapshot lock, and privacy masking** `[COVERED]` (`snapshot-chart.utils.spec.ts`, `chart-tokens.utils.spec.ts`, `trend-chart.spec.ts`, `trend-card.spec.ts`, `allocation-pie.spec.ts`, `widget-collection.spec.ts`)
+  - **Given:** Snapshot series, light/dark CSS tokens, non-`TWD` `SettingsStore.baseCurrency` (`USD`), and asset allocations with `privacyMode` toggled.
+  - **When:** Rendering charts, switching `baseCurrency`, toggling accessible data tables, and switching theme.
+  - **Then:** Smart ranges, 6-series cap, dual Y-axis for debt, canonical `TWD` snapshot formatting and explicit non-`TWD` notice badge (`歷史快照固定以 TWD 計價`), privacy masking (`****` / `'已隱藏'` / `'金額已隱藏'`), and reactive theme colors match spec.
 
 ## 2. Edge Cases & Boundaries
 
