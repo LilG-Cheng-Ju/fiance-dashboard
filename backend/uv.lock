@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
@@ -455,7 +455,7 @@ wheels = [
 
 [[package]]
 name = "fastapi"
-version = "0.165.2"
+version = "0.169.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -466,9 +466,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a4/c9/de721ad29209ed50c8a364d119462c02ff49e53c9116f31586f2b8443766/fastapi-0.165.2.tar.gz", hash = "sha256:ffafd88c235d7b710f37f4192ad1cb66ec893ca58dc4af7df7d40914ea703f16", size = 558982, upload-time = "2026-12-05T12:53:15.935Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d0/4b/0647f8c32f07385635943722f6310d88e3c9d8a0a3a8201867ed5791ae56/fastapi-0.169.0.tar.gz", hash = "sha256:570fb89e968688a9e7714eb7b193f9c6b069c6339f2bce15f6864c97bd40eb87", size = 579038, upload-time = "2026-12-27T12:55:15.468Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/8b/384714796410f3b953ecd5487ba70d0df8ee5dd9021dd9165e598f962e16/fastapi-0.165.2-py3-none-any.whl", hash = "sha256:152bb705f68001b485d84082cd542b33629515ec6c17038e4bc868581de8a8c1", size = 160295, upload-time = "2026-12-05T12:53:14.663Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/70/ce4b0fbad7e319ceb5e92649f6effb4bb18cbaf2490481377d5d5fc0897d/fastapi-0.169.0-py3-none-any.whl", hash = "sha256:c612853cb48e34377e462428547401d35ed688141ee16ad574d84bf66db5cfa2", size = 169844, upload-time = "2026-12-27T12:55:13.365Z" },
 ]
 
 [[package]]
@@ -569,8 +569,8 @@ wheels = [
 
 [package.optional-dependencies]
 grpc = [
-    { name = "grpcio", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
-    { name = "grpcio-status", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
+    { name = "grpcio" },
+    { name = "grpcio-status" },
 ]
 
 [[package]]
@@ -604,12 +604,12 @@ name = "google-cloud-firestore"
 version = "2.34.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "google-api-core", extra = ["grpc"], marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
-    { name = "google-auth", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
-    { name = "google-cloud-core", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
-    { name = "grpcio", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
-    { name = "proto-plus", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
-    { name = "protobuf", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
+    { name = "google-api-core", extra = ["grpc"] },
+    { name = "google-auth" },
+    { name = "google-cloud-core" },
+    { name = "grpcio" },
+    { name = "proto-plus" },
+    { name = "protobuf" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/fd/dc/0c82610b5c7538a4c67e0db44908af363c31304aed4df5edb8baad5ce21c/google_cloud_firestore-2.34.2.tar.gz", hash = "sha256:22cea1fe9fbc772ab6d329be97f37e1873de9fe0dbde37732c172ca114c6e1b1", size = 676823, upload-time = "2026-12-03T23:24:37.701Z" }
 wheels = [
@@ -757,7 +757,7 @@ name = "grpcio"
 version = "1.86.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/77/64/2214f0af4d25a57e73a65cc98d6a0148a784aef0c6697030a7ac9f609ac6/grpcio-1.86.0.tar.gz", hash = "sha256:2abff0d9fc4ddf18b9cc5ad9c6464065eadd8166dbf752ca8321f69932173975", size = 14358146, upload-time = "2026-11-30T12:20:46.922Z" }
 wheels = [
@@ -808,9 +808,9 @@ name = "grpcio-status"
 version = "1.86.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "googleapis-common-protos", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
-    { name = "grpcio", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
-    { name = "protobuf", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
+    { name = "googleapis-common-protos" },
+    { name = "grpcio" },
+    { name = "protobuf" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/40/cd/82e028799f8e0b2ed686b164780cdbb65aab9669e2143e694db0a4b5180e/grpcio_status-1.86.0.tar.gz", hash = "sha256:a7d261bb492c9a27ba6b9e2eacaade019e7420b16c4bf8bf26ad1235e786bc60", size = 14501, upload-time = "2026-11-30T12:24:59.422Z" }
 wheels = [
@@ -866,8 +866,8 @@ name = "httpcore2"
 version = "2.18.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "sys_platform != 'emscripten'" },
-    { name = "truststore", marker = "sys_platform != 'emscripten'" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/05/38/48d4836fd8711f0ab56f33a4018dcd1a3bea4ba783780c8750f4c2ecbd62/httpcore2-2.18.0.tar.gz", hash = "sha256:b1214ec379c7f96d8c7c587fb4d7fe13489c399899705c2f2d99a1a1051d3e18", size = 72522, upload-time = "2026-12-04T11:08:49.627Z" }
 wheels = [
@@ -1065,7 +1065,7 @@ name = "librt"
 version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mypy-extensions", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
+    { name = "mypy-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ed/82/9b31a8cd0fe33fde43132f43d2dab766976afc0d3d0763ea6082c4385b22/librt-0.17.0.tar.gz", hash = "sha256:fd18d1f708f78577556a7d76505048b9e3ad6ff61b8d9c91616a5a3f1e6c770b", size = 240190, upload-time = "2026-11-19T14:10:49.327Z" }
 wheels = [
