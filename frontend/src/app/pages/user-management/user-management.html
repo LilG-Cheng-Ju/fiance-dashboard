@@ -41,62 +41,62 @@
           (input)="onSearch($event)"
         />
       </div>
+
+      <button type="button" class="btn-primary friend-code-btn" (click)="openFriendCodeModal()">
+        <span class="material-symbols-rounded" aria-hidden="true">card_membership</span>
+        <span>管理序號</span>
+      </button>
     </div>
   </header>
 
-  <div class="page-controls">
-    <button type="button" class="btn-primary" (click)="openFriendCodeModal()">
-      <span class="material-symbols-rounded" aria-hidden="true">card_membership</span>
-      <span>管理序號</span>
-    </button>
-  </div>
-
-  <div class="filter-tabs" role="group" aria-label="依角色篩選">
-    <button
-      type="button"
-      class="tab"
-      [class.active]="store.filterRole() === null"
-      [attr.aria-pressed]="store.filterRole() === null"
-      (click)="store.setFilterRole(null)"
-    >
-      全部使用者
-    </button>
-    <button
-      type="button"
-      class="tab"
-      [class.active]="store.filterRole() === UserRole.ADMIN"
-      [attr.aria-pressed]="store.filterRole() === UserRole.ADMIN"
-      (click)="store.setFilterRole(UserRole.ADMIN)"
-    >
-      管理員
-    </button>
-    <button
-      type="button"
-      class="tab"
-      [class.active]="store.filterRole() === UserRole.FRIEND"
-      [attr.aria-pressed]="store.filterRole() === UserRole.FRIEND"
-      (click)="store.setFilterRole(UserRole.FRIEND)"
-    >
-      小G之友
-    </button>
-    <button
-      type="button"
-      class="tab"
-      [class.active]="store.filterRole() === UserRole.PAID"
-      [attr.aria-pressed]="store.filterRole() === UserRole.PAID"
-      (click)="store.setFilterRole(UserRole.PAID)"
-    >
-      進階會員
-    </button>
-    <button
-      type="button"
-      class="tab"
-      [class.active]="store.filterRole() === UserRole.USER"
-      [attr.aria-pressed]="store.filterRole() === UserRole.USER"
-      (click)="store.setFilterRole(UserRole.USER)"
-    >
-      一般會員
-    </button>
+  <div class="filter-tabs-wrap">
+    <div class="filter-tabs" role="group" aria-label="依角色篩選">
+      <button
+        type="button"
+        class="tab"
+        [class.active]="store.filterRole() === null"
+        [attr.aria-pressed]="store.filterRole() === null"
+        (click)="store.setFilterRole(null)"
+      >
+        全部使用者
+      </button>
+      <button
+        type="button"
+        class="tab"
+        [class.active]="store.filterRole() === UserRole.ADMIN"
+        [attr.aria-pressed]="store.filterRole() === UserRole.ADMIN"
+        (click)="store.setFilterRole(UserRole.ADMIN)"
+      >
+        管理員
+      </button>
+      <button
+        type="button"
+        class="tab"
+        [class.active]="store.filterRole() === UserRole.FRIEND"
+        [attr.aria-pressed]="store.filterRole() === UserRole.FRIEND"
+        (click)="store.setFilterRole(UserRole.FRIEND)"
+      >
+        小G之友
+      </button>
+      <button
+        type="button"
+        class="tab"
+        [class.active]="store.filterRole() === UserRole.PAID"
+        [attr.aria-pressed]="store.filterRole() === UserRole.PAID"
+        (click)="store.setFilterRole(UserRole.PAID)"
+      >
+        進階會員
+      </button>
+      <button
+        type="button"
+        class="tab"
+        [class.active]="store.filterRole() === UserRole.USER"
+        [attr.aria-pressed]="store.filterRole() === UserRole.USER"
+        (click)="store.setFilterRole(UserRole.USER)"
+      >
+        一般會員
+      </button>
+    </div>
   </div>
 
   <div class="table-container">
@@ -142,25 +142,25 @@
       <tbody>
         @if (store.loading()) {
           @for (row of [1, 2, 3, 4, 5]; track row) {
-            <tr class="skeleton-row">
-              <td>
+            <tr class="skeleton-row card-row">
+              <td class="cell-user">
                 <div class="user-cell">
-                  <div class="skeleton skeleton-avatar"></div>
+                  <div class="skeleton avatar"></div>
                   <div class="info">
-                    <div class="skeleton skeleton-email"></div>
-                    <div class="skeleton skeleton-uid"></div>
+                    <div class="skeleton sk-email"></div>
+                    <div class="skeleton sk-uid"></div>
                   </div>
                 </div>
               </td>
-              <td><div class="skeleton skeleton-pill"></div></td>
-              <td><div class="skeleton skeleton-pill"></div></td>
-              <td><div class="skeleton skeleton-date"></div></td>
-              <td><div class="skeleton skeleton-date"></div></td>
-              <td class="action-col"><div class="skeleton skeleton-icon"></div></td>
+              <td class="cell-role"><div class="skeleton sk-pill"></div></td>
+              <td class="cell-status"><div class="skeleton sk-pill"></div></td>
+              <td class="cell-created"><div class="skeleton sk-date"></div></td>
+              <td class="cell-login"><div class="skeleton sk-date"></div></td>
+              <td class="action-col"><div class="skeleton sk-icon"></div></td>
             </tr>
           }
         } @else if (store.users().length === 0) {
-          <tr>
+          <tr class="empty-row">
             <td colspan="6" class="empty-cell">
               <div class="empty-state table-empty">
                 <h2 class="empty-title">找不到符合條件的使用者</h2>
@@ -175,32 +175,38 @@
           </tr>
         } @else {
           @for (user of store.users(); track user.uid) {
-            <tr [class.is-deactivated]="!user.is_active">
-              <td>
+            <tr
+              class="user-row card-row"
+              [class.is-deactivated]="!user.is_active"
+              [class.is-editing]="editingUid() === user.uid"
+            >
+              <td class="cell-user">
                 <div class="user-cell">
                   <div class="avatar" aria-hidden="true">{{ user.email.charAt(0).toUpperCase() }}</div>
                   <div class="info">
-                    <span class="email">{{ user.email }}</span>
+                    <div class="identity-row">
+                      <span class="email">{{ user.email }}</span>
+                      @if (isMe(user.uid)) {
+                        <span class="badge me-badge">目前帳號</span>
+                      }
+                    </div>
                     <span class="uid tabular-nums">ID: {{ user.uid | slice: 0 : 8 }}…</span>
                   </div>
-                  @if (isMe(user.uid)) {
-                    <span class="me-badge">目前帳號</span>
-                  }
                 </div>
               </td>
 
-              <td>
+              <td class="cell-role" data-label="角色">
                 @if (editingUid() === user.uid) {
                   <div class="edit-mode-group">
                     <label class="sr-only" [for]="'role-select-' + user.uid">選擇使用者角色</label>
-                    <select [id]="'role-select-' + user.uid" #roleSelect [value]="user.role" class="role-select">
+                    <select [id]="'role-select-' + user.uid" #roleSelect [value]="user.role" class="field-input role-select">
                       @for (r of roles; track r) {
                         <option [value]="r">{{ getRoleLabel(r) }}</option>
                       }
                     </select>
                     <button
                       type="button"
-                      class="btn-icon-xs save"
+                      class="icon-btn btn-icon-xs save"
                       (click)="saveRole(user.uid, user.email, roleSelect)"
                       [title]="'儲存 ' + user.email + ' 的角色'"
                       [attr.aria-label]="'儲存 ' + user.email + ' 的角色'"
@@ -209,7 +215,7 @@
                     </button>
                     <button
                       type="button"
-                      class="btn-icon-xs cancel"
+                      class="icon-btn btn-icon-xs cancel"
                       (click)="cancelEdit()"
                       [title]="'取消編輯 ' + user.email + ' 的角色'"
                       [attr.aria-label]="'取消編輯 ' + user.email + ' 的角色'"
@@ -219,12 +225,12 @@
                   </div>
                 } @else {
                   <div class="view-mode-group">
-                    <span class="role-badge" [attr.data-role]="user.role">{{ getRoleLabel(user.role) }}</span>
+                    <span class="badge role-badge" [attr.data-role]="user.role">{{ getRoleLabel(user.role) }}</span>
 
                     @if (canEdit(user.role) && !isMe(user.uid)) {
                       <button
                         type="button"
-                        class="btn-icon-xs edit"
+                        class="icon-btn btn-icon-xs edit"
                         (click)="startEdit(user.uid)"
                         [title]="'編輯 ' + user.email + ' 的角色'"
                         [attr.aria-label]="'編輯 ' + user.email + ' 的角色'"
@@ -236,25 +242,27 @@
                 }
               </td>
 
-              <td>
+              <td class="cell-status" data-label="狀態">
                 @let status = getUserStatus(user);
-                <span class="status-badge" [class]="status.key">
+                <span class="badge status-badge" [class]="status.key">
                   <span class="dot" aria-hidden="true"></span>
                   <span>{{ status.label }}</span>
                 </span>
               </td>
 
-              <td class="date-cell tabular-nums">{{ user.created_at | date: 'yyyy/MM/dd' }}</td>
-              <td class="date-cell tabular-nums">
+              <td class="cell-created date-cell tabular-nums" data-label="註冊時間">
+                {{ user.created_at | date: 'yyyy/MM/dd' }}
+              </td>
+              <td class="cell-login date-cell tabular-nums" data-label="最後登入">
                 {{ user.last_login_at ? (user.last_login_at | date: 'yyyy/MM/dd HH:mm') : '尚未登入' }}
               </td>
 
-              <td class="action-col">
+              <td class="action-col" [class.has-actions]="hasRowActions(user)">
                 <div class="action-buttons">
                   @if (canToggleStatus(user)) {
                     <button
                       type="button"
-                      class="btn-icon-xs status-toggle"
+                      class="icon-btn btn-icon-xs action-btn status-toggle"
                       [class.deactivate]="user.is_active"
                       [class.reactivate]="!user.is_active"
                       [disabled]="store.updatingStatusUid() === user.uid"
@@ -265,17 +273,21 @@
                       <span class="material-symbols-rounded" aria-hidden="true">
                         {{ user.is_active ? 'person_off' : 'person_check' }}
                       </span>
+                      <span class="action-label" aria-hidden="true">
+                        {{ user.is_active ? '停用帳號' : '重新啟用' }}
+                      </span>
                     </button>
                   }
                   @if (authStore.isOwner() && !isMe(user.uid)) {
                     <button
                       type="button"
-                      class="btn-icon-xs delete"
+                      class="icon-btn btn-icon-xs action-btn delete"
                       (click)="onDeleteUser(user.uid, user.email)"
                       [title]="'刪除使用者 ' + user.email"
                       [attr.aria-label]="'刪除使用者 ' + user.email"
                     >
                       <span class="material-symbols-rounded" aria-hidden="true">delete</span>
+                      <span class="action-label" aria-hidden="true">刪除</span>
                     </button>
                   }
                 </div>

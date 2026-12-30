@@ -310,4 +310,56 @@ describe('UserManagementComponent', () => {
     expect(cmp.store.users().some((u) => u.uid === 'uid-user')).toBe(true);
     expect(consoleErrorSpy).toHaveBeenCalled();
   });
+
+  it('renders unified header toolbar, filter-tabs wrapper, and single-DOM responsive card metadata without duplicate controls', async () => {
+    const fixture = TestBed.createComponent(UserManagementComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const cmp = fixture.componentInstance;
+
+    // Unified header toolbar contains both search box and friend-code CTA
+    const headerRight = host.querySelector('.page-header .header-right')!;
+    expect(headerRight).not.toBeNull();
+    expect(headerRight.querySelector('#user-search-input')).not.toBeNull();
+    expect(headerRight.querySelector('.friend-code-btn')).not.toBeNull();
+
+    // Filter tabs wrapped in fade-hint container
+    expect(host.querySelector('.filter-tabs-wrap > .filter-tabs')).not.toBeNull();
+
+    // Self row groups email + 目前帳號 inside .identity-row and has no action footer
+    const rows = Array.from(host.querySelectorAll<HTMLTableRowElement>('tbody tr.user-row'));
+    expect(rows).toHaveLength(4);
+
+    const selfRow = rows.find((r) => r.textContent?.includes('owner@example.com'))!;
+    expect(selfRow.querySelector('.identity-row .email')?.textContent?.trim()).toBe(
+      'owner@example.com',
+    );
+    expect(selfRow.querySelector('.identity-row .me-badge')?.textContent?.trim()).toBe('目前帳號');
+    expect(selfRow.querySelector('.action-col')?.classList.contains('has-actions')).toBe(false);
+    expect(cmp.hasRowActions({ uid: 'uid-owner', role: UserRole.OWNER })).toBe(false);
+
+    // Non-self row exposes single-DOM mobile card labels and exactly one set of action controls
+    const memberRow = rows.find((r) => r.textContent?.includes('member@example.com'))!;
+    expect(memberRow.querySelector('.cell-role')?.getAttribute('data-label')).toBe('角色');
+    expect(memberRow.querySelector('.cell-status')?.getAttribute('data-label')).toBe('狀態');
+    expect(memberRow.querySelector('.cell-created')?.getAttribute('data-label')).toBe('註冊時間');
+    expect(memberRow.querySelector('.cell-login')?.getAttribute('data-label')).toBe('最後登入');
+    expect(memberRow.querySelector('.action-col')?.classList.contains('has-actions')).toBe(true);
+    expect(memberRow.querySelectorAll('.status-toggle')).toHaveLength(1);
+    expect(memberRow.querySelectorAll('.delete')).toHaveLength(1);
+    expect(cmp.hasRowActions({ uid: 'uid-user', role: UserRole.USER })).toBe(true);
+
+    // Role editing toggles .is-editing on the row for full-width mobile select layout
+    cmp.startEdit('uid-user');
+    fixture.detectChanges();
+    expect(memberRow.classList.contains('is-editing')).toBe(true);
+    expect(memberRow.querySelectorAll('select.role-select')).toHaveLength(1);
+
+    cmp.cancelEdit();
+    fixture.detectChanges();
+    expect(memberRow.classList.contains('is-editing')).toBe(false);
+  });
 });

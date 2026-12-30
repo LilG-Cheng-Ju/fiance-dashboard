@@ -146,6 +146,10 @@ export class UserManagementComponent implements OnInit {
     return this.canEdit(targetUser.role);
   }
 
+  hasRowActions(targetUser: Pick<User, 'uid' | 'role'>): boolean {
+    return this.canToggleStatus(targetUser) || (this.authStore.isOwner() && !this.isMe(targetUser.uid));
+  }
+
   isMe(uid: string): boolean {
     return this.authStore.user()?.uid === uid;
   }

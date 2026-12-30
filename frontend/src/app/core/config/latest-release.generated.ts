@@ -5,22 +5,22 @@
 import { ReleaseNoteEntry } from './release-notes.generated';
 
 export const LATEST_RELEASE_NOTE: ReleaseNoteEntry = {
-  "version": "2.3.2",
+  "version": "2.3.3",
   "date": "2026-12-30",
   "title": {
-    "zh-TW": "帳本顯示修正與帳號停用管理",
-    "en": "Ledger Fixes & Admin Account Controls"
+    "zh-TW": "行動版介面與切換體驗優化",
+    "en": "Mobile UI & Toggle Polish"
   },
   "changes": {
     "zh-TW": [
-      "修正歷史趨勢與資產摘要幣別顯示，並同步刷新刪除後的關聯現金餘額",
-      "已過期個人存取金鑰不再佔用 20 筆配額，並於清單標示過期狀態",
-      "管理後台新增停用與啟用帳號開關，停用時即時撤銷已授權連線"
+      "調整全站滑動切換列高度比例，手機操作更輕巧協調",
+      "重整 AI 連線存取金鑰建立表單順序，選項與按鈕更清楚好按",
+      "優化管理後台手機卡片版面與篩選列，不需左右滑動即可管理帳號"
     ],
     "en": [
-      "Aligned trend and asset summary currency labels and refreshed linked cash balances after asset deletion",
-      "Excluded expired personal access tokens from the 20-token quota and marked them clearly in the list",
-      "Added admin controls to deactivate or reactivate accounts, revoking active OAuth connections immediately"
+      "Slimmed sliding toggle controls across the app for cleaner mobile and desktop proportions",
+      "Reorganized AI access token creation into a clear step-by-step form with aligned options",
+      "Redesigned mobile user management into responsive cards with clean filters and full actions"
     ]
   }
 };

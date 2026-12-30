@@ -212,6 +212,20 @@ describe('PatManagementModalComponent', () => {
 
     const form = host.querySelector<HTMLFormElement>('form.create-form');
     expect(form).not.toBeNull();
+    const nameInput = form!.querySelector<HTMLInputElement>('#pat-token-name');
+    const scopeGroup = form!.querySelector<HTMLElement>('.scope-group');
+    const expirySelect = form!.querySelector<HTMLSelectElement>('#pat-expiry-select');
+    const submitBtn = form!.querySelector<HTMLButtonElement>('.create-submit-btn');
+    expect(nameInput).not.toBeNull();
+    expect(scopeGroup).not.toBeNull();
+    expect(expirySelect).not.toBeNull();
+    expect(submitBtn).not.toBeNull();
+    expect(
+      Boolean(nameInput!.compareDocumentPosition(scopeGroup!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+    expect(
+      Boolean(expirySelect!.compareDocumentPosition(submitBtn!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
 
     const emptySubmit = new Event('submit', { bubbles: true, cancelable: true });
     form!.dispatchEvent(emptySubmit);

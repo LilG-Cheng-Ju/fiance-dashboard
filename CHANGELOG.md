@@ -2,6 +2,13 @@
 
 <!-- Auto-generated from releases.json. Run `node scripts/sync-releases.mjs` after editing releases.json. -->
 
+## v2.3.3 (2026-12-30) — 行動版介面與切換體驗優化
+*Mobile UI & Toggle Polish*
+
+- 調整全站滑動切換列高度比例，手機操作更輕巧協調
+- 重整 AI 連線存取金鑰建立表單順序，選項與按鈕更清楚好按
+- 優化管理後台手機卡片版面與篩選列，不需左右滑動即可管理帳號
+
 ## v2.3.2 (2026-12-30) — 帳本顯示修正與帳號停用管理
 *Ledger Fixes & Admin Account Controls*
 

@@ -206,75 +206,80 @@
             <code>fd_pat_…</code> 存取金鑰。
           </p>
 
-          <form class="create-form" (submit)="createToken($event)" novalidate>
+          <form class="create-form create-token-card" (submit)="createToken($event)" novalidate>
             <div class="field pat-name-field">
               <label class="field-label" for="pat-token-name">金鑰名稱</label>
-              <div class="create-input-row">
-                <input
-                  id="pat-token-name"
-                  type="text"
-                  maxlength="100"
-                  class="field-input"
-                  [formControl]="nameControl"
-                  [attr.aria-invalid]="nameError() !== null ? 'true' : null"
-                  [attr.aria-describedby]="nameError() !== null ? 'pat-token-name-error' : null"
-                  placeholder="例如：自動化腳本、ChatGPT Actions"
-                  (keydown.enter)="onNameEnter($event)"
-                  (input)="nameError.set(null)"
-                />
-                <button type="submit" class="btn-primary create-submit-btn" [disabled]="creating()">
-                  {{ creating() ? '建立中…' : '建立金鑰' }}
-                </button>
-              </div>
+              <input
+                id="pat-token-name"
+                type="text"
+                maxlength="100"
+                class="field-input"
+                [formControl]="nameControl"
+                [attr.aria-invalid]="nameError() !== null ? 'true' : null"
+                [attr.aria-describedby]="nameError() !== null ? 'pat-token-name-error' : null"
+                placeholder="例如：自動化腳本、ChatGPT Actions"
+                (keydown.enter)="onNameEnter($event)"
+                (input)="nameError.set(null)"
+              />
               @if (nameError(); as err) {
                 <p id="pat-token-name-error" class="field-error" role="alert">{{ err }}</p>
               }
             </div>
-          </form>
 
-          <div class="token-options">
-            <div
-              class="segmented-track segmented-sm scope-group"
-              role="group"
-              aria-label="權限範圍"
-              [style.--seg-count]="2"
-              [style.--seg-index]="scopeIndex()"
-            >
-              <span class="segmented-thumb" aria-hidden="true"></span>
-              <button
-                type="button"
-                class="segmented-btn preset-btn"
-                [class.active]="scopePreset() === 'readonly'"
-                [attr.aria-pressed]="scopePreset() === 'readonly'"
-                (click)="scopePreset.set('readonly')"
-              >
-                唯讀查詢（建議）
-              </button>
-              <button
-                type="button"
-                class="segmented-btn preset-btn"
-                [class.active]="scopePreset() === 'full'"
-                [attr.aria-pressed]="scopePreset() === 'full'"
-                (click)="scopePreset.set('full')"
-              >
-                完整讀寫
-              </button>
+            <div class="token-options-grid">
+              <div class="field">
+                <span class="field-label" id="pat-scope-label">權限範圍</span>
+                <div
+                  class="segmented-track segmented-sm scope-group"
+                  role="group"
+                  aria-labelledby="pat-scope-label"
+                  [style.--seg-count]="2"
+                  [style.--seg-index]="scopeIndex()"
+                >
+                  <span class="segmented-thumb" aria-hidden="true"></span>
+                  <button
+                    type="button"
+                    class="segmented-btn preset-btn"
+                    [class.active]="scopePreset() === 'readonly'"
+                    [attr.aria-pressed]="scopePreset() === 'readonly'"
+                    (click)="scopePreset.set('readonly')"
+                  >
+                    唯讀查詢（建議）
+                  </button>
+                  <button
+                    type="button"
+                    class="segmented-btn preset-btn"
+                    [class.active]="scopePreset() === 'full'"
+                    [attr.aria-pressed]="scopePreset() === 'full'"
+                    (click)="scopePreset.set('full')"
+                  >
+                    完整讀寫
+                  </button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="pat-expiry-select">效期</label>
+                <select
+                  id="pat-expiry-select"
+                  class="field-input expiry-select"
+                  [value]="expiryOption()"
+                  (change)="onExpiryChange($event)"
+                >
+                  <option value="never">永不過期</option>
+                  <option value="30">30 天</option>
+                  <option value="90">90 天</option>
+                  <option value="365">1 年</option>
+                </select>
+              </div>
             </div>
 
-            <label class="expiry-select-wrap" for="pat-expiry-select">
-              <span class="expiry-label">效期</span>
-              <select
-                id="pat-expiry-select"
-                [value]="expiryOption()"
-                (change)="onExpiryChange($event)"
-              >
-                <option value="never">永不過期</option>
-                <option value="30">30 天</option>
-                <option value="90">90 天</option>
-                <option value="365">1 年</option>
-              </select>
-            </label>
-          </div>
+            <div class="create-actions">
+              <button type="submit" class="btn-primary create-submit-btn" [disabled]="creating()">
+                {{ creating() ? '建立中…' : '建立金鑰' }}
+              </button>
+            </div>
+          </form>
 
           @if (createdToken(); as created) {
             <div class="created-banner">

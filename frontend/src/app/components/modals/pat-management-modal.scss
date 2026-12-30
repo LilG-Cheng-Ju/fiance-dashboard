@@ -199,9 +199,10 @@
 }
 
 .platform-card,
-.endpoint-card {
+.endpoint-card,
+.create-token-card {
   border-radius: var(--radius-sm);
-  background-color: var(--color-bg);
+  background: var(--color-bg);
   border: 1px solid var(--color-border);
 }
 
@@ -242,7 +243,7 @@
 
 .endpoint-card {
   gap: var(--space-3);
-  padding: 10px var(--space-3);
+  padding: var(--space-2) var(--space-3);
   min-width: 0;
 }
 
@@ -252,8 +253,7 @@
   flex: 1;
 }
 
-.endpoint-label,
-.expiry-label {
+.endpoint-label {
   font-size: var(--fs-micro);
   font-weight: 500;
   color: var(--color-text-muted);
@@ -291,20 +291,14 @@
 
 .copy-btn {
   border-color: var(--color-border-strong);
-  background-color: var(--color-surface);
+  background: var(--color-surface);
   color: var(--color-text-primary);
 }
 
-.action-row,
-.token-options {
+.action-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.token-options {
-  align-items: center;
-  justify-content: space-between;
 }
 
 .compact-action {
@@ -314,58 +308,60 @@
 
   &.primary-outline {
     border-color: var(--color-accent-border);
-    background-color: var(--color-accent-soft);
+    background: var(--color-accent-soft);
     color: var(--color-accent-ink);
   }
 }
 
-.create-input-row {
+.create-token-card {
   display: flex;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
 
-  .field-input {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .create-submit-btn {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-}
-
-.scope-group {
-  min-width: 220px;
-}
-
-.expiry-select-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-
-  select {
-    min-height: 34px;
-    padding: var(--space-1) 30px var(--space-1) 10px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--color-input-border);
-    background-color: var(--color-surface);
-    background-position: right 8px center;
-    background-size: 14px 14px;
-    color: var(--color-text-primary);
-    font: inherit;
+  .field-label {
     font-size: var(--fs-xs);
-    font-weight: 500;
-
-    @media (max-width: 768px) {
-      font-size: 16px;
-    }
+    color: var(--color-text-secondary);
   }
+}
+
+.token-options-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 136px;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.expiry-select {
+  min-height: 34px;
+  padding: var(--space-1) 30px var(--space-1) 10px;
+  background-position: right 8px center;
+  background-size: 14px 14px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+
+  @media (max-width: 768px) {
+    font-size: 16px;
+  }
+}
+
+.create-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-1);
+}
+
+.create-submit-btn {
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  white-space: nowrap;
 }
 
 .created-banner {
   padding: var(--space-3);
   border-radius: var(--radius-sm);
-  background-color: var(--color-accent-soft);
+  background: var(--color-accent-soft);
   border: 1px solid var(--color-accent-border);
   gap: var(--space-2);
 
@@ -401,6 +397,10 @@
     border-bottom: 0;
     padding-bottom: 2px;
   }
+
+  &.is-expired .token-name {
+    color: var(--color-text-secondary);
+  }
 }
 
 .token-head,
@@ -425,10 +425,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.token-row.is-expired .token-name {
-  color: var(--color-text-secondary);
 }
 
 .expired-date {
@@ -504,16 +500,16 @@
 }
 
 @media (max-width: 480px) {
-  .create-input-row { flex-direction: column; }
-  .scope-group { width: 100%; min-width: 0; }
+  .create-token-card { padding: var(--space-3); }
+  .token-options-grid { grid-template-columns: minmax(0, 1fr); }
+  .create-submit-btn { width: 100%; min-height: 40px; }
 }
 
 @media (pointer: coarse) {
-  .platform-tab,
-  .compact-btn,
-  .compact-action {
-    min-height: var(--control-height);
-  }
+  .platform-tab { min-height: 38px; }
+  .compact-btn { min-height: 34px; padding: 0 12px; }
+  .compact-action { min-height: 36px; }
+  .expiry-select { min-height: 38px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
