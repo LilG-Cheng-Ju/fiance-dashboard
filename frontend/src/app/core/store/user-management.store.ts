@@ -3,9 +3,11 @@ import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { EMPTY, pipe } from 'rxjs';
-import { expand, reduce, switchMap, tap } from 'rxjs/operators';
+import { expand, mergeMap, reduce, switchMap, tap } from 'rxjs/operators';
 import { User, UserRole } from '../models/user.model';
+import { ToastService } from '../services/toast.service';
 import { UserService } from '../services/user.service';
+import { extractErrorMessage } from '../utils/error.utils';
 
 export type UserSortColumn = 'email' | 'role' | 'created_at' | 'last_login_at';
 
@@ -14,6 +16,7 @@ const PAGE_BATCH_SIZE = 200;
 interface UserManagementState {
   rawUsers: User[];
   loading: boolean;
+  updatingStatusUid: string | null;
   searchQuery: string;
   filterRole: UserRole | null;
   page: number;
@@ -25,6 +28,7 @@ interface UserManagementState {
 const initialState: UserManagementState = {
   rawUsers: [],
   loading: false,
+  updatingStatusUid: null,
   searchQuery: '',
   filterRole: null,
   page: 0,
@@ -87,7 +91,7 @@ export const UserManagementStore = signalStore(
     };
   }),
 
-  withMethods((store, userService = inject(UserService)) => ({
+  withMethods((store, userService = inject(UserService), toastService = inject(ToastService)) => ({
     loadUsers: rxMethod<void>(
       pipe(
         tap(() => patchState(store, { loading: true })),
@@ -108,6 +112,7 @@ export const UserManagementStore = signalStore(
               error: (err: unknown) => {
                 console.error(err);
                 patchState(store, { loading: false });
+                toastService.error(extractErrorMessage(err, '載入使用者列表失敗'));
               },
             }),
           );
@@ -148,15 +153,52 @@ export const UserManagementStore = signalStore(
 
     updateUserRole: rxMethod<{ uid: string; role: UserRole }>(
       pipe(
-        switchMap(({ uid, role }) =>
+        mergeMap(({ uid, role }) =>
           userService.updateUserRole(uid, role).pipe(
             tapResponse({
               next: (updatedUser) => {
                 patchState(store, (state) => ({
                   rawUsers: state.rawUsers.map((u) => (u.uid === uid ? updatedUser : u)),
                 }));
+                toastService.success('已更新使用者角色');
               },
-              error: (err: unknown) => console.error('Failed to update role', err),
+              error: (err: unknown) => {
+                console.error('Failed to update role', err);
+                toastService.error(extractErrorMessage(err, '更新使用者角色失敗'));
+              },
+            }),
+          ),
+        ),
+      ),
+    ),
+
+    updateUserStatus: rxMethod<{ uid: string; isActive: boolean }>(
+      pipe(
+        tap(({ uid }) => patchState(store, { updatingStatusUid: uid })),
+        mergeMap(({ uid, isActive }) =>
+          userService.updateUserStatus(uid, isActive).pipe(
+            tapResponse({
+              next: (updatedUser) => {
+                patchState(store, (state) => ({
+                  rawUsers: state.rawUsers.map((u) => (u.uid === uid ? updatedUser : u)),
+                  updatingStatusUid:
+                    state.updatingStatusUid === uid ? null : state.updatingStatusUid,
+                }));
+                toastService.success(isActive ? '已重新啟用使用者帳號' : '已停用使用者帳號');
+              },
+              error: (err: unknown) => {
+                console.error('Failed to update user status', err);
+                patchState(store, (state) => ({
+                  updatingStatusUid:
+                    state.updatingStatusUid === uid ? null : state.updatingStatusUid,
+                }));
+                toastService.error(
+                  extractErrorMessage(
+                    err,
+                    isActive ? '啟用使用者帳號失敗' : '停用使用者帳號失敗',
+                  ),
+                );
+              },
             }),
           ),
         ),
@@ -165,15 +207,19 @@ export const UserManagementStore = signalStore(
 
     deleteUser: rxMethod<string>(
       pipe(
-        switchMap((uid) =>
+        mergeMap((uid) =>
           userService.deleteUser(uid).pipe(
             tapResponse({
               next: () => {
                 patchState(store, (state) => ({
                   rawUsers: state.rawUsers.filter((u) => u.uid !== uid),
                 }));
+                toastService.success('已刪除使用者');
               },
-              error: (err: unknown) => console.error('Failed to delete user', err),
+              error: (err: unknown) => {
+                console.error('Failed to delete user', err);
+                toastService.error(extractErrorMessage(err, '刪除使用者失敗'));
+              },
             }),
           ),
         ),

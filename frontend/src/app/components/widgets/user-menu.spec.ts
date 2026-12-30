@@ -23,6 +23,7 @@ describe('UserMenuComponent', () => {
       uid: 'uid-1',
       email: 'clement@example.com',
       role: UserRole.USER,
+      is_active: true,
       created_at: '2026-01-01T00:00:00Z',
     });
 

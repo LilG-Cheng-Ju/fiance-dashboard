@@ -10,6 +10,7 @@ export interface User {
   uid: string;
   email: string;
   role: UserRole;
+  is_active: boolean;
   created_at: string;
   last_login_at?: string;
   has_seen_friend_code_prompt?: boolean;

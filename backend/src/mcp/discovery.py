@@ -181,7 +181,7 @@ Available permission scopes:
 - `transactions:write` — record or roll back transactions
 - `snapshots:read` — read historical daily net-worth snapshots
 
-Note: Both OAuth access tokens (`fd_oat_...`) and Personal API Tokens (`fd_pat_...`) are blocked (`403`) on interactive human or admin routes (`/api/tokens`, `/api/oauth/*`, `/api/admin/*`, `/api/users/*/role`, `/api/users/me/mark-prompt-seen`, `/api/friend-codes/*`).
+Note: Both OAuth access tokens (`fd_oat_...`) and Personal API Tokens (`fd_pat_...`) are blocked (`403`) on interactive human or admin routes (`/api/tokens`, `/api/oauth/*`, `/api/admin/*`, `/api/users/*/role`, `/api/users/*/status`, `/api/users/me/mark-prompt-seen`, `/api/friend-codes/*`).
 
 ## 2. Option A — Remote MCP (Recommended)
 Endpoint: `POST {base}/mcp` (Official Stateless Streamable HTTP / JSON-RPC 2.0)

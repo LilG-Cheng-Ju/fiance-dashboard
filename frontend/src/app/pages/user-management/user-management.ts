@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { DatePipe, SlicePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { FriendCodeManagementModalComponent } from '../../components/modals/friend-code-management';
-import { UserRole } from '../../core/models/user.model';
+import { User, UserRole } from '../../core/models/user.model';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { ModalService } from '../../core/services/modal.service';
 import { AuthStore } from '../../core/store/auth.store';
@@ -86,6 +86,35 @@ export class UserManagementComponent implements OnInit {
     this.editingUid.set(null);
   }
 
+  async onToggleUserStatus(user: User): Promise<void> {
+    if (!this.canToggleStatus(user) || this.store.updatingStatusUid() === user.uid) {
+      return;
+    }
+
+    const nextIsActive = !user.is_active;
+    const accepted = await this.confirmDialog.openConfirm(
+      nextIsActive
+        ? {
+            title: '重新啟用使用者帳號',
+            message: `確定要重新啟用「${user.email}」的帳號嗎？啟用後該使用者將可再次登入並存取系統。`,
+            confirmText: '確認啟用',
+            cancelText: '取消',
+            tone: 'primary',
+          }
+        : {
+            title: '停用使用者帳號',
+            message: `確定要停用「${user.email}」的帳號嗎？停用後該使用者將無法存取系統，且所有已授權的 OAuth 連線將立即撤銷。`,
+            confirmText: '確認停用',
+            cancelText: '取消',
+            tone: 'danger',
+          },
+    );
+
+    if (accepted) {
+      this.store.updateUserStatus({ uid: user.uid, isActive: nextIsActive });
+    }
+  }
+
   async onDeleteUser(uid: string, email: string): Promise<void> {
     const accepted = await this.confirmDialog.openConfirm({
       title: '刪除使用者',
@@ -110,30 +139,21 @@ export class UserManagementComponent implements OnInit {
     return false;
   }
 
+  canToggleStatus(targetUser: Pick<User, 'uid' | 'role'>): boolean {
+    if (this.isMe(targetUser.uid)) {
+      return false;
+    }
+    return this.canEdit(targetUser.role);
+  }
+
   isMe(uid: string): boolean {
     return this.authStore.user()?.uid === uid;
   }
 
-  getUserStatus(
-    lastLoginStr?: string,
-    createdStr?: string,
-  ): { key: 'active' | 'inactive' | 'new'; label: string } {
-    if (!lastLoginStr) {
-      return { key: 'new', label: '新加入' };
+  getUserStatus(user: Pick<User, 'is_active'>): { key: 'active' | 'deactivated'; label: string } {
+    if (!user.is_active) {
+      return { key: 'deactivated', label: '已停用' };
     }
-
-    const lastLogin = new Date(lastLoginStr).getTime();
-    const created = createdStr ? new Date(createdStr).getTime() : lastLogin;
-    const now = Date.now();
-    const daysSinceLogin = (now - lastLogin) / (1000 * 60 * 60 * 24);
-    const daysSinceCreated = (now - created) / (1000 * 60 * 60 * 24);
-
-    if (daysSinceCreated < 7 && daysSinceLogin < 7) {
-      return { key: 'new', label: '新加入' };
-    }
-    if (daysSinceLogin > 30) {
-      return { key: 'inactive', label: '未活躍' };
-    }
-    return { key: 'active', label: '活躍' };
+    return { key: 'active', label: '啟用中' };
   }
 }

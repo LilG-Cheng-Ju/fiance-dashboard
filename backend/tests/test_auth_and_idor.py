@@ -175,3 +175,48 @@ def test_inactive_user_rejected_across_firebase_pat_and_dev_auth(
             ).status_code
             == 403
         )
+
+
+def test_dev_user_id_bypass_rejected_in_prod(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DEV_USER_ID must never bypass Firebase auth when APP_ENV=PROD."""
+    from collections.abc import Generator
+
+    from main import create_app
+    from src.config.settings import Settings
+    from src.database import get_db
+
+    fb_calls: list[str] = []
+
+    def _reject_token(token: str) -> dict[str, str]:
+        fb_calls.append(token)
+        raise InvalidIdTokenError("invalid id token")
+
+    monkeypatch.setattr(fb_auth, "verify_id_token", _reject_token)
+
+    prod_app = create_app(
+        settings_override=Settings(
+            app_env="PROD",
+            dev_user_id="dev-local-user",
+            rate_limit_enabled=False,
+        )
+    )
+
+    def _override_db() -> Generator[Session, None, None]:
+        yield db_session
+
+    prod_app.dependency_overrides[get_db] = _override_db
+    with TestClient(prod_app) as prod_client:
+        resp = prod_client.get(
+            "/api/users/me",
+            headers={"Authorization": "Bearer dev-local-user"},
+        )
+        assert resp.status_code == 401
+
+    assert fb_calls == ["dev-local-user"]
+    assert (
+        db_session.query(models.User).filter_by(uid="dev-local-user").first() is None
+    )
+
