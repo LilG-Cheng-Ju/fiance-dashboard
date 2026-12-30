@@ -93,13 +93,20 @@ export class AssetSummaryComponent {
     }),
   );
 
+  readonly unrealizedPnlLabel = computed(() => {
+    const baseLabel = this.isCashLike() ? '匯差損益' : '帳面損益 (價差)';
+    return this.isForeign() ? `${baseLabel} (${this.baseCurrency()})` : baseLabel;
+  });
+
+  readonly totalPnlLabel = computed(() => `總損益 (含匯差) (${this.baseCurrency()})`);
+
   readonly unrealizedPnlDisplay = computed(() => {
     const pnl = this.asset().unrealizedPnl ?? 0;
     const roi = this.asset().returnRate ?? 0;
     return {
       value: pnl,
       symbol: getPolaritySymbol(pnl),
-      amount: formatCurrencyAmount(pnl, this.asset().displayCurrency, { showSign: true }),
+      amount: formatCurrencyAmount(pnl, this.baseCurrency(), { showSign: true }),
       roi: `${formatSignedNumber(roi, 2)}%`,
     };
   });

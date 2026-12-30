@@ -204,4 +204,105 @@ describe('Store concurrency and pagination', () => {
     expect(txStore.error()).toBe('Validation failed');
     expect(txStore.isLoading()).toBe(false);
   });
+
+  it('AssetStore.deleteAsset re-fetches assets so rolled-back linked funding cash balances stay in sync', async () => {
+    let getAssetsCalls = 0;
+    const initialAssets = [
+      { ...makeAsset(1, 'TWD Cash'), quantity: 5000, book_value: 5000 },
+      { ...makeAsset(2, 'Funded Stock'), asset_type: AssetType.STOCK, quantity: 5, book_value: 5000 },
+    ];
+    const rolledBackAssets = [
+      { ...makeAsset(1, 'TWD Cash'), quantity: 10000, book_value: 10000 },
+    ];
+
+    const fakeAssetService = {
+      getAssets: () => {
+        getAssetsCalls += 1;
+        return of(getAssetsCalls === 1 ? initialAssets : rolledBackAssets);
+      },
+      addAsset: () => of(makeAsset(99)),
+      updateAsset: () => of(makeAsset(1)),
+      deleteAsset: () => of(undefined),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: AssetService, useValue: fakeAssetService }],
+    });
+
+    const store = TestBed.inject(AssetStore);
+    await store.loadAssets();
+    expect(store.assets().find((a) => a.id === 1)?.book_value).toBe(5000);
+
+    await store.deleteAsset(2);
+
+    expect(getAssetsCalls).toBe(2);
+    expect(store.assets()).toHaveLength(1);
+    expect(store.assets()[0].id).toBe(1);
+    expect(store.assets()[0].book_value).toBe(10000);
+    expect(store.isLoading()).toBe(false);
+    expect(store.error()).toBeNull();
+  });
+
+  it('AssetStore.deleteAsset drops stale post-delete refresh when reset() runs mid-flight', async () => {
+    const refreshSubject = new Subject<Asset[]>();
+    let getAssetsCalls = 0;
+
+    const fakeAssetService = {
+      getAssets: () => {
+        getAssetsCalls += 1;
+        return getAssetsCalls === 1 ? of([makeAsset(1), makeAsset(2)]) : refreshSubject.asObservable();
+      },
+      addAsset: () => of(makeAsset(99)),
+      updateAsset: () => of(makeAsset(1)),
+      deleteAsset: () => of(undefined),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: AssetService, useValue: fakeAssetService }],
+    });
+
+    const store = TestBed.inject(AssetStore);
+    await store.loadAssets();
+
+    const deletePromise = store.deleteAsset(2);
+    await Promise.resolve();
+    store.reset();
+
+    refreshSubject.next([makeAsset(1, 'Stale Cash')]);
+    refreshSubject.complete();
+    await deletePromise;
+
+    expect(store.assets()).toEqual([]);
+    expect(store.isLoading()).toBe(false);
+    expect(store.error()).toBeNull();
+  });
+
+  it('AssetStore.deleteAsset removes deleted asset locally and surfaces error when post-delete refresh fails', async () => {
+    let getAssetsCalls = 0;
+
+    const fakeAssetService = {
+      getAssets: () => {
+        getAssetsCalls += 1;
+        return getAssetsCalls === 1
+          ? of([makeAsset(1, 'Cash'), makeAsset(2, 'Funded Asset')])
+          : throwError(() => ({ error: { detail: 'Refresh failed' } }));
+      },
+      addAsset: () => of(makeAsset(99)),
+      updateAsset: () => of(makeAsset(1)),
+      deleteAsset: () => of(undefined),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: AssetService, useValue: fakeAssetService }],
+    });
+
+    const store = TestBed.inject(AssetStore);
+    await store.loadAssets();
+
+    await store.deleteAsset(2);
+
+    expect(store.assets().map((a) => a.id)).toEqual([1]);
+    expect(store.error()).toBe('Refresh failed');
+    expect(store.isLoading()).toBe(false);
+  });
 });

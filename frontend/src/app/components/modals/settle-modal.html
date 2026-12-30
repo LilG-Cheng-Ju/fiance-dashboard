@@ -10,7 +10,15 @@
     @if (errorMsg(); as err) {
       <div class="error-banner" role="alert">
         <span>{{ err }}</span>
-        <button type="button" class="btn-ghost retry-btn" (click)="submitSettlement()">重試</button>
+        @if (isFxError()) {
+          <button type="button" class="btn-ghost retry-btn" (click)="reloadCanonicalRate()">
+            重新取得匯率
+          </button>
+        } @else {
+          <button type="button" class="btn-ghost retry-btn" (click)="submitSettlement()">
+            重試
+          </button>
+        }
       </div>
     }
 
@@ -52,6 +60,44 @@
           </option>
         }
       </select>
+
+      @if (requiresCanonicalFxRate() && !hasCreatedLinkedTx()) {
+        @if (canonicalFxRate(); as fxRate) {
+          <div class="fx-info-box tabular-nums">
+            <div class="fx-info-row">
+              <span class="fx-label">入帳成本匯率</span>
+              <span class="fx-value">
+                1 <span class="currency-code">{{ normalizedCurrency() }}</span> =
+                {{ fxRate | number: '1.2-4' }}
+                <span class="currency-code">{{ canonicalBaseCurrency }}</span>
+              </span>
+            </div>
+            <div class="fx-info-row">
+              <span class="fx-label">折合入帳成本</span>
+              <span class="fx-value">{{ formattedCanonicalBaseCost() }}</span>
+            </div>
+          </div>
+        } @else {
+          <div class="fx-warning-box" role="status">
+            <span class="fx-warning-text">
+              @if (rateStore.isLoading()) {
+                正在取得 <span class="currency-code">{{ normalizedCurrency() }}/{{ canonicalBaseCurrency }}</span> 匯率…
+              } @else {
+                無法取得 <span class="currency-code">{{ normalizedCurrency() }}/{{ canonicalBaseCurrency }}</span> 匯率，無法計算外幣現金平均成本。請重新取得匯率或改選「不連動」。
+              }
+            </span>
+            @if (!rateStore.isLoading()) {
+              <button
+                type="button"
+                class="btn-ghost retry-btn"
+                (click)="reloadCanonicalRate()"
+              >
+                重新取得匯率
+              </button>
+            }
+          </div>
+        }
+      }
     </div>
   </div>
 

@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideEchartsCore } from 'ngx-echarts';
 import { vi } from 'vitest';
+import { SettingsStore } from '../../core/store/settings.store';
+import { formatCurrencyAmount } from '../../core/utils/format.utils';
 import { MAX_VISIBLE_TREND_SERIES, TrendSeriesItem } from '../../core/utils/snapshot-chart.utils';
 import { TrendChartComponent } from './trend-chart';
 
@@ -119,5 +121,26 @@ describe('TrendChartComponent', () => {
     toggleBtn.click();
     fixture.detectChanges();
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('defaults to canonical TWD currency even when SettingsStore.baseCurrency is non-TWD', () => {
+    const settingsStore = TestBed.inject(SettingsStore);
+    settingsStore.updateSettings({ baseCurrency: 'USD' });
+
+    const fixture = TestBed.createComponent(TrendChartComponent);
+    const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
+    fixture.componentRef.setInput('dates', dates);
+    fixture.componentRef.setInput('series', [
+      makeSeries('NET_WORTH', '總資產', [100000, 110000, 120000, 130000], 0),
+    ]);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.effectiveBaseCurrency()).toBe('TWD');
+    const expectedTwd = formatCurrencyAmount(130000, 'TWD');
+    const tooltip = fixture.componentInstance.chartOption().tooltip as {
+      valueFormatter?: (val: unknown) => string;
+    };
+    expect(tooltip.valueFormatter?.(130000)).toBe(expectedTwd);
+    expect(fixture.componentInstance.tableRows()[3].values[0]).toBe(expectedTwd);
   });
 });

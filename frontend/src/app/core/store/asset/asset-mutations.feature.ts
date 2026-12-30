@@ -139,10 +139,30 @@ export function withAssetMutations() {
           if (loadSeqAtStart !== store._runtime.loadSeq) {
             return;
           }
-          patchState(store, (state) => ({
-            assets: state.assets.filter((a) => a.id !== id),
-            isLoading: mutSeq === store._runtime.mutationSeq ? false : state.isLoading,
-          }));
+
+          try {
+            // Re-fetch so linked funding cash accounts rolled back on delete reflect updated balances.
+            const assets = await firstValueFrom(assetService.getAssets());
+            if (loadSeqAtStart !== store._runtime.loadSeq) {
+              return;
+            }
+            patchState(store, (state) => ({
+              assets,
+              isLoading: mutSeq === store._runtime.mutationSeq ? false : state.isLoading,
+            }));
+          } catch (refreshErr: unknown) {
+            if (loadSeqAtStart !== store._runtime.loadSeq) {
+              return;
+            }
+            patchState(store, (state) => ({
+              assets: state.assets.filter((a) => a.id !== id),
+              isLoading: mutSeq === store._runtime.mutationSeq ? false : state.isLoading,
+              error:
+                mutSeq === store._runtime.mutationSeq
+                  ? extractErrorMessage(refreshErr, 'Failed to refresh assets')
+                  : state.error,
+            }));
+          }
         } catch (err: unknown) {
           if (
             loadSeqAtStart !== store._runtime.loadSeq ||

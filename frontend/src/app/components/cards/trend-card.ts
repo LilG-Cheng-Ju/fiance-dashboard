@@ -44,6 +44,11 @@ export class TrendCardComponent {
   collapseToggle = output<void>();
 
   readonly maxVisibleSeries = MAX_VISIBLE_TREND_SERIES;
+  readonly snapshotCurrency = 'TWD';
+
+  readonly isNonTwdBaseCurrency = computed(
+    () => this.settingsStore.baseCurrency().trim().toUpperCase() !== this.snapshotCurrency,
+  );
 
   readonly timeButtons: ChipButton<TimeRange>[] = [
     { id: '1W', label: '1週' },

@@ -53,9 +53,7 @@ export class TrendChartComponent {
 
   readonly showTable = signal(false);
 
-  readonly effectiveBaseCurrency = computed(
-    () => this.baseCurrency() ?? this.settingsStore.baseCurrency(),
-  );
+  readonly effectiveBaseCurrency = computed(() => this.baseCurrency() ?? 'TWD');
   readonly effectivePrivacyMode = computed(
     () => this.privacyMode() ?? this.settingsStore.privacyMode(),
   );
