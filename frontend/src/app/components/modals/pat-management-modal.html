@@ -312,11 +312,14 @@
           } @else {
             <div class="token-list">
               @for (tok of activeTokens(); track tok.id) {
-                <div class="token-row">
+                <div class="token-row" [class.is-expired]="isTokenExpired(tok)">
                   <div class="token-head">
                     <div class="token-title-row">
                       <span class="token-name">{{ tok.name }}</span>
                       <span class="token-scope-label">{{ scopeSummaryLabel(tok) }}</span>
+                      @if (isTokenExpired(tok)) {
+                        <span class="badge badge-warning badge-sm token-expired-badge">已過期</span>
+                      }
                     </div>
                     <button
                       type="button"
@@ -338,7 +341,13 @@
                     </span>
                     @if (tok.expires_at) {
                       <span class="sep" aria-hidden="true">·</span>
-                      <span>到期 {{ tok.expires_at.slice(0, 10) }}</span>
+                      <span [class.expired-date]="isTokenExpired(tok)">
+                        {{
+                          isTokenExpired(tok)
+                            ? '已於 ' + tok.expires_at.slice(0, 10) + ' 到期'
+                            : '到期 ' + tok.expires_at.slice(0, 10)
+                        }}
+                      </span>
                     }
                   </p>
                 </div>

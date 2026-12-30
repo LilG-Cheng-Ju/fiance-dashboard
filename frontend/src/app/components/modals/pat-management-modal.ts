@@ -301,6 +301,23 @@ export class PatManagementModalComponent implements OnInit {
     return this.isReadOnlyToken(tok) ? '唯讀' : '完整讀寫';
   }
 
+  isTokenExpired(tok: ApiTokenItem): boolean {
+    if (!tok.expires_at) {
+      return false;
+    }
+    const raw = tok.expires_at.trim();
+    if (!raw) {
+      return false;
+    }
+    // Backend persists UTC timestamps; normalize naive ISO strings as UTC before comparing.
+    const hasTimezone = /(?:Z|[+-]\d{2}:\d{2}|[+-]\d{4})$/i.test(raw);
+    const parsedMs = Date.parse(hasTimezone ? raw : `${raw}Z`);
+    if (!Number.isFinite(parsedMs)) {
+      return false;
+    }
+    return parsedMs <= Date.now();
+  }
+
   async copyText(key: string, text: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
