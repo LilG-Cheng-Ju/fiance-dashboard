@@ -81,10 +81,10 @@
   - **When:** Sending `Authorization: Bearer dev-local-user`.
   - **Then:** `DEV` bypass is skipped and request fails with `401` via Firebase verification without provisioning a user.
 
-- **`T-15` (`R-03`, `R-10`) — Inactive user rejected across all 4 auth methods (`FIREBASE`, `PAT`, `DEV`, `OAUTH`) and OAuth grants revoked on HTTP deactivation** `[COVERED]` (`backend/tests/test_auth_and_idor.py`, `backend/tests/test_appsec.py`, `backend/tests/test_oauth.py`)
-  - **Given:** A `User` with `is_active = False` or transitioned `True -> False` via `PATCH /api/users/{uid}/status` / `UserService.update_user`.
-  - **When:** Authenticating via Firebase, PAT (`fd_pat_*`), DEV, or direct unrevoked OAuth (`fd_oat_*`), and inspecting OAuth grants after HTTP deactivation.
-  - **Then:** All 4 auth paths return `403` (`"User account is inactive"`), and HTTP deactivation revokes existing OAuth grants (blocking `fd_oat_*` / `fd_ort_*`).
+- **`T-15` (`R-03`, `R-10`) — Inactive user rejected across all 4 auth methods (`FIREBASE`, `PAT`, `DEV`, `OAUTH`), and HTTP deactivation atomically revokes both OAuth grants and active PATs (no resurrection on reactivation)** `[COVERED]` (`backend/tests/test_auth_and_idor.py`, `backend/tests/test_appsec.py`: `test_admin_user_status_rbac_and_self_protection_guards`, `backend/tests/test_oauth.py`: `test_user_deactivation_revokes_oauth_and_pats_preventing_reactivation_reuse`)
+  - **Given:** A `User` with `is_active = False`, or an active user with OAuth grants (`fd_oat_*`/`fd_ort_*`) and active PATs (`fd_pat_*`) transitioned `True -> False` (and later `False -> True`) via `PATCH /api/users/{uid}/status` / `UserService.update_user`.
+  - **When:** Authenticating via Firebase, PAT, DEV, or direct unrevoked OAuth while inactive, and retrying previously issued OAuth tokens / PATs after deactivation and subsequent reactivation.
+  - **Then:** Direct inactive auth across all 4 methods returns `403` (`"User account is inactive"`), and HTTP deactivation atomically revokes both OAuth grants (`revoke_all_user_grants_sync`) and all active PATs (`ApiToken.revoked_at = utcnow()`) so prior `fd_pat_*` / `fd_oat_*` / `fd_ort_*` tokens return `401` both while inactive and after reactivation.
 
 - **`T-16` (`R-04`) — PAT and OAuth tokens blocked from all human-only and admin endpoints; scope enforcement enforced** `[COVERED]` (`backend/tests/test_appsec.py`, `backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_oauth.py`)
   - **Given:** An `OWNER`-owned PAT or OAuth access token.

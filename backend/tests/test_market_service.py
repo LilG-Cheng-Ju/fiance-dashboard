@@ -142,6 +142,24 @@ def test_market_service_tuning_defaults() -> None:
     assert market._executor._max_workers == 8
 
 
+def test_market_circuit_breaker_reexports_fastapi_core_and_preserves_threshold() -> (
+    None
+):
+    from fastapi_core.resilience.circuit_breaker import (
+        CircuitBreaker as CoreCircuitBreaker,
+    )
+    from fastapi_core.resilience.circuit_breaker import (
+        UpstreamUnavailableError as CoreUpstreamUnavailableError,
+    )
+
+    assert market.CircuitBreaker is CoreCircuitBreaker
+    assert market.UpstreamUnavailableError is CoreUpstreamUnavailableError
+    assert market.CIRCUIT_BREAKER_FAILURE_THRESHOLD == 5
+    assert market.CIRCUIT_BREAKER_RECOVERY_SEC == 30.0
+    assert market._yfinance_breaker.failure_threshold == 5
+    assert market._yfinance_breaker.recovery_sec == 30.0
+
+
 def test_invalid_non_finite_or_non_positive_quotes_and_fx_rejected(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

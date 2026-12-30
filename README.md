@@ -4,7 +4,7 @@ Personal wealth & multi-currency portfolio tracker featuring an Angular SignalSt
 
 ## Architecture
 
-- **Backend (`backend/`)**: Python 3.12, FastAPI, `fastapi-core@v0.2.0` (edge security, structured logging, health probes, sliding-window rate limiting, MCP OAuth 2.1 Authorization Server), SQLAlchemy 2.0 (`Mapped[...]`), Pydantic v2 (`pydantic-settings`), Alembic migrations, Firebase Admin Auth + OAuth 2.1 (`fd_oat_...` / `fd_ort_...`) + Personal API Tokens (`fd_pat_...`), Remote MCP (`POST /mcp`, `GET /llms.txt`), `yfinance` market quotes/FX.
+- **Backend (`backend/`)**: Python 3.12, FastAPI, `fastapi-core@v0.3.0` (GitHub Release wheel — edge security, origin validation, structured logging with secret/traceback redaction, health probes, circuit breaker, sliding-window rate limiting, OpenAPI pruning, MCP OAuth 2.1 Authorization Server), SQLAlchemy 2.0 (`Mapped[...]`), Pydantic v2 (`pydantic-settings`), Alembic migrations, Firebase Admin Auth + OAuth 2.1 (`fd_oat_...` / `fd_ort_...`) + Personal API Tokens (`fd_pat_...`), Remote MCP (`POST /mcp`, `GET /llms.txt`), `yfinance` market quotes/FX.
 - **Frontend (`frontend/`)**: Angular 22 standalone components, Signals & modular NgRx `SignalStore`, Signal Forms & Reactive Forms (zero `FormsModule`), `ngx-echarts`, Angular Service Worker PWA, interactive `/oauth/consent` flow, Vitest unit tests, ESLint + `angular-eslint`.
 - **Hosting & Containers**: Firebase Hosting (`firebase.json` with `/api/**`, `/mcp`, `/llms.txt`, `/gpt-openapi.json`, `/.well-known/oauth-*`, and exact `/oauth/{register,authorize,token,revoke}` Cloud Run rewrites while keeping `/oauth/consent` in the SPA, plus strict AOT CSP), multi-stage non-root `backend/Dockerfile`, and `docker-compose.yaml`.
 

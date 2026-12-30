@@ -10,6 +10,7 @@ from fastapi_core.oauth import (
     OAuthWiring,
     create_oauth_routers,
 )
+from fastapi_core.security.origin import resolve_public_origin
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -17,9 +18,6 @@ from src import models
 from src.config.settings import (
     Settings,
     get_settings,
-)
-from src.config.settings import (
-    resolve_public_origin as _resolve_origin,
 )
 from src.core.rate_limit import limit_by_ip
 from src.database import get_db
@@ -59,22 +57,27 @@ def resolve_oauth_public_origin(
     settings: Settings | OAuthSettings | None = None,
 ) -> str:
     """Resolve canonical public origin; fail closed (503) in PROD if unset."""
-    configured = getattr(settings, "public_base_url", None)
-    if isinstance(configured, str) and configured:
-        return configured.rstrip("/")
-
     runtime_settings = (
         settings if isinstance(settings, Settings) else _get_runtime_settings(request)
     )
-    if not runtime_settings.is_dev:
+    configured = (
+        getattr(settings, "public_base_url", None)
+        if settings is not None
+        else runtime_settings.public_base_url
+    )
+    public_base_url = configured if isinstance(configured, str) else None
+    origin = resolve_public_origin(
+        str(request.base_url),
+        request.headers.get("x-forwarded-proto"),
+        public_base_url=public_base_url,
+        fail_closed=not runtime_settings.is_dev,
+    )
+    if origin is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="OAuth PUBLIC_BASE_URL is not configured",
         )
-    return _resolve_origin(
-        str(request.base_url),
-        request.headers.get("x-forwarded-proto"),
-    )
+    return origin
 
 
 def build_oauth_settings(settings: Settings) -> OAuthSettings:

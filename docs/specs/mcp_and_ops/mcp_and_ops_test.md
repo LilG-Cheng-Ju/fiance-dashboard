@@ -2,7 +2,7 @@
 
 - **Spec:** [mcp_and_ops_spec.md](./mcp_and_ops_spec.md)
 - **Automated Test Suites:**
-  - Backend: `backend/tests/test_oauth.py`, `backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_appsec.py`
+  - Backend: `backend/tests/test_oauth.py`, `backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_appsec.py`, `backend/tests/test_logging_and_discovery.py`
   - Frontend: `frontend/src/app/core/guards/auth.guard.spec.ts`, `frontend/src/app/pages/oauth-consent/oauth-consent.spec.ts`, `frontend/src/app/components/modals/oauth-grants-panel.spec.ts`, `frontend/src/app/components/modals/pat-management-modal.spec.ts`, `frontend/src/app/core/utils/oauth-redirect.utils.spec.ts`, `frontend/src/app/core/utils/oauth-scopes.utils.spec.ts`
 
 ## 1. Happy Path
@@ -27,10 +27,10 @@
   - **When:** Invoking `POST /mcp` lifecycle methods and all 13 registered tools (including ephemeral fallback without lifespan).
   - **Then:** All 13 tools match annotations and schemas, execute with isolated thread sessions, and release auth DB sessions before dispatch/market calls.
 
-- **`T-05` (`R-09`, `R-12`) — Public `/llms.txt`, pruned `/gpt-openapi.json` (active in `PROD`, `<=30` ops), `/healthz`, `/readyz`, and 4 brand icons** `[COVERED]` (`backend/tests/test_oauth.py`, `backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_appsec.py`)
-  - **Given:** Application running in `PROD` mode.
+- **`T-05` (`R-09`, `R-12`) — Public `/llms.txt`, pruned `/gpt-openapi.json` (active in `PROD`, `<=30` ops, `PUBLIC_BASE_URL` preference), `/healthz`, `/readyz`, and 4 brand icons** `[COVERED]` (`backend/tests/test_oauth.py`, `backend/tests/test_mcp_and_tokens.py`, `backend/tests/test_appsec.py`, `backend/tests/test_logging_and_discovery.py`: `test_gpt_openapi_and_llms_discovery_endpoints`, `test_discovery_endpoints_prefer_configured_public_base_url`)
+  - **Given:** Application running in `PROD` mode (with and without configured `PUBLIC_BASE_URL`).
   - **When:** Requesting `/llms.txt`, `/gpt-openapi.json`, `/healthz`, `/readyz`, and `/favicon.{ico,svg}` / `/icon-192.png` / `/apple-touch-icon.png`.
-  - **Then:** `/gpt-openapi.json` excludes admin/auth/cron routes and unreferenced schemas; `/healthz` omits `env` in `PROD`; `/readyz` returns `200`; icons serve with expected MIME and `max-age=86400`.
+  - **Then:** `/gpt-openapi.json` (via `build_pruned_openapi_schema`) excludes admin/auth/cron routes and unreferenced schemas and prefers `PUBLIC_BASE_URL` when set; `/healthz` omits `env` in `PROD`; `/readyz` returns `200`; icons serve with expected MIME and `max-age=86400`.
 
 - **`T-06` (`R-05`, `R-06`) — Frontend `/oauth/consent`, `OAuthGrantsPanelComponent`, and `PatManagementModalComponent` happy paths** `[COVERED]` (`oauth-consent.spec.ts`, `oauth-grants-panel.spec.ts`, `pat-management-modal.spec.ts`, `oauth-scopes.utils.spec.ts`)
   - **Given:** Live-verified consent session and AI Connections modal.
@@ -65,10 +65,10 @@
 
 ## 3. Failure Modes & Security
 
-- **`T-12` (`R-02`) — Fail-closed `PROD` origin validation: `503` on unset `PUBLIC_BASE_URL`, no `Host` header leak on `/mcp` `401`, and non-HTTPS rejection** `[COVERED]` (`backend/tests/test_oauth.py`)
-  - **Given:** `APP_ENV=PROD` with `PUBLIC_BASE_URL=None` or `http://` non-loopback `PUBLIC_BASE_URL`/`FRONTEND_BASE_URL`.
-  - **When:** Initializing `Settings`, calling `/.well-known/*`, or calling `/mcp` unauthenticated with a spoofed `Host` header.
-  - **Then:** Non-HTTPS rejected by `Settings`; `/.well-known/*` returns `503`; `/mcp` `401` omits `resource_metadata` and never leaks `Host`.
+- **`T-12` (`R-02`, `R-07`) — Fail-closed `PROD` origin validation (`validate_http_origin` / `resolve_public_origin`): `503` on unset `PUBLIC_BASE_URL`, no `Host` header leak on `/mcp` `401` (`build_bearer_challenge` with/without token), DEV `X-Forwarded-Proto` fallback, and non-HTTPS rejection** `[COVERED]` (`backend/tests/test_oauth.py`: `test_settings_origin_validation_and_fail_closed_prod_oauth`)
+  - **Given:** `APP_ENV=PROD` with `PUBLIC_BASE_URL=None` or `http://` non-loopback `PUBLIC_BASE_URL`/`FRONTEND_BASE_URL`, and `APP_ENV=DEV` with `X-Forwarded-Proto`.
+  - **When:** Initializing `Settings`, calling `/.well-known/*`, or calling `/mcp` unauthenticated (with and without an invalid bearer token) with a spoofed `Host` header.
+  - **Then:** Non-HTTPS rejected by `Settings`; `/.well-known/*` returns `503`; `/mcp` `401` omits `resource_metadata` (keeping `error="invalid_token"` when a token is presented) and never leaks `Host`; `DEV` falls back to `X-Forwarded-Proto` + request host.
 
 - **`T-13` (`R-03`) — Refresh-token reuse detection revokes entire OAuth grant and all its tokens** `[COVERED]` (`backend/tests/test_oauth.py`)
   - **Given:** A rotated refresh token (`rt_1 -> rt_2`).
@@ -80,10 +80,10 @@
   - **When:** Calling out-of-scope REST/MCP operations, human-only routes, or another user's grant/PAT.
   - **Then:** Out-of-scope returns `403` (REST) / `-32003` (MCP); human-only returns `403`; invalid `fd_*` returns `401` without touching Firebase; cross-user returns `404`.
 
-- **`T-15` (`R-10`, `R-11`, `R-12`) — `PublicOAuthCorsMiddleware` path/header boundaries, `EdgeSecurityMiddleware` headers/CSP/`500` masking, `PROD` Swagger `404`, `TRUSTED_PROXY_HOPS=1`, and `SecretRedactionFilter`** `[COVERED]` (`backend/tests/test_oauth.py`, `backend/tests/test_appsec.py`)
-  - **Given:** Foreign CORS origins on `/mcp` vs `/api/assets/`, disallowed CORS preflight headers, `PROD` `/docs`/`/openapi.json`, unhandled `500`, `TRUSTED_PROXY_HOPS=1`, and logs containing tokens.
-  - **When:** Issuing requests and emitting log records.
-  - **Then:** Public OAuth/MCP paths return `*` without credentials and reject unknown headers (`400`); protected `/api/*` rejects foreign origins; `PROD` Swagger returns `404`; `500` returns masked `{detail, request_id}`; logs redact secrets.
+- **`T-15` (`R-10`, `R-11`, `R-12`) — `PublicOAuthCorsMiddleware` path/header boundaries, `EdgeSecurityMiddleware` headers/CSP/`500` masking, `PROD` Swagger `404`, `TRUSTED_PROXY_HOPS=1`, and `SecretRedactionFilter` / `configure_logging` (messages & `exc_info` tracebacks)** `[COVERED]` (`backend/tests/test_oauth.py`, `backend/tests/test_appsec.py`, `backend/tests/test_logging_and_discovery.py`: `test_redact_secrets_masks_all_prefixes_bearer_and_query_tokens`, `test_secret_redaction_filter_masks_messages_and_exc_info_tracebacks`, `test_configure_logging_redacts_messages_and_tracebacks_in_json_and_dev_modes`)
+  - **Given:** Foreign CORS origins on `/mcp` vs `/api/assets/`, disallowed CORS preflight headers, `PROD` `/docs`/`/openapi.json`, unhandled `500`, `TRUSTED_PROXY_HOPS=1`, and logs/exception tracebacks containing `Bearer`, `fd_*`, or `?token=` secrets in JSON and dev modes.
+  - **When:** Issuing requests and emitting log records (including `exc_info` tracebacks).
+  - **Then:** Public OAuth/MCP paths return `*` without credentials and reject unknown headers (`400`); protected `/api/*` rejects foreign origins; `PROD` Swagger returns `404`; `500` returns masked `{detail, request_id}`; logs and tracebacks redact secrets across both JSON and dev formatters.
 
 - **`T-16` (`R-11`, `R-12`) — `/readyz` `503` on DB failure and `429` enforcement on OAuth/PAT write rate-limit buckets** `[MISSING TEST]`
   - **Given:** Simulated DB outage on `GET /readyz`, or >10/min `POST /oauth/register`, >30/min `POST /oauth/token`, or >20/min `POST /api/tokens` in `PROD`.

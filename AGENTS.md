@@ -3,7 +3,7 @@
 Personal multi-currency asset, ledger, and net-worth platform (`frontend/` Angular 22 PWA + `backend/` FastAPI + Remote MCP & OAuth 2.1, baseline `v2.3.1`).
 
 ## Sub-Guides & Gates
-- **Backend (`backend/`)**: [backend/AGENTS.md](backend/AGENTS.md) — FastAPI, sync SQLAlchemy 2.0, Alembic, `fastapi-core@v0.2.0`.
+- **Backend (`backend/`)**: [backend/AGENTS.md](backend/AGENTS.md) — FastAPI, sync SQLAlchemy 2.0, Alembic, `fastapi-core@v0.3.0`.
 - **Frontend (`frontend/`)**: [frontend/AGENTS.md](frontend/AGENTS.md) — Angular 22 Zoneless, NgRx SignalStores, ECharts, PWA.
 - **Design System Gate**: [DESIGN.md](DESIGN.md) — mandatory before any UI, layout, token, or chart edit.
 - **Cloud Deployment**: [docs/DEPLOY.md](docs/DEPLOY.md) — Cloud Run (`finance-backend`) + Firebase Hosting (`firebase.json`).

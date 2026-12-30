@@ -47,7 +47,7 @@
 
 ## Remote MCP OAuth 2.1 連線與管理指南
 
-Growpilot 後端已整合 `fastapi-core@v0.2.0` 的完整 MCP OAuth 2.1 授權伺服器（支援 RFC 9728 / 8414 / 7591 DCR、強制 PKCE `S256` 與 Refresh Token 輪換 + 重用偵測）：
+Growpilot 後端已整合 `fastapi-core@v0.3.0` 的完整 MCP OAuth 2.1 授權伺服器（支援 RFC 9728 / 8414 / 7591 DCR、強制 PKCE `S256` 與 Refresh Token 輪換 + 重用偵測）：
 
 1. **AI 助理自動連線（DCR）**：在 Claude、ChatGPT、Gemini 或支援 OAuth 2.1 的 MCP 客戶端填入 `https://finance-dashboard-487816.web.app/mcp`。客戶端會自動讀取 `/.well-known/oauth-protected-resource/mcp` → `/.well-known/oauth-authorization-server`，完成動態註冊並導向 `/oauth/consent` 讓使用者勾選 5 項財務權限（`assets:read`、`assets:write`、`transactions:read`、`transactions:write`、`snapshots:read`）。
 2. **管理已授權應用**：登入網頁版後前往 **設定 -> AI 助理與 API 存取 -> 已授權 AI 連線**，即可檢視或一鍵撤銷任何 OAuth 授權（`GET/DELETE /api/oauth/grants`）。
@@ -68,7 +68,7 @@ Growpilot 後端已整合 `fastapi-core@v0.2.0` 的完整 MCP OAuth 2.1 授權�
    - **來源位置 (Source location)**：填入 `/backend/Dockerfile`
 3. 儲存後，Google Cloud Build 就會在每次推送 `v*` 標籤時自動建置並部署 `finance-backend`。
 
-> 小提醒：`backend/Dockerfile` 的最後一個 stage 為 `prod`（non-root、會自動執行 `alembic upgrade head` 並監聽 Cloud Run `$PORT`），因此 Cloud Build 預設就會打包正確的正式版映像檔，且 `.dockerignore` 會自動忽略 `.venv/` 與測試檔。
+> 小提醒：`backend/Dockerfile` 的最後一個 stage 為 `prod`（non-root、透過 GitHub Release wheel 安裝 `fastapi-core@v0.3.0` 而無需在映像檔內安裝 `git`、會自動執行 `alembic upgrade head`、`HEALTHCHECK` 動態讀取 `$PORT` 預設 `8080` 並監聽 Cloud Run `$PORT`），因此 Cloud Build 預設就會打包正確的正式版映像檔，且 `.dockerignore` 會自動忽略 `.venv/` 與測試檔。
 
 ---
 

@@ -221,11 +221,47 @@ def test_settings_origin_validation_and_fail_closed_prod_oauth() -> None:
             json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
         )
         assert mcp_401.status_code == 401
+        assert mcp_401.headers.get("www-authenticate") == "Bearer"
         assert "evil-host.example" not in mcp_401.headers.get(
+            "www-authenticate", ""
+        )
+
+        mcp_401_bad_tok = client.post(
+            "/mcp",
+            headers={
+                "Host": "evil-host.example",
+                "Authorization": "Bearer fd_oat_nonexistent",
+            },
+            json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+        )
+        assert mcp_401_bad_tok.status_code == 401
+        assert (
+            mcp_401_bad_tok.headers.get("www-authenticate")
+            == 'Bearer error="invalid_token"'
+        )
+        assert "evil-host.example" not in mcp_401_bad_tok.headers.get(
             "www-authenticate", ""
         )
     finally:
         _close_client(client, session, engine)
+
+    # DEV without PUBLIC_BASE_URL resolves origin from request + X-Forwarded-Proto.
+    dev_client, _dev_app, dev_session, dev_engine = _build_client(
+        Settings(app_env="DEV", rate_limit_enabled=False)
+    )
+    try:
+        dev_mcp_401 = dev_client.post(
+            "/mcp",
+            headers={"X-Forwarded-Proto": "https"},
+            json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+        )
+        assert dev_mcp_401.status_code == 401
+        assert (
+            dev_mcp_401.headers.get("www-authenticate")
+            == 'Bearer resource_metadata="https://testserver/.well-known/oauth-protected-resource/mcp"'
+        )
+    finally:
+        _close_client(dev_client, dev_session, dev_engine)
 
 
 def test_full_oauth21_dcr_pkce_consent_mcp_refresh_reuse_and_revoke(
@@ -1366,4 +1402,141 @@ def test_admin_status_deactivation_revokes_oauth_and_inactive_oat_returns_403(
         assert blocked_me.status_code == 403
     finally:
         _close_client(client, session, engine)
+
+
+def test_user_deactivation_revokes_oauth_and_pats_preventing_reactivation_reuse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Deactivation revokes OAuth grants + PATs; reactivation cannot revive them."""
+    client, _app, session, engine = _build_client(
+        Settings(
+            app_env="PROD",
+            public_base_url=PUBLIC_ORIGIN,
+            frontend_base_url=FRONTEND_ORIGIN,
+            rate_limit_enabled=False,
+        )
+    )
+    try:
+        owner = models.User(
+            uid="uid-owner", email="owner@example.com", role=models.UserRole.OWNER
+        )
+        member = models.User(
+            uid="uid-member", email="member@example.com", role=models.UserRole.USER
+        )
+        session.add_all([owner, member])
+        session.commit()
+
+        def _verify_fb(token: str) -> dict[str, str]:
+            if token == "fb-owner":
+                return {"uid": "uid-owner", "email": "owner@example.com"}
+            if token == "fb-member":
+                return {"uid": "uid-member", "email": "member@example.com"}
+            raise InvalidIdTokenError("bad")
+
+        monkeypatch.setattr(fb_auth, "verify_id_token", _verify_fb)
+        owner_fb = {"Authorization": "Bearer fb-owner"}
+        member_fb = {"Authorization": "Bearer fb-member"}
+
+        # 1. Mint both an OAuth grant and a PAT for member; verify both work.
+        dcr_cid, tok_data = _complete_dcr_pkce_flow(client, member_fb)
+        old_at = tok_data["access_token"]
+        old_rt = tok_data["refresh_token"]
+
+        pat_resp = client.post(
+            "/api/tokens",
+            headers=member_fb,
+            json={"name": "Member PAT", "scopes": ["assets:read"]},
+        )
+        assert pat_resp.status_code == 201
+        old_pat = pat_resp.json()["plaintext_token"]
+
+        assert (
+            client.get(
+                "/api/assets/", headers={"Authorization": f"Bearer {old_at}"}
+            ).status_code
+            == 200
+        )
+        assert (
+            client.get(
+                "/api/assets/", headers={"Authorization": f"Bearer {old_pat}"}
+            ).status_code
+            == 200
+        )
+
+        # 2. Deactivate member -> revokes both OAuth grants and active PATs atomically.
+        deact = client.patch(
+            "/api/users/uid-member/status",
+            headers=owner_fb,
+            json={"is_active": False},
+        )
+        assert deact.status_code == 200
+        assert deact.json()["is_active"] is False
+
+        grants: list[Any] = list(
+            session.scalars(
+                select(models.OAuthGrant).where(
+                    models.OAuthGrant.user_id == "uid-member"
+                )
+            ).all()
+        )
+        pats: list[Any] = list(
+            session.scalars(
+                select(models.ApiToken).where(
+                    models.ApiToken.user_id == "uid-member"
+                )
+            ).all()
+        )
+        assert grants and all(g.revoked_at is not None for g in grants)
+        assert pats and all(p.revoked_at is not None for p in pats)
+
+        # 3. Reactivate member -> old OAuth tokens and PAT remain permanently revoked.
+        react = client.patch(
+            "/api/users/uid-member/status",
+            headers=owner_fb,
+            json={"is_active": True},
+        )
+        assert react.status_code == 200
+        assert react.json()["is_active"] is True
+
+        assert (
+            client.get(
+                "/api/assets/", headers={"Authorization": f"Bearer {old_at}"}
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                "/oauth/token",
+                data={
+                    "grant_type": "refresh_token",
+                    "client_id": dcr_cid,
+                    "refresh_token": old_rt,
+                },
+            ).status_code
+            == 400
+        )
+        assert (
+            client.get(
+                "/api/assets/", headers={"Authorization": f"Bearer {old_pat}"}
+            ).status_code
+            == 401
+        )
+
+        # 4. A freshly issued PAT after reactivation works normally.
+        new_pat_resp = client.post(
+            "/api/tokens",
+            headers=member_fb,
+            json={"name": "Fresh PAT", "scopes": ["assets:read"]},
+        )
+        assert new_pat_resp.status_code == 201
+        new_pat = new_pat_resp.json()["plaintext_token"]
+        assert (
+            client.get(
+                "/api/assets/", headers={"Authorization": f"Bearer {new_pat}"}
+            ).status_code
+            == 200
+        )
+    finally:
+        _close_client(client, session, engine)
+
 

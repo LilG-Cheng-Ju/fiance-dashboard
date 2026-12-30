@@ -1258,12 +1258,12 @@ def test_admin_user_status_rbac_and_self_protection_guards(
         assert deact_user.status_code == 200
         assert deact_user.json()["is_active"] is False
 
-        # Deactivated user is rejected with 403 on Firebase and PAT auth.
+        # Deactivated user is rejected with 403 on Firebase and 401 on revoked PAT.
         assert (
             test_client.get("/api/users/me", headers=user_hdrs).status_code == 403
         )
         assert (
-            test_client.get("/api/assets/", headers=user_pat_hdrs).status_code == 403
+            test_client.get("/api/assets/", headers=user_pat_hdrs).status_code == 401
         )
 
         react_user = test_client.patch(
@@ -1275,6 +1275,10 @@ def test_admin_user_status_rbac_and_self_protection_guards(
         assert react_user.json()["is_active"] is True
         assert (
             test_client.get("/api/users/me", headers=user_hdrs).status_code == 200
+        )
+        # Previously revoked PAT remains unusable after reactivation.
+        assert (
+            test_client.get("/api/assets/", headers=user_pat_hdrs).status_code == 401
         )
 
         # OWNER can deactivate & reactivate USER, ADMIN, and another OWNER (200).

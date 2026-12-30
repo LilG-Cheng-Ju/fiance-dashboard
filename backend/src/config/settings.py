@@ -2,54 +2,15 @@
 
 from functools import lru_cache
 from typing import Any, Literal
-from urllib.parse import urlsplit
 
+from fastapi_core.security.origin import (
+    resolve_public_origin as resolve_public_origin,
+)
+from fastapi_core.security.origin import (
+    validate_http_origin,
+)
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-
-def _validate_http_origin(
-    value: str,
-    *,
-    field_name: str,
-    allow_path: bool = False,
-) -> str:
-    """Validate an HTTP(S) base URL and normalize trailing slashes."""
-    trimmed = value.strip().rstrip("/")
-    parsed = urlsplit(trimmed)
-    if (
-        parsed.scheme not in {"http", "https"}
-        or not parsed.netloc
-        or not parsed.hostname
-    ):
-        raise ValueError(f"{field_name} must be a valid http:// or https:// URL")
-    if (
-        parsed.username is not None
-        or parsed.password is not None
-        or "@" in parsed.netloc
-    ):
-        raise ValueError(f"{field_name} must not contain userinfo credentials")
-    if parsed.query or parsed.fragment:
-        raise ValueError(f"{field_name} must not contain query or fragment")
-    if not allow_path and parsed.path:
-        raise ValueError(f"{field_name} must be a canonical origin without a path")
-    return trimmed
-
-
-def resolve_public_origin(
-    base_url: str,
-    forwarded_proto: str | None = None,
-    *,
-    public_base_url: str | None = None,
-) -> str:
-    """Resolve canonical public origin without trailing slash."""
-    if public_base_url:
-        return public_base_url.rstrip("/")
-    base = base_url.rstrip("/")
-    proto = (forwarded_proto or "").split(",")[0].strip().lower()
-    if proto == "https" and base.startswith("http://"):
-        return "https://" + base[len("http://") :]
-    return base
 
 
 class Settings(BaseSettings):
@@ -62,7 +23,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Finance Dashboard API"
-    app_version: str = "2.3.3"
+    app_version: str = "2.3.4"
     app_env: Literal["DEV", "PROD"] = "PROD"
 
     database_url: str = "sqlite:///./assets.db"
@@ -121,7 +82,7 @@ class Settings(BaseSettings):
     def _validate_public_base_url(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        return _validate_http_origin(
+        return validate_http_origin(
             value, field_name="PUBLIC_BASE_URL", allow_path=False
         )
 
@@ -130,7 +91,7 @@ class Settings(BaseSettings):
     def _validate_frontend_base_url(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        return _validate_http_origin(
+        return validate_http_origin(
             value, field_name="FRONTEND_BASE_URL", allow_path=False
         )
 
@@ -160,24 +121,19 @@ class Settings(BaseSettings):
         return value
 
     def model_post_init(self, __context: Any) -> None:
-        loopback_hosts = {"localhost", "127.0.0.1", "::1"}
         for field_name, url_val in (
             ("PUBLIC_BASE_URL", self.public_base_url),
             ("FRONTEND_BASE_URL", self.frontend_base_url),
         ):
             if url_val is None:
                 continue
-            parsed = urlsplit(url_val)
-            if parsed.scheme == "http":
-                host = (parsed.hostname or "").lower()
-                if not self.is_dev:
-                    raise ValueError(
-                        f"{field_name} must use https:// when APP_ENV=PROD"
-                    )
-                if host not in loopback_hosts:
-                    raise ValueError(
-                        f"{field_name} may use http:// only for loopback hosts in DEV"
-                    )
+            validate_http_origin(
+                url_val,
+                field_name=field_name,
+                allow_path=False,
+                require_https=True,
+                allow_http_loopback=self.is_dev,
+            )
 
     @property
     def resolved_frontend_base_url(self) -> str | None:

@@ -4,14 +4,14 @@ Concise registry of high-stakes, non-obvious architectural trade-offs verified a
 
 ---
 
-## ADR-001: Synchronous SQLAlchemy 2.0 + Threadpool Isolation & `fastapi-core@v0.2.0` (`2026-12-29`) — `Accepted`
-- **Context**: Growpilot's backend was built on synchronous SQLAlchemy 2.0 (`psycopg` v3 / SQLite) and blocking `yfinance` calls while adopting async FastAPI endpoints, in-process MCP (`mcp>=2.0.0`), and shared OAuth 2.1 / edge-security infrastructure from `LilG-Cheng-Ju/fastapi-core`.
+## ADR-001: Synchronous SQLAlchemy 2.0 + Threadpool Isolation & `fastapi-core@v0.3.0` (`2026-12-30`) — `Accepted`
+- **Context**: Growpilot's backend was built on synchronous SQLAlchemy 2.0 (`psycopg` v3 / SQLite) and blocking `yfinance` calls while adopting async FastAPI endpoints, in-process MCP (`mcp>=2.0.0`), and shared OAuth 2.1 / edge-security / resilience / observability / OpenAPI primitives from `LilG-Cheng-Ju/fastapi-core`.
 - **Decision**:
-  - Keep synchronous SQLAlchemy 2.0 (`SessionLocal`, `get_db`) and pin `fastapi-core@v0.2.0` (which supports sync SQLAlchemy sessions in `OAuthService` and `create_health_router`).
+  - Keep synchronous SQLAlchemy 2.0 (`SessionLocal`, `get_db`) and pin `fastapi-core@v0.3.0` via its GitHub Release wheel URL (`fastapi_core-0.3.0-py3-none-any.whl` in `backend/pyproject.toml` / `backend/uv.lock`), removing the `git` apt dependency from `backend/Dockerfile` (`builder` and `dev` stages). `fastapi-core@v0.3.0` supports sync SQLAlchemy sessions in `OAuthService` and `create_health_router`, and centralizes `CircuitBreaker`/`UpstreamUnavailableError`, `configure_logging`/`SecretRedactionFilter`/`redact_secrets`, `validate_http_origin`/`resolve_public_origin`, `build_bearer_challenge`, and `build_pruned_openapi_schema`.
   - Isolate blocking work from the asyncio event loop: `dependencies/auth.py` offloads DB and Firebase verification via `run_in_threadpool`; `src/mcp/runtime.py` explicitly closes the auth-phase DB session before tool dispatch and runs sync DB callbacks inside `asyncio.to_thread` with fresh thread-local sessions (`run_in_tool_db`).
   - Enforce pure Alembic schema evolution (`backend/alembic/versions/`) with SQLite `PRAGMA foreign_keys=ON`, PostgreSQL `prepare_threshold=None` (PgBouncer-safe), and `pg_advisory_xact_lock(7391846251904218)` to serialize Cloud Run startups.
-- **Alternatives Rejected**: Full rewrite to `AsyncSession`/`asyncpg` (high churn across 9 services with minimal benefit while `yfinance` remains blocking); duplicating OAuth/edge-security code inside `backend/` (drift risk across repos).
-- **Consequences**: Zero pool starvation during slow market calls and shared hardened infrastructure via `fastapi-core@v0.2.0`, at the cost of requiring strict discipline to never share a `Session` across threads.
+- **Alternatives Rejected**: Full rewrite to `AsyncSession`/`asyncpg` (high churn across 9 services with minimal benefit while `yfinance` remains blocking); installing `fastapi-core` from git (requires `git` in Docker builds and slows/complicates container builds); duplicating OAuth/edge-security/circuit-breaker/logging/OpenAPI code inside `backend/` (drift risk across repos).
+- **Consequences**: Zero pool starvation during slow market calls, lean git-free Docker builds, and shared hardened infrastructure via `fastapi-core@v0.3.0`, at the cost of requiring strict discipline to never share a `Session` across threads.
 
 ## ADR-002: Fixed-Point `Numeric(20,8)` / `Numeric(18,4)` Ledger & Fail-Closed Market/FX Valuation (`2026-12-29`) — `Accepted`
 - **Context**: Binary floats introduce cumulative drift across fractional shares, crypto, and FX conversions; silently defaulting failed FX lookups to `1.0` corrupts multi-currency net worth and historical snapshots.

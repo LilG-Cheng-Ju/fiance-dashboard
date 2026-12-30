@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "finance-dashboard-api"
-version = "2.3.3"
+version = "2.3.4"
 description = "Finance Dashboard FastAPI backend service"
 requires-python = ">=3.12"
 dependencies = [
@@ -18,7 +18,7 @@ dependencies = [
     "psycopg[binary]>=3.2.0,<4.0.0",
     "alembic>=1.18.4,<2.0.0",
     "mcp>=2.0.0,<3.0.0",
-    "fastapi-core @ git+https://github.com/LilG-Cheng-Ju/fastapi-core.git@v0.2.0",
+    "fastapi-core @ https://github.com/LilG-Cheng-Ju/fastapi-core/releases/download/v0.3.0/fastapi_core-0.3.0-py3-none-any.whl",
 ]
 
 [project.optional-dependencies]

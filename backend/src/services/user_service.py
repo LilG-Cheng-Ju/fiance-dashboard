@@ -137,7 +137,7 @@ class UserService:
         uid: str,
         updates: dict[str, Any],
     ) -> models.User | None:
-        """Update permitted user fields and revoke OAuth grants on deactivation."""
+        """Update user fields; revoke OAuth grants and active PATs on deactivation."""
         user = UserService.get_user(db, uid)
         if not user:
             return None
@@ -149,6 +149,14 @@ class UserService:
 
         if was_active and not user.is_active:
             revoke_all_user_grants_sync(db, uid, models=models.OAUTH_MODELS)
+            db.execute(
+                update(models.ApiToken)
+                .where(
+                    models.ApiToken.user_id == uid,
+                    models.ApiToken.revoked_at.is_(None),
+                )
+                .values(revoked_at=utcnow())
+            )
 
         db.commit()
         db.refresh(user)

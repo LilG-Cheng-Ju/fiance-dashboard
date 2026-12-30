@@ -44,10 +44,10 @@
   - **When:** Reading and writing `TTLCache`.
   - **Then:** Size never exceeds `max_size` without race errors; expired entries return `None` and are evicted.
 
-- **`T-08` (`R-05`) — `CircuitBreaker` half-open single-probe concurrency, probe failure re-open, and `abort_probe()`** `[COVERED]` (`backend/tests/test_appsec.py` covers open/recovery/close; half-open concurrent rejection & re-open `[MISSING TEST]`)
-  - **Given:** An open breaker whose `30s` recovery window has elapsed with one probe in flight.
-  - **When:** A second concurrent caller invokes `before_call()`, or the in-flight probe fails.
-  - **Then:** Concurrent caller fails fast with `UpstreamUnavailableError`; probe failure immediately re-opens the breaker for `30s`.
+- **`T-08` (`R-05`) — `CircuitBreaker`/`UpstreamUnavailableError` re-export identity (`fastapi_core.resilience.circuit_breaker`, `5` failures / `30.0s` recovery), half-open single-probe concurrency, probe failure re-open, and `abort_probe()`** `[COVERED]` (`backend/tests/test_market_service.py` covers `test_market_circuit_breaker_reexports_fastapi_core_and_preserves_threshold`; `backend/tests/test_appsec.py` covers open/recovery/close; half-open concurrent rejection & re-open `[MISSING TEST]`)
+  - **Given:** `market.CircuitBreaker` / `market.UpstreamUnavailableError` and `_yfinance_breaker`, or an open breaker whose `30s` recovery window has elapsed with one probe in flight.
+  - **When:** Checking class identity and `_yfinance_breaker` thresholds, or invoking `before_call()` concurrently / failing the in-flight probe.
+  - **Then:** `market.CircuitBreaker` and `market.UpstreamUnavailableError` are the exact `fastapi_core.resilience.circuit_breaker` classes with `failure_threshold=5` and `recovery_sec=30.0`; concurrent callers fail fast with `UpstreamUnavailableError`; probe failure immediately re-opens the breaker for `30s`.
 
 - **`T-09` (`R-09`) — Frontend `RateStore.loadRate` 30-min TTL expiry and `MarketStore` partial batch failure / background error suppression** `[MISSING TEST]`
   - **Given:** Cached FX entry older than `30 min`, or `MarketService.fetchBatchPrices` returning 1 valid quote and 1 failed quote in foreground vs background poll.

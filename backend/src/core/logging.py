@@ -1,50 +1,80 @@
 """Structured logging configuration, correlation ID context, and secret redaction."""
 
 import logging
-import re
+from typing import TextIO
 
+from fastapi_core.observability.logging import (
+    DEFAULT_REDACTION_REPLACEMENT,
+    get_request_id,
+    request_id_ctx,
+)
+from fastapi_core.observability.logging import (
+    SecretRedactionFilter as _CoreSecretRedactionFilter,
+)
 from fastapi_core.observability.logging import (
     configure_logging as _core_configure_logging,
 )
 from fastapi_core.observability.logging import (
-    get_request_id,
-    request_id_ctx,
+    redact_secrets as _core_redact_secrets,
 )
 
-_BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
-_TOKEN_PREFIX_RE = re.compile(r"\b(fd_(?:pat|oat|ort|ocs|ocd)_)[A-Za-z0-9_-]+")
-_TOKEN_QUERY_RE = re.compile(r"([?&]token=)[^&\s\"']+", re.IGNORECASE)
+DEFAULT_TOKEN_PREFIXES: tuple[str, ...] = (
+    "fd_pat_",
+    "fd_oat_",
+    "fd_ort_",
+    "fd_ocs_",
+    "fd_ocd_",
+)
 
 
-def redact_secrets(text: str) -> str:
+def redact_secrets(
+    text: str,
+    *,
+    token_prefixes: tuple[str, ...] = DEFAULT_TOKEN_PREFIXES,
+    replacement: str = DEFAULT_REDACTION_REPLACEMENT,
+) -> str:
     """Redact bearer credentials, PAT/OAuth tokens, and token query parameters."""
-    masked = _BEARER_RE.sub(r"\1[REDACTED]", text)
-    masked = _TOKEN_PREFIX_RE.sub(r"\1[REDACTED]", masked)
-    return _TOKEN_QUERY_RE.sub(r"\1[REDACTED]", masked)
+    return _core_redact_secrets(
+        text,
+        token_prefixes=token_prefixes,
+        replacement=replacement,
+    )
 
 
-class SecretRedactionFilter(logging.Filter):
-    """Mask accidental credentials in log messages and formatted arguments."""
+class SecretRedactionFilter(_CoreSecretRedactionFilter):
+    """Mask accidental credentials in log messages, formatted args, and tracebacks."""
 
-    def filter(self, record: logging.LogRecord) -> bool:
-        rendered = record.getMessage()
-        sanitized = redact_secrets(rendered)
-        if sanitized != rendered:
-            record.msg = sanitized
-            record.args = ()
-        return True
+    def __init__(
+        self,
+        *,
+        token_prefixes: tuple[str, ...] = DEFAULT_TOKEN_PREFIXES,
+        replacement: str = DEFAULT_REDACTION_REPLACEMENT,
+    ) -> None:
+        super().__init__(
+            token_prefixes=token_prefixes,
+            replacement=replacement,
+        )
 
 
-def configure_logging(is_dev: bool) -> None:
-    """Configure root logging via fastapi-core and attach secret redaction."""
-    _core_configure_logging(is_dev)
-    root = logging.getLogger()
-    for handler in root.handlers:
-        if not any(isinstance(f, SecretRedactionFilter) for f in handler.filters):
-            handler.addFilter(SecretRedactionFilter())
+def configure_logging(
+    is_dev: bool = False,
+    *,
+    level: int = logging.INFO,
+    stream: TextIO | None = None,
+    token_prefixes: tuple[str, ...] = DEFAULT_TOKEN_PREFIXES,
+) -> None:
+    """Configure root logging via fastapi-core with Growpilot secret redaction."""
+    _core_configure_logging(
+        is_dev,
+        level=level,
+        stream=stream,
+        redact_secrets=True,
+        token_prefixes=token_prefixes,
+    )
 
 
 __all__ = [
+    "DEFAULT_TOKEN_PREFIXES",
     "SecretRedactionFilter",
     "configure_logging",
     "get_request_id",

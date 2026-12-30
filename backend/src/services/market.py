@@ -1,15 +1,20 @@
 """External market quote, company logo, and FX rate lookup service."""
 
 import math
-import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
-from typing import Any, Literal, TypeGuard
+from typing import Any, TypeGuard
 from urllib.parse import urlparse
 
 import yfinance as yf
+from fastapi_core.resilience.circuit_breaker import (
+    CircuitBreaker as CircuitBreaker,
+)
+from fastapi_core.resilience.circuit_breaker import (
+    UpstreamUnavailableError as UpstreamUnavailableError,
+)
 from yfinance import exceptions as yf_exceptions
 
 from src.config.settings import get_settings
@@ -43,94 +48,11 @@ SUPPORTED_CURRENCIES: set[str] = {
 stock_cache = TTLCache(ttl_seconds=120)
 rate_cache = TTLCache(ttl_seconds=300)
 
-
-class UpstreamUnavailableError(RuntimeError):
-    """Raised when an external market upstream circuit breaker is open."""
-
-    def __init__(self, upstream: str) -> None:
-        self.upstream = upstream
-        super().__init__(f"Upstream '{upstream}' is temporarily unavailable")
-
-
-class CircuitBreaker:
-    """Thread-safe consecutive-failure circuit breaker using a monotonic clock."""
-
-    def __init__(
-        self,
-        name: str,
-        failure_threshold: int = CIRCUIT_BREAKER_FAILURE_THRESHOLD,
-        recovery_sec: float = CIRCUIT_BREAKER_RECOVERY_SEC,
-        clock: Callable[[], float] | None = None,
-    ) -> None:
-        self.name = name
-        self.failure_threshold = failure_threshold
-        self.recovery_sec = recovery_sec
-        self._clock = clock
-        self._lock = threading.Lock()
-        self.state: Literal["closed", "open", "half_open"] = "closed"
-        self.failure_count = 0
-        self._opened_at: float | None = None
-        self._half_open_probe_in_flight = False
-
-    def _now(self) -> float:
-        return self._clock() if self._clock is not None else time.monotonic()
-
-    def before_call(self) -> None:
-        """Fail fast while open, allowing one half-open probe after recovery."""
-        with self._lock:
-            if self.state == "half_open":
-                if self._half_open_probe_in_flight:
-                    raise UpstreamUnavailableError(self.name)
-                self._half_open_probe_in_flight = True
-                return
-            if self.state != "open":
-                return
-            if (
-                self._opened_at is not None
-                and self._now() - self._opened_at >= self.recovery_sec
-            ):
-                self.state = "half_open"
-                self._half_open_probe_in_flight = True
-                return
-            raise UpstreamUnavailableError(self.name)
-
-    def record_success(self) -> None:
-        """Reset consecutive failure count and close the circuit."""
-        with self._lock:
-            self.failure_count = 0
-            self._opened_at = None
-            self._half_open_probe_in_flight = False
-            self.state = "closed"
-
-    def record_failure(self) -> None:
-        """Increment failure count and trip the circuit when threshold is reached."""
-        with self._lock:
-            self._half_open_probe_in_flight = False
-            if self.state == "half_open":
-                self.state = "open"
-                self._opened_at = self._now()
-                self.failure_count = self.failure_threshold
-                return
-            self.failure_count += 1
-            if self.failure_count >= self.failure_threshold:
-                self.state = "open"
-                self._opened_at = self._now()
-
-    def abort_probe(self) -> None:
-        """Release the half-open probe slot if a probe does not settle."""
-        with self._lock:
-            self._half_open_probe_in_flight = False
-
-    def reset(self) -> None:
-        """Reset breaker state back to closed (intended for test cleanup)."""
-        with self._lock:
-            self.state = "closed"
-            self.failure_count = 0
-            self._opened_at = None
-            self._half_open_probe_in_flight = False
-
-
-_yfinance_breaker = CircuitBreaker("yfinance")
+_yfinance_breaker = CircuitBreaker(
+    "yfinance",
+    failure_threshold=CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+    recovery_sec=CIRCUIT_BREAKER_RECOVERY_SEC,
+)
 
 
 def reset_market_circuit_breakers() -> None:

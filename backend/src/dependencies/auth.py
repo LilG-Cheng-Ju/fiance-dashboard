@@ -11,7 +11,8 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi_core.oauth import OAuthService
+from fastapi_core.oauth import OAuthService, build_bearer_challenge
+from fastapi_core.security.origin import resolve_public_origin
 from firebase_admin import auth
 from firebase_admin.auth import InvalidIdTokenError
 from sqlalchemy import select
@@ -20,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from src import models
 from src.config import firebase
-from src.config.settings import Settings, get_settings, resolve_public_origin
+from src.config.settings import Settings, get_settings
 from src.core.time import ensure_utc, utcnow
 from src.database import get_db
 from src.services import user_service
@@ -257,19 +258,6 @@ async def require_auth_context(
     return AuthContext(user=user, method=method, scopes=_ALL_SCOPES_SET)
 
 
-def _resolve_mcp_challenge_origin(
-    request: Request, settings: Settings
-) -> str | None:
-    if settings.public_base_url:
-        return settings.public_base_url.rstrip("/")
-    if settings.is_dev:
-        return resolve_public_origin(
-            str(request.base_url),
-            request.headers.get("x-forwarded-proto"),
-        )
-    return None
-
-
 async def require_mcp_auth_context(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
@@ -282,14 +270,17 @@ async def require_mcp_auth_context(
         return await require_auth_context(credentials, db, settings)
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
-            origin = _resolve_mcp_challenge_origin(request, settings)
-            parts: list[str] = []
-            if has_token:
-                parts.append('error="invalid_token"')
-            if origin is not None:
-                metadata_url = f"{origin}/.well-known/oauth-protected-resource/mcp"
-                parts.append(f'resource_metadata="{metadata_url}"')
-            challenge = "Bearer " + ", ".join(parts) if parts else "Bearer"
+            origin = resolve_public_origin(
+                str(request.base_url),
+                request.headers.get("x-forwarded-proto"),
+                public_base_url=settings.public_base_url,
+                fail_closed=not settings.is_dev,
+            )
+            challenge = build_bearer_challenge(
+                origin=origin,
+                resource_path="/mcp",
+                error="invalid_token" if has_token else None,
+            )
             headers = dict(exc.headers or {})
             headers["WWW-Authenticate"] = challenge
             raise HTTPException(

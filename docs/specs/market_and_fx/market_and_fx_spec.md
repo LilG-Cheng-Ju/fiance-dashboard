@@ -8,7 +8,7 @@
 - **Goal:** Resolve live equity/crypto/gold quotes and multi-currency exchange rates from `yfinance` with strict fail-closed validation, bounded resilience, TTL caching, and deterministic client-side freshness tracking.
 - **In Scope:**
   - Public IP-rate-limited REST endpoints `GET /api/market/stock/{ticker}` and `GET /api/market/rate`.
-  - `backend/src/services/market.py`: ticker normalization, `yfinance` timeout executor, shared `CircuitBreaker`, FX capped-backoff retry, `TTLCache`, and `sanitize_external_http_url` / `build_logo_url` / `get_stock_profile` for logo enrichment.
+  - `backend/src/services/market.py`: ticker normalization, `yfinance` timeout executor, shared `CircuitBreaker` / `UpstreamUnavailableError` (imported and re-exported from `fastapi_core.resilience.circuit_breaker`), FX capped-backoff retry, `TTLCache`, and `sanitize_external_http_url` / `build_logo_url` / `get_stock_profile` for logo enrichment.
   - Frontend `MarketService`, `RateService`, `MarketStore`, `RateStore` freshness/staleness contracts, `currency.config.ts`, and `currency-fx.utils.ts` multi-currency triangulation.
 - **Non-Goals (Out of Scope):**
   - How `SnapshotService` handles quote fallback vs FX abort during daily rollups (see [snapshots_and_analytics_spec.md](../snapshots_and_analytics/snapshots_and_analytics_spec.md)).
@@ -25,7 +25,7 @@
 - **R-04 (Supported Currencies & USD Triangulation):** Backend `SUPPORTED_CURRENCIES` permits `11` codes: `TWD, JPY, SGD, USD, KRW, CNY, RMB, EUR, GBP, AUD, CAD` (`RMB` maps to Yahoo symbol `CNY=X`; others map to `<CODE>=X`). Identity (`from_code == to_code`) returns `1.0` without network calls. Cross-rates triangulate via `USD`: `round(usd_to_to / usd_to_from, 4)`.
 - **R-05 (Bounded Execution, Shared Circuit Breaker & FX Retries):**
   - Blocking `yfinance` calls execute in a shared `ThreadPoolExecutor(max_workers=8)` with `YFINANCE_CALL_TIMEOUT_SEC = 10.0`.
-  - A shared thread-safe `CircuitBreaker("yfinance")` opens after `5` consecutive upstream failures and enters `half_open` after `30.0s` (permitting a single probe in flight; concurrent callers receive `UpstreamUnavailableError` -> HTTP `503`).
+  - `CircuitBreaker` and `UpstreamUnavailableError` in `backend/src/services/market.py` are imported and re-exported from `fastapi_core.resilience.circuit_breaker`. A shared thread-safe `CircuitBreaker("yfinance", failure_threshold=5, recovery_sec=30.0)` opens after `5` consecutive upstream failures and enters `half_open` after `30.0s` (permitting a single probe in flight; concurrent callers receive `UpstreamUnavailableError` -> HTTP `503`).
   - In `get_stock_data`: not-found/404/delisted ticker misses never trip the breaker; an outage across all candidates for one ticker records a single failure; invalid/missing prices returned without raising (`None`, `<= 0`, blank currency) leave `upstream_failures == 0` and call `record_success()` (resetting consecutive failure count).
   - In `get_exchange_rate`: FX lookups retry up to `3` attempts with capped exponential backoff (`0.5s`, `1.0s`, cap `2.0s`); non-positive/missing FX rates raise `ValueError` and call `record_failure()`; non-USD cross-pairs perform up to 2 sequential breaker-guarded calls. Stock quotes and profiles do not retry.
 - **R-06 (Backend TTL Caching):** `TTLCache` (thread-safe, `max_size = 1000`, FIFO eviction on overflow, lazy monotonic expiry, no stale-while-revalidate):
