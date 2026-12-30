@@ -1,8 +1,8 @@
 # Market & FX Specification
 
-- **Status:** `Draft (Reverse-Engineered As-Is)`
+- **Status:** `Approved`
 - **Test Spec:** [market_and_fx_test.md](./market_and_fx_test.md)
-- **Last Updated:** `2026-12-29`
+- **Last Updated:** `2026-12-30`
 
 ## 1. Goal & Scope
 - **Goal:** Resolve live equity/crypto/gold quotes and multi-currency exchange rates from `yfinance` with strict fail-closed validation, bounded resilience, TTL caching, and deterministic client-side freshness tracking.
@@ -54,14 +54,7 @@
 - **Form FX Guard:** Asset and transaction forms display `'匯率暫無法取得'` and block cross-currency submission when required FX rates are unavailable.
 
 ## 5. Existing Context & Constraints
+- **Public Access Model:** `/api/market/stock/{ticker}` and `/api/market/rate` intentionally remain public endpoints protected by IP rate limiting (`120/min` in `PROD`).
 - Frontend `currency.config.ts` lists `10` currencies (`TWD, USD, JPY, SGD, KRW, CNY, EUR, GBP, AUD, CAD`), omitting `RMB`.
 - `SecretRedactionFilter` in `backend/src/core/logging.py` redacts `token=...` query strings so `LOGO_DEV_TOKEN` never leaks to logs.
-
-## 6. Open Questions (`[TBD]`)
-- `[TBD]` **Public unauthenticated `/api/market/*`:** Unlike all other `/api/*` endpoints, `/api/market/stock/{ticker}` and `/api/market/rate` accept unauthenticated traffic (protected only by IP rate limiting). Confirm whether they should remain public.
-- `[TBD]` **Pre-breaker upstream outages return `404` / `400` instead of `502`/`503`:** Until `5` consecutive failures open the circuit breaker, `yfinance` timeouts/outages raise `ValueError` mapped to `404` (stocks) or `400` (FX) rather than `502`/`503`. Additionally, `get_stock_data` calls `record_success()` when Yahoo returns an invalid/empty price without raising, resetting consecutive failure counts.
-- `[TBD]` **Asymmetric retry & `get_exchange_rate` whitespace handling:** FX lookups retry `3x` with backoff while stock quotes have `0` retries; `get_exchange_rate` calls `.upper()` without `.strip()` (unlike `get_stock_data`).
-- `[TBD]` **FX rounding precision & `RMB` mismatch:** `round(usd_to_to / usd_to_from, 4)` loses precision for low-unit currencies (e.g. `KRW->USD`); backend allows `RMB` while frontend `currency.config.ts` omits it; frontend `estimateSourceAmount` calls `Math.round(...)`, dropping cents on non-TWD/JPY accounts.
-- `[TBD]` **`MarketStore` partial batch success vs `RateStore` all-or-nothing:** `MarketStore.refreshPricesAsync()` clears `error` and updates `lastSuccessAt` if even 1 of N symbols succeeds, whereas `RateStore.loadRatesAsync()` requires `failedCount === 0`.
-- `[TBD]` **Unknown-currency region default & unencoded ticker path:** `extractTrackedSymbols` defaults non-`USD`/`JPY`/`TWD` assets without `meta_data.region` to `'TW'`; `MarketService` interpolates `${target.ticker}` without `encodeURIComponent`.
-- `[TBD]` **No wall-clock staleness check & `TTLCache` FIFO eviction:** Dashboard `isStale` only flips on errors or missing FX, never purely from elapsed time; `TTLCache` evicts oldest inserted key rather than sweeping expired entries first.
+- **Current As-Is Boundaries:** Pre-breaker upstream failures map to `404` (stocks) / `400` (FX) before `5` failures trigger `503`; `get_exchange_rate` uppercases without `.strip()` and rounds cross-rates to 4 decimals; frontend `estimateSourceAmount` rounds via `Math.round(...)`; `MarketStore` clears `error` on partial batch success; Dashboard `isStale` reflects errors or missing FX rather than wall-clock age.

@@ -1,8 +1,8 @@
 # Snapshots & Analytics Specification
 
-- **Status:** `Draft (Reverse-Engineered As-Is)`
+- **Status:** `Approved`
 - **Test Spec:** [snapshots_and_analytics_test.md](./snapshots_and_analytics_test.md)
-- **Last Updated:** `2026-12-29`
+- **Last Updated:** `2026-12-30`
 
 ## 1. Goal & Scope
 - **Goal:** Capture idempotent daily per-user net-worth snapshots in `Asia/Taipei` (`UTC+8`) via Cloud Scheduler or MCP, and render historical trend charts, allocation donuts, and customizable analytics widgets on the dashboard.
@@ -58,14 +58,7 @@
 - **Widget Collection (`WidgetCollectionComponent` / `AllocationPieComponent`):** Settings popover (`cdkMenu` + `cdkMenuItemCheckbox`) to toggle available pie widgets, per-card `'明細'` / `'隱藏明細'` toggle for accessible tables, and collapse toggle. Visual tokens follow [DESIGN.md](../../../DESIGN.md).
 
 ## 5. Existing Context & Constraints
+- **Canonical Snapshot Currency (`TWD`):** Backend `SnapshotService` persists all `total_net_worth` and `breakdown` values in `"TWD"`. Known follow-up defect tracked outside this baseline: `TrendCardComponent` currently passes `settingsStore.baseCurrency()` to `TrendChartComponent` without converting TWD values.
 - Single-user on-demand snapshot capture has no REST endpoint; it is exposed only via MCP `capture_snapshot` (`assets:write` scope; see [mcp_and_ops_spec.md](../mcp_and_ops/mcp_and_ops_spec.md)).
 - `DashboardComponent.refreshDashboard()` reloads assets, live quotes, and FX rates, but does not reload `SnapshotStore`.
-
-## 6. Open Questions (`[TBD]`)
-- `[TBD]` **TWD-only snapshots displayed with non-TWD `baseCurrency` symbol:** Backend `SnapshotService` hardcodes `base_currency = "TWD"`, yet `TrendCardComponent` passes `settingsStore.baseCurrency()` to `TrendChartComponent`, formatting TWD numbers with a non-TWD currency symbol without conversion.
-- `[TBD]` **Hardcoded `'2026-01-01'` floor:** `SnapshotStore.loadData()` and `getCutoffDate('ALL')` hardcode `'2026-01-01'`, omitting any pre-2026 snapshot records.
-- `[TBD]` **Excluded foreign non-liability assets can abort snapshot on FX failure:** `snapshot_service.py` resolves FX rates before checking `include_in_net_worth` / `is_liability_type`, so an excluded foreign cash asset aborts the user's snapshot if its FX lookup fails.
-- `[TBD]` **Non-atomic check-then-insert upsert:** `create_daily_snapshot` queries then inserts/updates instead of `ON CONFLICT DO UPDATE`, risking `IntegrityError` on `_user_date_uc` under concurrent triggers.
-- `[TBD]` **Client UTC vs server `UTC+8` cutoff mismatch:** Backend stores `Asia/Taipei` dates, whereas frontend `filterSnapshotsByRange` computes local `Date` offsets then formats cutoffs with `.toISOString().split('T')[0]` (UTC).
-- `[TBD]` **`WidgetStore` empty selection persistence, missing `Array.isArray` guard & orphaned `'RATE_LIST'`:** `WidgetStore` `onInit` effect skips `localStorage.setItem` when `selected.length === 0`, `initSelection` casts `JSON.parse(saved)` without checking `Array.isArray`, and `WidgetCollectionComponent`'s `effect()` re-runs `initSelection()` on `assets()` updates (potentially restoring cleared selections). `'RATE_LIST'` remains in `WidgetType` union but is unused.
-- `[TBD]` **`PENDING` analytics asymmetry, `MAX_VISIBLE_TREND_SERIES` store guard, and FK cascade:** `PENDING` is persisted in backend `breakdown` but excluded from `ChartSeriesType` and `PIE_ASSET`; `SnapshotStore.toggleSeries` does not enforce the 6-series cap (only UI/utils do); `AssetSnapshot.user_id` FK lacks `ondelete="CASCADE"`.
+- **Current As-Is Boundaries:** `SnapshotStore` queries from `'2026-01-01'` and `filterSnapshotsByRange` formats local cutoffs via `.toISOString().split('T')[0]`; `snapshot_service.py` resolves FX before checking `include_in_net_worth` and performs query-then-update/insert; `PENDING` is omitted from `ChartSeriesType` and `PIE_ASSET`; `WidgetStore` skips persisting empty selections and omits `Array.isArray` on `JSON.parse`; `AssetSnapshot.user_id` FK has no `ondelete="CASCADE"`.

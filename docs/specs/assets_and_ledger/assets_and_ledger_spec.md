@@ -1,8 +1,8 @@
 # Assets & Ledger Specification
 
-- **Status:** `Draft (Reverse-Engineered As-Is)`
+- **Status:** `Approved`
 - **Test Spec:** [assets_and_ledger_test.md](./assets_and_ledger_test.md)
-- **Last Updated:** `2026-12-29`
+- **Last Updated:** `2026-12-30`
 
 ## 1. Goal & Scope
 - **Goal:** Provide fixed-point multi-currency asset tracking, moving-average cost basis accounting, linked cash funding deductions/credits, pending/liability settlement flows, and live portfolio valuation on the dashboard.
@@ -61,16 +61,7 @@
 - **Asset Detail & Transactions:** `AssetDetailModalComponent` shows `AssetSummaryComponent`, month-grouped `TransactionCollectionComponent` (type chip filter + IME-safe search), `TransactionFormComponent`, and `SettleModalComponent` (for `PENDING` items). Visual tokens defer to [DESIGN.md](../../../DESIGN.md).
 
 ## 5. Existing Context & Constraints
+- **Canonical Backend Base Currency (`TWD`):** `compute_initial_valuation`, `AssetService.create_asset`, and `apply_funding_credit` use `"TWD"` as the canonical backend base currency.
 - `AssetResponse` and `TransactionResponse` serialize `Decimal` fields as JSON `float` for Angular compatibility while preserving fixed-point precision in DB and backend arithmetic.
 - Background task `AssetService.fetch_and_update_logo` calls `market.get_stock_profile` (see [market_and_fx_spec.md](../market_and_fx/market_and_fx_spec.md)) after creating or updating assets with `symbol`.
-
-## 6. Open Questions (`[TBD]`)
-- `[TBD]` **Non-atomic `SettleModalComponent` & foreign cash FX skew:** Settlement runs two separate HTTP requests (`POST /api/transactions` then `DELETE /api/transactions/{id}`); closing after Step 2 fails leaves an orphan cash transaction. For non-TWD `PENDING` assets, Step 1 sends `exchange_rate: undefined` without `source_amount`, causing `apply_simple_transaction` to default `added_base_cost` to 1:1 and skew foreign `CASH` `average_cost`.
-- `[TBD]` **`AssetStore.deleteAsset()` does not refresh linked source cash:** Removing a funded asset locally filters `assets` without calling `getAssets()`, leaving the rolled-back source cash balance stale in UI until manual refresh.
-- `[TBD]` **Funded market asset creation skips logo backfill timer:** `AssetStore.addAsset()` returns early after refreshing funded assets, skipping the 5-second logo reload timer for newly created funded `STOCK`/`CRYPTO`/`GOLD` assets.
-- `[TBD]` **Hardcoded `"TWD"` base currency in backend ledger:** `compute_initial_valuation`, `AssetService.create_asset`, and `apply_funding_credit` hardcode `"TWD"` despite frontend `SettingsStore` allowing other `baseCurrency` values.
-- `[TBD]` **`AssetSummaryComponent` unrealized PnL currency mismatch:** `asset-performance.utils.ts` computes `unrealizedPnl` in `baseCurrency`, but `AssetSummaryComponent.unrealizedPnlDisplay` formats it with `asset.displayCurrency` (foreign currency when `showOriginalCurrency === true`).
-- `[TBD]` **`calculateTotalBaseCost` 50-transaction truncation & tie-breaking:** `AssetDetailModalComponent` loads only the latest `50` transactions, so assets with `>50` entries produce inaccurate `totalPnl`/`avgExchangeRate`; replay also omits `id` tie-breaking for equal timestamps and ignores `source_amount`.
-- `[TBD]` **`TotalWealthCard.netPending` ignores `include_in_net_worth`:** Sums all `PENDING` assets regardless of `include_in_net_worth`, unlike `netWorth`, `marketStats`, `totalDebt`, and `allocationSlices`.
-- `[TBD]` **One-way `related_transaction_id` & archived `average_cost` inconsistency:** Deleting a funding `TRANSFER_OUT`/`TRANSFER_IN` directly does not roll back the primary transaction and leaves a dangling `related_transaction_id`. Full sell preserves prior `average_cost` while buy-rollback to zero resets `average_cost = 0`.
-- `[TBD]` **UI `DIVIDEND` action stubbed with `qtySign: 1` mismatch:** `AssetDetailModalComponent` intercepts `STOCK` `DIVIDEND` with a "coming soon" toast, while `transaction-form.utils.ts` currently maps `DIVIDEND` to `{ amountSign: 1, qtySign: 1 }` (conflicting with backend zero-quantity cash dividend semantics; must be reconciled before enabling in UI).
+- **Current As-Is Boundaries:** `related_transaction_id` is a one-way link from primary to funding leg; full sell preserves prior `average_cost` while buy-rollback to zero resets `average_cost = 0`; `AssetDetailModalComponent` loads the latest `50` transactions for `calculateTotalBaseCost` and stubs `STOCK` `DIVIDEND` with a toast (`transaction-form.utils.ts` currently sets `qtySign: 1`); `TotalWealthCard.netPending` sums all `PENDING` assets regardless of `include_in_net_worth`. Known follow-up defects tracked outside this baseline: `SettleModalComponent` non-atomic 2-step / foreign-cash FX skew, `AssetStore.deleteAsset()` stale linked source cash, and `AssetSummaryComponent` `displayCurrency` label on `baseCurrency` `unrealizedPnl`.

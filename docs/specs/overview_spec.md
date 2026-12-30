@@ -1,8 +1,8 @@
 # Growpilot System Overview Specification
 
-- **Status:** `Draft (Reverse-Engineered As-Is)`
+- **Status:** `Approved`
 - **Version Baseline:** `2.3.1` (`releases.json`, `frontend/package.json`, `backend/src/config/settings.py`)
-- **Last Updated:** `2026-12-29`
+- **Last Updated:** `2026-12-30`
 - **Primary Sources:** `backend/main.py`, `backend/src/models.py`, `frontend/src/app/app.routes.ts`, `firebase.json`
 
 ## 1. Purpose & System Boundaries

@@ -1,8 +1,8 @@
 # Auth & Admin Specification
 
-- **Status:** `Draft (Reverse-Engineered As-Is)`
+- **Status:** `Approved`
 - **Test Spec:** [auth_and_admin_test.md](./auth_and_admin_test.md)
-- **Last Updated:** `2026-12-29`
+- **Last Updated:** `2026-12-30`
 
 ## 1. Goal & Scope
 - **Goal:** Authenticate interactive users and automated clients via a fail-closed Bearer resolution chain, enforce RBAC and anti-IDOR isolation, manage `User` and `FriendCode` lifecycles, and persist local user display preferences.
@@ -61,12 +61,5 @@
 ## 5. Existing Context & Constraints
 - Firebase Admin SDK initializes lazily under a thread lock using `FIREBASE_CREDENTIALS_PATH`, fallback `backend/config/firebase-service-account.json`, or Application Default Credentials.
 - `oauthConsentGuard` lives in `frontend/src/app/core/guards/auth.guard.ts` alongside `authGuard`/`loginGuard` but its full consent flow is specified in [mcp_and_ops_spec.md](../mcp_and_ops/mcp_and_ops_spec.md).
-
-## 6. Open Questions (`[TBD]`)
-- `[TBD]` **Frontend-only free-tier enforcement:** `FREE_USER_ASSET_LIMIT = 5` (`dashboard.ts`, counting all `assetStore.assets().length` including `ARCHIVED` assets) and locked `PREMIUM_ASSET_TYPES` (`CRYPTO`, `GOLD`, `PENDING`, `CREDIT_CARD` in `asset-type-picker.ts`) are enforced solely in Angular UI; backend `POST /api/assets/` and MCP tools allow `USER` accounts to create unlimited assets of any type. Decide whether to enforce server-side or keep UI-only.
-- `[TBD]` **No admin API/UI to toggle `User.is_active`:** Backend enforces `is_active` across all auth methods and revokes OAuth grants on deactivation, yet no HTTP endpoint exposes `is_active` mutation and frontend `User` omits `is_active` (admin table computes activity badges solely from `last_login_at`/`created_at`).
-- `[TBD]` **Admin role-edit dropdown & silent store errors:** `user-management.html` shows all 5 roles in `<select>` even to `ADMIN` users (triggering backend `403` if `ADMIN`/`OWNER` is selected), and `UserManagementStore` logs `console.error` without surfacing a toast/banner on role-update or delete failures.
-- `[TBD]` **Admin filter tabs omit `OWNER` & server-side query params unused:** `user-management.html` lacks an `OWNER` filter tab; `UserManagementStore` fetches all users in 200-item pages rather than using `GET /api/users` server-side `q`/`role`/`sort_by`/`order`. Additionally, backend `sort_by="role"` weights `OWNER=1..USER=5` (inverted relative to `_ROLE_RANK` when `order=desc`).
-- `[TBD]` **Nullable `User.email` vs non-null frontend assumptions:** Backend allows `User.email = None`, while frontend `User.email` is typed `string` and `user-management` calls `email.toLowerCase()` / `email.charAt(0)`.
-- `[TBD]` **`SettingsStore` partial storage validation:** Only `theme` and `marketConvention` are validated on hydration from `localStorage['app_settings']`; the remaining 6 fields (`baseCurrency`, `showOriginalCurrency`, `privacyMode`, `autoFillExchangeRate`, `widgetsCollapsed`, `trendChartCollapsed`) are spread directly from `JSON.parse`.
-- `[TBD]` **Mixed error language & batch creation UI:** `FriendCodeService.redeem_code` returns Traditional Chinese error `detail` strings whereas other auth/user errors are English, and `FriendCodeManagementModalComponent` hardcodes `count=1` despite backend supporting `1..20`.
+- **UI-Only Tier Gates:** `FREE_USER_ASSET_LIMIT = 5` (`dashboard.ts`, counting all `assetStore.assets().length` including `ARCHIVED`) and `PREMIUM_ASSET_TYPES` (`CRYPTO`, `GOLD`, `PENDING`, `CREDIT_CARD` in `asset-type-picker.ts`) are intentionally soft UI-only gates; backend `POST /api/assets/` and MCP tools do not restrict `USER` accounts.
+- **Current As-Is Boundaries:** `User.is_active` is enforced on backend auth with no Admin toggle API/UI yet; `UserManagementStore` fetches all users in 200-item pages for client-side filtering (without an `OWNER` tab); `SettingsStore` validates `theme` and `marketConvention` on hydration; `FriendCodeService.redeem_code` returns Traditional Chinese error messages and `FriendCodeManagementModalComponent` creates codes 1 at a time.

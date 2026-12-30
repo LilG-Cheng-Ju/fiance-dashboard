@@ -1,8 +1,8 @@
 # MCP, OAuth 2.1 & Ops Specification
 
-- **Status:** `Draft (Reverse-Engineered As-Is)`
+- **Status:** `Approved`
 - **Test Spec:** [mcp_and_ops_test.md](./mcp_and_ops_test.md)
-- **Last Updated:** `2026-12-29`
+- **Last Updated:** `2026-12-30`
 
 ## 1. Goal & Scope
 - **Goal:** Provide a standards-compliant OAuth 2.1 Authorization Server, Personal API Token (PAT) fallback, stateless Streamable HTTP Remote MCP server (`POST /mcp`), AI discovery surfaces (`/llms.txt`, `/gpt-openapi.json`), and hardened edge security / ops infrastructure.
@@ -68,11 +68,4 @@
 ## 5. Existing Context & Constraints
 - All 5 OAuth tables, `PublicOAuthCorsMiddleware`, `EdgeSecurityMiddleware`, `SlidingWindowRateLimiter`, and `create_health_router` are imported from pinned `fastapi-core@v0.2.0` (`backend/pyproject.toml`).
 - `backend/src/dependencies/auth.py` exposes `ALL_SCOPES` shared across PATs, OAuth, REST routes, and MCP tools.
-
-## 6. Open Questions (`[TBD]`)
-- `[TBD]` **`GET /api/users/me` vs MCP `get_user_profile` scope asymmetry:** REST `GET /api/users/me` uses `get_current_user` (no scope check), while MCP `get_user_profile` requires `assets:read`. Decide whether REST `/api/users/me` should require `assets:read` or stay scope-free.
-- `[TBD]` **`/gpt-openapi.json` security tag on public market routes & non-fail-closed origin:** `discovery.py` marks all included operations (including public `/api/market/*`) with `HTTPBearer`, and `/llms.txt` + `/gpt-openapi.json` fall back to `request.base_url` when `PUBLIC_BASE_URL` is unset in `PROD` (unlike OAuth discovery which returns `503`). Also `/llms.txt` references the old modal label `"AI 助理與 API 存取"` while the v2.3.1 UI labels it `"AI 連線"`.
-- `[TBD]` **Expired non-revoked PATs consume quota and remain listed:** `TokenService` filters/counts only by `revoked_at IS NULL`, so expired PATs still count toward `MAX_ACTIVE_TOKENS_PER_USER = 20` and appear in `PatManagementModalComponent` without an "已過期" badge.
-- `[TBD]` **`capture_snapshot` scope & REST parity:** MCP `capture_snapshot` uses `assets:write` (no `snapshots:write` scope) and has no per-user REST endpoint.
-- `[TBD]` **`mcpServers` JSON key naming & authenticated OAuth rate limits:** `PatManagementModalComponent` emits `"growpilot"` for OAuth JSON vs `"finance-dashboard"` for static Bearer JSON. Authenticated `/api/oauth/*` and `/api/admin/oauth/*` routes do not attach per-user rate limiters (unlike `/api/tokens`).
-- `[TBD]` **`firebase.json` exact `/mcp` & `/oauth/authorize` rewrites & legacy `utcnow_naive()` alias:** `firebase.json` rewrites exact `/mcp` and `/oauth/authorize` (while `ngsw-config.json` excludes `/mcp/**` and `/oauth/authorize/**`), and `auth.py` keeps a `utcnow_naive()` alias that actually returns timezone-aware UTC.
+- **Current As-Is Boundaries:** REST `GET /api/users/me` requires no scope while MCP `get_user_profile` requires `assets:read`; `/gpt-openapi.json` attaches `HTTPBearer` to all included paths and `/llms.txt` + `/gpt-openapi.json` fall back to `request.base_url` when `PUBLIC_BASE_URL` is unset; `capture_snapshot` uses `assets:write`; authenticated `/api/oauth/*` and `/api/admin/oauth/*` do not attach per-user rate limiters; `firebase.json` rewrites exact `/mcp` and `/oauth/authorize` while `ngsw-config.json` excludes `/mcp/**` and `/oauth/authorize/**`. Known follow-up defect tracked outside this baseline: expired non-revoked PATs still count toward `MAX_ACTIVE_TOKENS_PER_USER = 20` and lack an expired badge in UI.
